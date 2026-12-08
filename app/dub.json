@@ -9,7 +9,14 @@
         "src/modules/infra"
     ],
     "dependencies": {
-        "dui": "~>0.1.7",
+        "app-essentials": {
+            "repository": "git+https://github.com/dev-centr/app-essentials.git",
+            "version": "b2efb6c4157d5a69f3e7a8de5c2042338f1320aa"
+        },
+        "dui": {
+            "repository": "git+https://github.com/dlang-supplemental/dui.git",
+            "version": "777c98aa19dda213b0b528d3d377277ee61253df"
+        },
         "dew": "~>0.1.10",
         "tgc": "~>0.2.0",
         "sdlang-d": "~>0.10.6",

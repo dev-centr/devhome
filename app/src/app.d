@@ -7,7 +7,9 @@
  */
 module app;
 
+import app_essentials;
 import dui;
+import dui.updates_diagnostics;
 
 import ui.context;
 import ui.icons;
@@ -32,6 +34,8 @@ import modules.infra.discovery : discoverInfra, InfraDiscoveryMode, InfraDiscove
 import modules.infra.logging : initDevCenterLogging, logInfo, logWarning, logError, currentLogPath;
 import modules.infra.ui : InfraDiscoveryPanel, openUrlInBrowser;
 import modules.infra.self_update;
+alias InstallChannel = modules.infra.self_update.InstallChannel;
+alias detectInstallChannel = modules.infra.self_update.detectInstallChannel;
 import modules.infra.os_open : launchDetached;
 import modules.infra.console_attach : attachParentConsoleIfAny;
 import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
@@ -170,6 +174,10 @@ class DevCenterApp
     bool updateChecking;
     string updateStatus;
     bool installed;
+    AppEssentials essentials;
+    State!bool updAutoCheck = State!bool(true);
+    State!bool updVerboseLogs = State!bool(false);
+    State!string updFeedback = State!string("");
 
     // Browse projects
     RepoNode[] allRepos;
@@ -257,7 +265,47 @@ class DevCenterApp
         catch (Exception e)
             logWarning("VCS profiles not loaded: " ~ e.msg);
         installed = runningFromInstallDir();
+        initEssentials();
         logInfo("DevCenterApp constructed (no network or probes yet).");
+    }
+
+    private void initEssentials() @trusted
+    {
+        if (essentials !is null)
+            return;
+        BuildInfo binfo;
+        binfo.appId = "vibrato";
+        binfo.appName = "DevCentr Vibrato";
+        binfo.appVersion = vibratoVersion;
+        binfo.toolkit = "D + dui / dew / tgc";
+        binfo.repoSlug = "dev-centr/vibrato";
+        binfo.wingetId = wingetPackageId;
+        binfo.issuesUrl = "https://github.com/dev-centr/vibrato/issues";
+        binfo.logsDir = buildPath(dataRootPath, "logs");
+        binfo.configDir = dataRootPath;
+        binfo.dataDir = dataRootPath;
+        essentials = new AppEssentials(binfo, false);
+        essentials.daemonStatusProvider = () @trusted {
+            return installed ? "installed / helpersd-ready" : "portable / standalone";
+        };
+        essentials.onBeforeApplyUpdate = () @trusted {
+            version (Windows)
+            {
+                import std.process : execute, Config;
+                execute(["taskkill", "/F", "/IM", "helpersd.exe"], null, Config.suppressConsole);
+            }
+        };
+        essentials.onRequestQuit = () @trusted {
+            version (Windows)
+            {
+                import core.sys.windows.windows : PostMessageW, WM_CLOSE;
+                if (host !is null && host.hwnd !is null)
+                    PostMessageW(host.hwnd, WM_CLOSE, 0, 0);
+            }
+        };
+        app.bind(updAutoCheck);
+        app.bind(updVerboseLogs);
+        app.bind(updFeedback);
     }
 
     // ------------------------------------------------------------------
@@ -1672,22 +1720,7 @@ variable "example" {
             )
         ));
 
-        auto updatesSection = settingAnchor(deepLink, "updates.vibrato", Card(
-            WideRow(
-                Label("Updates, Diagnostics & About", LabelStyle.title3),
-                Spacer(),
-                Badge("v" ~ vibratoVersion, BadgeVariant.secondary)
-            ),
-            Muted(updateStatus.length ? "Status: " ~ updateStatus : "Check GitHub Releases for newer Vibrato builds or inspect application logs.", w),
-            Actions(
-                Act(updateChecking ? "Checking…" : "Check for Updates", () @trusted { checkForUpdatesAsync(true); },
-                    ButtonVariant.accent, updateChecking),
-                Act("Open Log Folder", () @trusted { openLogFolder(); }),
-                Act("About Vibrato", () @trusted { showAboutDialog(); }),
-                Act("Online Docs", () @trusted { openHelp(); }),
-                Act("Send Feedback…", () @trusted { reportIssue(); })
-            )
-        ));
+        auto updatesSection = settingAnchor(deepLink, "updates.vibrato", renderUpdatesDiagnostics());
 
         return Col(
             PageHeader("Settings", "Workspace paths, theme, zoom, fonts, terminal shell, and Vibrato updates."),
@@ -1698,6 +1731,82 @@ variable "example" {
             explorerSection,
             updatesSection
         ).spacing(12);
+    }
+
+    private Widget renderUpdatesDiagnostics() @trusted
+    {
+        initEssentials();
+        auto snap = essentials.snapshot();
+        if (snap.autoCheckEnabled != updAutoCheck.value)
+            essentials.setAutoCheck(updAutoCheck.value);
+        if (snap.verboseLogging != updVerboseLogs.value)
+            essentials.setVerboseLogging(updVerboseLogs.value);
+
+        UpdatesDiagnosticsModel m;
+        m.appName = snap.appName;
+        m.currentVersion = snap.currentVersion;
+        m.buildId = snap.buildId;
+        m.installChannel = snap.installChannel;
+        m.updatePolicy = snap.updatePolicy;
+        m.updateStatus = updateChecking ? "checking" : (update.newer ? "update_available" : snap.updateStatus);
+        m.statusMessage = updateStatus.length ? updateStatus : snap.statusMessage;
+        m.latestVersion = update.latestTag.length ? update.latestTag : snap.latestVersion;
+        m.managedCommand = snap.managedCommand;
+        m.releaseNotesUrl = update.releaseUrl.length ? update.releaseUrl : snap.releaseNotesUrl;
+        m.canApply = snap.canApply || (update.newer && update.setupUrl.length && update.setupSha256.length == 64);
+        m.busy = updateChecking || snap.busy;
+        m.osVersion = snap.osVersion;
+        m.toolkit = snap.toolkit;
+        m.daemonStatus = snap.daemonStatus;
+        m.configDir = snap.configDir;
+        m.dataDir = snap.dataDir;
+        m.executablePath = snap.executablePath;
+        m.logFilePath = snap.logFilePath;
+        m.logsDir = snap.logsDir;
+        m.feedbackMessage = updFeedback.value;
+
+        UpdatesDiagnosticsActions acts;
+        acts.onCheckForUpdates = () @trusted {
+            runAsync("vibrato-essentials-check", () @trusted {
+                auto s = essentials.checkForUpdates();
+                updateStatus = s.statusMessage;
+            }, (string err) @trusted {
+                auto s = essentials.snapshot();
+                if (s.latestVersion.length)
+                {
+                    update.latestTag = s.latestVersion;
+                    update.newer = (s.updateStatus == "update_available" || s.updateStatus == "managed_externally");
+                    update.releaseUrl = s.releaseNotesUrl;
+                }
+                if (s.statusMessage.length)
+                    updateStatus = s.statusMessage;
+                uiRebuild();
+            });
+        };
+        acts.onInstallUpdate = () @trusted {
+            auto snapNow = essentials.snapshot();
+            if (snapNow.canApply)
+                essentials.installUpdate();
+            else if (update.newer)
+                offerUpdate();
+        };
+        acts.onOpenReleaseNotes = () @trusted {
+            auto url = update.releaseUrl.length ? update.releaseUrl : essentials.snapshot().releaseNotesUrl;
+            openUrlInBrowser(url);
+        };
+        acts.onCopyDebugInfo = () @trusted {
+            const ok = essentials.copyDebugInfo();
+            updFeedback = ok ? "Copied redacted debug information." : "Clipboard copy unavailable.";
+        };
+        acts.onExportDebugDump = () @trusted {
+            auto p = essentials.exportDebugDumpFile();
+            updFeedback = "Exported debug dump to " ~ p;
+        };
+        acts.onOpenLogFile = () @trusted { essentials.openLogFile(); };
+        acts.onOpenLogsFolder = () @trusted { essentials.openLogsFolder(); };
+        acts.onSendFeedback = () @trusted { reportIssue(); };
+
+        return UpdatesDiagnosticsSection(m, acts, updAutoCheck, updVerboseLogs, &deepLink);
     }
 
     static string getHomeDir()

@@ -1,5 +1,12 @@
 = Changelog
 
+== 2026-12-07
+
+=== Standardized Updates & Diagnostics settings
+
+* Integrated `app-essentials` and `dui.updates_diagnostics` into the desktop shell (`Settings -> Updates`), wiring verified self-update with `helpersd` shutdown pre-apply, rotating diagnostics logs, redacted debug copy/dump export, and external log openers.
+* Updated `.github/workflows/release.yml` to generate `latest.json` (`devcentr.update-feed/v1`) and `SHA256SUMS.txt` via `emit-update-feed.ps1`.
+
 == 2026-12-06
 
 === Mark padding and autoupdate feed

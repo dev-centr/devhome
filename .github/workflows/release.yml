@@ -95,6 +95,22 @@ jobs:
           if (-not (Test-Path $gen)) { $gen = "" }
           ./scripts/package-windows.ps1 -Version $ver -MsiGenerator $gen
 
+      - name: Emit update feed manifest
+        shell: pwsh
+        run: |
+          $ver = "${{ github.event.inputs.version }}"
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $ver = "${{ github.ref_name }}".TrimStart("v")
+          }
+          if (-not $ver) { $ver = (Get-Content app/src/modules/infra/vibrato-version.txt -Raw).Trim() }
+          git clone --depth 1 https://github.com/dev-centr/app-essentials.git "$env:RUNNER_TEMP\app-essentials"
+          pwsh -NoProfile -File "$env:RUNNER_TEMP\app-essentials\scripts\emit-update-feed.ps1" `
+            -AppId "vibrato" `
+            -Version $ver `
+            -RepoSlug "dev-centr/vibrato" `
+            -ArtifactsDir "dist/upload" `
+            -OutDir "dist/upload"
+
       - name: Upload dist artifacts
         uses: actions/upload-artifact@v7
         with:
