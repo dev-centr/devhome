@@ -1,6 +1,6 @@
 module modules.project_recognizer.recognizer;
 
-/// Compatibility shim: DevCentr consumes openshellorg/project-map.
+/// Compatibility shim: DevCentr consumes FreeCLI/project-map.
 public import project_map.recognizer;
 public import project_map.types;
 

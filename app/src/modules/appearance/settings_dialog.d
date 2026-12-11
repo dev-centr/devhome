@@ -126,7 +126,7 @@ private final class AppearanceModal : Modal
         k ~= Muted("Shell preference (auto prefers Nushell when nu is on PATH).");
         k ~= ComboBox(cast(const(char)[][]) shellItems, shellIndex, shellOpen, "Shell");
         k ~= Toggle("Env refresh: inject and run (skip Enter)", autoRun, (bool on) @trusted { autoRun = on; uiRebuild(); });
-        k ~= Muted("When unchecked, Refresh fills the command preview so you can learn the shell-specific recipe. Prefer OpenShellOrg env-refresh when installed.");
+        k ~= Muted("When unchecked, Refresh fills the command preview so you can learn the shell-specific recipe. Prefer FreeCLI env-refresh when installed.");
         k ~= Separator();
         k ~= Label("File manager menu", LabelStyle.headline);
         k ~= Muted("DevCentr Vibrato on folders: New File…, New Project…, New Installer…, New Installer CI pipeline…, Install in-place PATH, Open. Win11 prefers the modern menu; classic or Linux adapters when needed.");

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="920" height="400" viewBox="0 0 920 400" role="img" aria-labelledby="title desc">
-  <title id="title">PlayTime lives in Dev-Centr while it is built; it rhymes with OpenShellOrg</title>
-  <desc id="desc">Two buildings. PlayTime is in the Dev-Centr workshop. A dotted maybe-later path points at OpenShellOrg shell-boundary work. Do not move it yet.</desc>
+  <title id="title">PlayTime lives in Dev-Centr while it is built; it rhymes with FreeCLI</title>
+  <desc id="desc">Two buildings. PlayTime is in the Dev-Centr workshop. A dotted maybe-later path points at FreeCLI shell-boundary work. Do not move it yet.</desc>
   <defs>
     <style>
       .bg { fill: #f3f1ec; }
@@ -34,7 +34,7 @@
 
   <polygon class="roof" points="580,120 840,120 710,70"/>
   <rect class="oso" x="580" y="120" width="260" height="180"/>
-  <text class="t" x="600" y="156" font-size="16">OpenShellOrg</text>
+  <text class="t" x="600" y="156" font-size="16">FreeCLI</text>
   <text class="s" x="600" y="184">shell boundary</text>
   <text class="s" x="600" y="204">argv honesty, SOS,</text>
   <text class="s" x="600" y="224">entrypoint dispatch</text>

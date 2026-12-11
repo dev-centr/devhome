@@ -4,7 +4,7 @@ DevCentr should include an integrated terminal in the repository browser so user
 
 This terminal is not meant to replace full terminal apps. It is a repo-scoped command workspace with better history visibility than a plain black console pane.
 
-For the industry-wide stale-PATH problem, VS Code history, and OpenShellOrg product ownership, see xref:general-knowledge::explanation/infrastructure/shell-env-refresh.adoc[Shell Environment Refresh].
+For the industry-wide stale-PATH problem, VS Code history, and FreeCLI product ownership, see xref:general-knowledge::explanation/infrastructure/shell-env-refresh.adoc[Shell Environment Refresh].
 
 == Goals
 
@@ -18,7 +18,7 @@ For the industry-wide stale-PATH problem, VS Code history, and OpenShellOrg prod
 
 == Independence from IDE / agent-manager shells
 
-Cursor and similar hosts often keep a shell alive for a workspace but still push users to **reopen a shell per conversation view**. Agent-manager terminals also usually lack env health chrome and OpenShellOrg-oriented refresh.
+Cursor and similar hosts often keep a shell alive for a workspace but still push users to **reopen a shell per conversation view**. Agent-manager terminals also usually lack env health chrome and FreeCLI-oriented refresh.
 
 DevCentr’s repository browser terminal is the **human ops shell** for the selected repo:
 
@@ -126,13 +126,13 @@ It should include:
 * Run current command
 * Clear current input only
 * Refresh environment (same action as env chrome Refresh)
-* Open external terminal (prefer OpenShellOrg **shell-host** when installed; otherwise OS default)
+* Open external terminal (prefer FreeCLI **shell-host** when installed; otherwise OS default)
 
 == Environment refresh
 
 Refreshing the environment must not erase the session history.
 
-Background and ownership: xref:general-knowledge::explanation/infrastructure/shell-env-refresh.adoc[Shell Environment Refresh]. Durable CLI and full terminal product: planned OpenShellOrg `env-refresh` and `shell-host` (see OpenShellOrg shell-architecture).
+Background and ownership: xref:general-knowledge::explanation/infrastructure/shell-env-refresh.adoc[Shell Environment Refresh]. Durable CLI and full terminal product: planned FreeCLI `env-refresh` and `shell-host` (see FreeCLI shell-architecture).
 
 === Modes
 
@@ -149,7 +149,7 @@ Background and ownership: xref:general-knowledge::explanation/infrastructure/she
 
 === Preference order for how to refresh
 
-. If OpenShellOrg `env-refresh` (or equivalent) is on `PATH`, prefer invoking that (visible in the preview).
+. If FreeCLI `env-refresh` (or equivalent) is on `PATH`, prefer invoking that (visible in the preview).
 . Else inject a built-in shell-aware recipe for the active shell.
 . Native in-process env rebuild only if the platform supports it safely for this session model without lying about host inheritance.
 
@@ -179,7 +179,7 @@ Detect the session shell type and inject the matching command. Illustrative reci
 | fish-appropriate PATH reload from system sources
 |===
 
-Implementation status: env chrome, OS PATH fingerprint watch, shell-aware recipes (prefer `env-refresh` when on `PATH`), Auto-run / preview modes, and session command execution via the resolved shell are in the app (`env_refresh.d`, `repo_terminal_widget.d`). OpenShellOrg `env-refresh` / `shell-host` remain preferred when installed.
+Implementation status: env chrome, OS PATH fingerprint watch, shell-aware recipes (prefer `env-refresh` when on `PATH`), Auto-run / preview modes, and session command execution via the resolved shell are in the app (`env_refresh.d`, `repo_terminal_widget.d`). FreeCLI `env-refresh` / `shell-host` remain preferred when installed.
 
 === Monitoring
 
@@ -190,12 +190,12 @@ Watch for changes that should turn health orange:
 
 On change: update health light, show notice, keep command preview in sync with the active shell.
 
-=== Relation to OpenShellOrg shell-host
+=== Relation to FreeCLI shell-host
 
-When OpenShellOrg **shell-host** is installed:
+When FreeCLI **shell-host** is installed:
 
 * **Open external terminal** should prefer launching shell-host in the repo directory
-* Future: optional embed or "use OpenShellOrg shell-host" handoff for richer PTY + chrome
+* Future: optional embed or "use FreeCLI shell-host" handoff for richer PTY + chrome
 
 Until then, DevCentr keeps the built-in inject path so refresh works without the external app.
 
@@ -228,7 +228,7 @@ This lets the repository browser show terminal presence alongside editors and Gi
 
 The first version does not need:
 
-* Full terminal emulation parity with external terminal apps (that is OpenShellOrg **shell-host**'s job)
+* Full terminal emulation parity with external terminal apps (that is FreeCLI **shell-host**'s job)
 * Tabs inside the integrated terminal
 * Multiplexing remote shells
 

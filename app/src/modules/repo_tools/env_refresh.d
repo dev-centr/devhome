@@ -27,7 +27,7 @@ struct EnvRefreshPlan
     TerminalShell shell;
     string shellLabel; /// Short label for chrome, e.g. "nushell"
     string command; /// Exact command to inject / run
-    bool usesEnvRefreshCli; /// True when OpenShellOrg env-refresh is preferred
+    bool usesEnvRefreshCli; /// True when FreeCLI env-refresh is preferred
     string sourceNote; /// Why this recipe was chosen
 }
 
@@ -175,7 +175,7 @@ EnvRefreshPlan planEnvRefresh(string shellPreference = "auto")
     {
         plan.command = "env-refresh";
         plan.usesEnvRefreshCli = true;
-        plan.sourceNote = "OpenShellOrg env-refresh on PATH";
+        plan.sourceNote = "FreeCLI env-refresh on PATH";
         return plan;
     }
 
@@ -264,7 +264,7 @@ string osEnvFingerprint()
     }
 }
 
-/// External terminal launcher argv. Prefer OpenShellOrg shell-host when present.
+/// External terminal launcher argv. Prefer FreeCLI shell-host when present.
 string[] externalTerminalArgs(string repoRoot, string shellPreference = "auto")
 {
     auto shell = resolveTerminalShell(shellPreference);

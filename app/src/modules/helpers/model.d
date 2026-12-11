@@ -53,7 +53,7 @@ struct SystemCondition
     string summary;                 /// 1-line live finding
     string detail;                  /// Technical explanation
     string[] remediationHelperIds;  /// Helper IDs that can mitigate this condition (e.g. ["explorer-path-fix"])
-    string fallbackAction;          /// Non-hook fallback (e.g. OpenShellOrg CLI Shims / prune PATH)
+    string fallbackAction;          /// Non-hook fallback (e.g. FreeCLI CLI Shims / prune PATH)
     string docsUrl;
 }
 

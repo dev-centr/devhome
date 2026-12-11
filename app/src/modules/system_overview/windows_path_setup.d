@@ -293,7 +293,7 @@ WindowsPathWarning[] evaluateFallbackWarnings(size_t machineLen, size_t userLen,
             "APPROACHING_32767_WIN32_LIMIT", "critical",
             format("Combined PATH (%d chars) is near Win32's 32,767-char ceiling", combinedLen),
             "Even Explorer PATH Fix cannot exceed Win32's hard 32,767-char variable cap.",
-            "Adopt OpenShellOrg CLI Shims (`ibex shim`) and prune stale PATH directories."
+            "Adopt FreeCLI CLI Shims (`ibex shim`) and prune stale PATH directories."
         );
     }
     if (combinedLen > 4094 || droppedUser > 0)
@@ -320,7 +320,7 @@ WindowsPathWarning[] evaluateFallbackWarnings(size_t machineLen, size_t userLen,
             "LEGACY_2047_UI_RISK", "info",
             "PATH exceeds legacy 2,047-char Windows UI/setx limit",
             "Avoid editing PATH with `setx` (1,024-char truncation) or System Properties.",
-            "Use `pathman` or OpenShellOrg CLI Shims (`ibex shim`)."
+            "Use `pathman` or FreeCLI CLI Shims (`ibex shim`)."
         );
     }
     return w;

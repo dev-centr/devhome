@@ -9,7 +9,7 @@ The public category is **DOS**. *Dev OS* is only a quiet mental model (associati
 DevCentr manages the "gravity" of your development world by automating the installation and configuration of:
 
 *   **System Shells:** Standardizing and configuring your shell environment. Dev-Centr recommends link:https://www.nushell.sh/[Nushell] as the default cross-platform shell (see xref:general-knowledge::explanation/infrastructure/nushell.adoc[Why We Recommend Nushell]).
-*   **Session env refresh:** The repository browser terminal detects stale PATH/system env, surfaces status outside the shell canvas, and injects (optionally auto-runs) a shell-aware refresh command. Prefer OpenShellOrg `env-refresh` / shell-host when installed (see xref:general-knowledge::explanation/infrastructure/shell-env-refresh.adoc[Shell Environment Refresh] and xref:specifications:components/repository-browser-terminal.adoc[Repository Browser Terminal]).
+*   **Session env refresh:** The repository browser terminal detects stale PATH/system env, surfaces status outside the shell canvas, and injects (optionally auto-runs) a shell-aware refresh command. Prefer FreeCLI `env-refresh` / shell-host when installed (see xref:general-knowledge::explanation/infrastructure/shell-env-refresh.adoc[Shell Environment Refresh] and xref:specifications:components/repository-browser-terminal.adoc[Repository Browser Terminal]).
 *   **Global Tooling:** Installing system-wide developer tools.
 *   **Language Toolchains:** Managing versions and environments for Node.js, Python, D, and more.
 *   **Containerization:** Native integration with Docker and other virtualized environments.

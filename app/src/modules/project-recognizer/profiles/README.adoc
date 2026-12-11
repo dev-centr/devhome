@@ -1,6 +1,6 @@
 = Project recognizer (relocated)
 
-Stack and role recognition now lives in the OpenShellOrg **project-map** library, consumed as the DUB registry package `project-map` (`~>0.1.3` from https://code.dlang.org/packages/project-map).
+Stack and role recognition now lives in the FreeCLI **project-map** library, consumed as the DUB registry package `project-map` (`~>0.1.3` from https://code.dlang.org/packages/project-map).
 
 * Stacks: `profiles/stacks/` (inside the DUB-fetched package or, as a developer fallback, the hive clone)
 * Roles: `profiles/roles/`

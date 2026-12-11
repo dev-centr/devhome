@@ -9,7 +9,7 @@ This specification defines how DevCentr **Helpers** (hooks, daemons, watchers, g
 ### 1.1 Separate **System Conditions (Flaws)** from **Helper Operational Status**
 - A **System Condition** (`SystemCondition`) describes an observed OS/environment defect or threshold (for example, `windows-path-cliff`: Machine + User `PATH` approaching or exceeding 4,094 chars).
 - A **Helper** (`HelperEntry`) describes the operational health, compatibility, and verification state of an installable tool/hook/daemon (for example, `explorer-path-fix`).
-- **Rule:** A healthy, uninstalled, or incompatible Helper MUST NOT conflate its own operational badge with the severity of an OS defect. Even if a fix Helper is `incompatible` on a future OS release, the System Condition still alerts cleanly and surfaces non-hook fallback guidance (e.g., OpenShellOrg CLI Shims).
+- **Rule:** A healthy, uninstalled, or incompatible Helper MUST NOT conflate its own operational badge with the severity of an OS defect. Even if a fix Helper is `incompatible` on a future OS release, the System Condition still alerts cleanly and surfaces non-hook fallback guidance (e.g., FreeCLI CLI Shims).
 
 ### 1.2 Four-Tier Evidence Model (Never Rely Solely on OS Version Numbers)
 Version ranges alone create both false negatives (blocking a working Helper on Windows 12) and false positives (stale registry keys surviving an upgrade while the OS ignores them). Probes declare their epistemic strength explicitly:

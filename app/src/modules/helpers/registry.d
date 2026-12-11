@@ -45,7 +45,7 @@ SystemCondition[] collectSystemConditions()
         c.id = "windows-path-cliff";
         c.title = "Windows Explorer 4,094-Char PATH Cliff";
         c.remediationHelperIds = ["explorer-path-fix"];
-        c.fallbackAction = "Migrate CLI tools to OpenShellOrg CLI Shims (~/.local/bin) via `ibex shim` or prune stale PATH entries.";
+        c.fallbackAction = "Migrate CLI tools to FreeCLI CLI Shims (~/.local/bin) via `ibex shim` or prune stale PATH entries.";
         c.docsUrl = "https://docs.devcentr.org/general-knowledge/reference/windows-path-truncation/";
 
         if ((st.combinedLength > 4094 || st.droppedUserEntries > 0) && !st.hookActive)
