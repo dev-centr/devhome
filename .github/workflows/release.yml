@@ -103,11 +103,13 @@ jobs:
             $ver = "${{ github.ref_name }}".TrimStart("v")
           }
           if (-not $ver) { $ver = (Get-Content app/src/modules/infra/vibrato-version.txt -Raw).Trim() }
+          if (Test-Path "$env:RUNNER_TEMP\app-essentials") { Remove-Item -Recurse -Force "$env:RUNNER_TEMP\app-essentials" }
           git clone --depth 1 https://github.com/dev-centr/app-essentials.git "$env:RUNNER_TEMP\app-essentials"
           pwsh -NoProfile -File "$env:RUNNER_TEMP\app-essentials\scripts\emit-update-feed.ps1" `
-            -AppId "vibrato" `
+            -App "vibrato" `
             -Version $ver `
-            -RepoSlug "dev-centr/vibrato" `
+            -Repo "dev-centr/vibrato" `
+            -Tag "v$ver" `
             -ArtifactsDir "dist/upload" `
             -OutDir "dist/upload"
 
