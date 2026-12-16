@@ -290,22 +290,87 @@ size_t utf8ToUtf16(const(char)[] s, wchar[] outBuf) @trusted @nogc nothrow
     return o;
 }
 
+private struct GdiMeasureCacheEntry
+{
+    ulong hash;
+    uint len;
+    int physPx;
+    bool bold;
+    ubyte fontLen;
+    char[48] fontBuf;
+    char[96] textBuf;
+    float width = 0;
+}
+
+private __gshared GdiMeasureCacheEntry[2048] gMeasureCache;
+
+private ulong fnv1aMeasure(const(char)[] text, int physPx, bool bold, const(char)[] fontFamily) @trusted @nogc nothrow
+{
+    ulong h = 14695981039346656037UL;
+    foreach (c; text)
+    {
+        h ^= cast(ubyte) c;
+        h *= 1099511628211UL;
+    }
+    h ^= 0xFF;
+    h *= 1099511628211UL;
+    foreach (c; fontFamily)
+    {
+        h ^= cast(ubyte) c;
+        h *= 1099511628211UL;
+    }
+    h ^= cast(ulong) physPx * 1315423911UL + (bold ? 0x9E3779B97F4A7C15UL : 0UL);
+    return h | 1UL;
+}
+
 float gdiTextMeasureWithFont(const(char)[] text, float fontSize, bool bold, const(char)[] fontFamily) @trusted @nogc nothrow
 {
     if (!text.length)
         return 0;
     if (gMeasureDc is null)
         return defaultTextMeasure(text, fontSize, bold);
-    wchar[4096] buf = void;
-    const n = utf8ToUtf16(text, buf[]);
     const s = gMeasureScale > 0 ? gMeasureScale : 1.0f;
     const physPx = max(1, cast(int)(fontSize * s + 0.5f));
+
+    const bool cacheable = text.length <= 96 && fontFamily.length <= 48;
+    ulong h = 0;
+    size_t slot = 0;
+    if (cacheable)
+    {
+        h = fnv1aMeasure(text, physPx, bold, fontFamily);
+        slot = cast(size_t)(h & (gMeasureCache.length - 1));
+        auto e = &gMeasureCache[slot];
+        if (e.hash == h && e.len == text.length && e.physPx == physPx && e.bold == bold
+            && e.fontLen == fontFamily.length
+            && e.fontBuf[0 .. e.fontLen] == fontFamily
+            && e.textBuf[0 .. e.len] == text)
+        {
+            return e.width;
+        }
+    }
+
+    wchar[4096] buf = void;
+    const n = utf8ToUtf16(text, buf[]);
     SelectObject(gMeasureDc, fontFor(physPx, bold, fontFamily));
     SIZE sz;
     if (!GetTextExtentPoint32W(gMeasureDc, buf.ptr, cast(int) n, &sz))
         return defaultTextMeasure(text, fontSize, bold);
     // Round up slightly so ClearType subpixel overhang never clips inside a tight container.
-    return ceil((cast(float) sz.cx) / s) + 1.0f;
+    const res = ceil((cast(float) sz.cx) / s) + 1.0f;
+    if (cacheable)
+    {
+        auto e = &gMeasureCache[slot];
+        e.hash = h;
+        e.len = cast(uint) text.length;
+        e.physPx = physPx;
+        e.bold = bold;
+        e.fontLen = cast(ubyte) fontFamily.length;
+        if (fontFamily.length)
+            e.fontBuf[0 .. fontFamily.length] = fontFamily[];
+        e.textBuf[0 .. text.length] = text[];
+        e.width = res;
+    }
+    return res;
 }
 
 float gdiTextMeasure(const(char)[] text, float fontSize, bool bold) @trusted @nogc nothrow
@@ -809,6 +874,16 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
     {
         if (!cmd.text.length)
             return;
+        if (clipDepth > 0)
+        {
+            const cl = clips[clipDepth - 1];
+            const bx = cast(int) cmd.x;
+            const baseline = cast(int)(cmd.y + 0.5f);
+            const approxAscent = max(8, cast(int)(cmd.fontSize * 1.4f + 2));
+            const approxDescent = max(4, cast(int)(cmd.fontSize * 0.5f + 2));
+            if (bx >= cl.x1 || baseline + approxDescent < cl.y0 || baseline - approxAscent > cl.y1)
+                return;
+        }
         wchar[4096] buf = void;
         const n = utf8ToUtf16(cmd.text, buf[]);
         SelectObject(memDc, fontFor(cast(int)(cmd.fontSize + 0.5f), cmd.bold, cmd.fontFamily));
@@ -1410,6 +1485,7 @@ final class Win32Host : UiHost
                 layoutTree(app.dew.ui.store, app.dew.root, app.dew.width, app.dew.height);
             if (clampScrollAreas(app.dew.ui.store))
                 layoutTree(app.dew.ui.store, app.dew.root, app.dew.width, app.dew.height);
+            app.markLayoutValid();
             if (lastX >= 0)
                 app.pointer(mouseMove(lastX, lastY));
         }
@@ -1417,6 +1493,17 @@ final class Win32Host : UiHost
 
     private void paint() @trusted
     {
+        import core.time : MonoTime;
+        import std.process : environment;
+        static int gPerfLogState = -1;
+        if (gPerfLogState < 0)
+        {
+            try
+                gPerfLogState = environment.get("VIBRATO_PERF_LOG", "") == "1" ? 1 : 0;
+            catch (Exception)
+                gPerfLogState = 0;
+        }
+        const tStart = gPerfLogState == 1 ? MonoTime.currTime : MonoTime.init;
         PAINTSTRUCT ps;
         auto dc = BeginPaint(hwnd, &ps);
         scope (exit)
@@ -1430,6 +1517,7 @@ final class Win32Host : UiHost
         try
         {
             layoutForInput();
+            const tAfterLayout = gPerfLogState == 1 ? MonoTime.currTime : MonoTime.init;
             const t = GetTickCount64();
             const dt = lastFrameTick ? cast(float)(t - lastFrameTick) : 16f;
             lastFrameTick = t;
@@ -1439,6 +1527,14 @@ final class Win32Host : UiHost
             backend.target = dc;
             app.frame(app.theme.animating ? (dt > 64 ? 64 : dt) : 0);
             backend.target = null;
+            if (gPerfLogState == 1)
+            {
+                import std.conv : to;
+                const tEnd = MonoTime.currTime;
+                const layUs = (tAfterLayout - tStart).total!"usecs";
+                const frameUs = (tEnd - tAfterLayout).total!"usecs";
+                logInfo("VIBRATO_PERF layout_us=" ~ layUs.to!string ~ " frame_us=" ~ frameUs.to!string);
+            }
         }
         catch (Throwable e)
         {

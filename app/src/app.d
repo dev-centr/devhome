@@ -7,6 +7,7 @@
  */
 module app;
 
+import tgc.gcobj;
 import app_essentials;
 import dui;
 import dui.updates_diagnostics;
@@ -63,6 +64,7 @@ import modules.appearance.settings;
 import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
+import modules.chat_search.panel : ChatSearchPanel;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
 import modules.content_create.ui : showCreateContentMenu;
@@ -103,13 +105,14 @@ enum Page : size_t
     extensions,
     helpers,
     fonts,
+    chatSearch,
     settings,
 }
 
 immutable string[] pageLabels = [
     "Home", "Browse Projects", "Project Analysis", "Tool Status", "Workflow templates", "Infra",
     "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions", "Helpers",
-    "Fonts", "Settings",
+    "Fonts", "Chat Search", "Settings",
 ];
 
 /// Background job state for a lazily loaded page section.
@@ -165,6 +168,7 @@ class DevCenterApp
     string settingsExplorerStatus = "Status: checking…";
     bool settingsFontInstalling;
     FontPreviewPanel fontPreviewPanel;
+    ChatSearchPanel chatSearchPanel;
 
     // Startup + update state
     string startupError;
@@ -692,7 +696,7 @@ class DevCenterApp
             wslPanel.refresh();
             break;
         case Page.flutter:
-            mountFlutter();
+            mountFlutterAsync();
             break;
         case Page.tasks:
             if (tasksPanel is null)
@@ -703,7 +707,7 @@ class DevCenterApp
             if (rulesEditorPanel is null)
                 rulesEditorPanel = new RulesEditorPanel(buildPath(dataRootPath, "extensions", "catalog.json"), codeRoot);
             else
-                rulesEditorPanel.reload();
+                rulesEditorPanel.reloadAsync();
             break;
         case Page.extensions:
             if (extensionsStorePanel is null)
@@ -721,6 +725,10 @@ class DevCenterApp
             if (fontPreviewPanel is null)
                 fontPreviewPanel = new FontPreviewPanel(dataRootPath);
             break;
+        case Page.chatSearch:
+            if (chatSearchPanel is null)
+                chatSearchPanel = new ChatSearchPanel();
+            break;
         case Page.settings:
             settingsCodeRoot = codeRoot;
             syncSettingsControlsFromDisk();
@@ -732,6 +740,35 @@ class DevCenterApp
     }
 
     string flutterError;
+    bool flutterLoading;
+
+    void mountFlutterAsync()
+    {
+        if (flutterLoading || flutterPanel !is null)
+            return;
+        flutterLoading = true;
+        EcosystemDefinition loadedDef;
+        string loadedErr;
+        runAsync("flutter-mount", () {
+            try
+                loadedDef = loadEcosystemFromSdl(bundledLanguageSdlPath("flutter"), "flutter");
+            catch (Exception e)
+                loadedErr = e.msg;
+        }, (string asyncErr) {
+            flutterLoading = false;
+            if (asyncErr.length || loadedErr.length)
+            {
+                flutterPanel = null;
+                flutterError = asyncErr.length ? asyncErr : loadedErr;
+                logError("Flutter ecosystem definition failed to load: " ~ flutterError);
+                return;
+            }
+            flutterDef = loadedDef;
+            flutterPanel = new EcosystemManagerPanel(flutterDef, defaultTcpDocsUrl,
+                "https://docs.devcentr.org/general-knowledge/latest/how-to/flutter-setup.html");
+            flutterError = null;
+        });
+    }
 
     void mountFlutter()
     {
@@ -1103,6 +1140,10 @@ class DevCenterApp
             if (fontPreviewPanel is null)
                 fontPreviewPanel = new FontPreviewPanel(dataRootPath);
             return fontPreviewPanel.build();
+        case Page.chatSearch:
+            if (chatSearchPanel is null)
+                chatSearchPanel = new ChatSearchPanel();
+            return chatSearchPanel.build();
         case Page.settings:
             return buildSettings();
         }
@@ -1143,6 +1184,7 @@ class DevCenterApp
             homeCard("WSL", "List distros, set the default, read which Linux to pick, and open Windows WSL Settings.", "Manage WSL", Page.wsl, cardWrapW),
             homeCard("Flutter", "Ecosystem management: community version bridges, control-plane advisory, and docs.", "Manage Flutter", Page.flutter, cardWrapW),
             homeCard("Rules", "Templates installed on this computer, and the rule layers for the open repository. Layers can be read with no repository selected.", "Open the rules editor", Page.rules, cardWrapW),
+            homeCard("Chat Search", "Search local AI harness & chat sessions (Antigravity, Cursor, Codex, Claude, Hermes, Grok, Gemini) via Chat Atlas Named Pipe.", "Open Chat Search", Page.chatSearch, cardWrapW),
         ];
         Widget[] rows;
         if (twoCol)
@@ -2162,6 +2204,7 @@ private int selfTest(DevCenterApp dc)
 import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
+import modules.chat_search.panel : ChatSearchPanel;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
     import modules.content_create.installer_create : showNewInstallerDialog;
@@ -2209,6 +2252,9 @@ import modules.feedback.dialog : showFeedbackModal;
         layoutIssueCount, " layout issue(s); ", host.messages.length, " message box(es) shown");
     foreach (m; host.messages)
         writeln("      message: ", m.length > 160 ? m[0 .. 160] ~ "…" : m);
+    stdout.flush();
     logInfo("Self-test finished with " ~ to!string(failures) ~ " failure(s) and " ~ to!string(layoutIssueCount) ~ " layout issue(s)");
+    import core.stdc.stdlib : _Exit;
+    _Exit(totalFails ? 2 : 0);
     return totalFails ? 2 : 0;
 }

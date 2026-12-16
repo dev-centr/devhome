@@ -236,6 +236,7 @@ const(IconGlyph)* pageIcon(size_t pageIndex) @safe pure nothrow
         &iconExtensions, // extensions
         &iconHelpers,    // helpers
         &iconFonts,      // fonts
+        &iconAnalysis,   // chatSearch
         &iconSettingsCog,// settings
     ];
     if (pageIndex >= icons.length)

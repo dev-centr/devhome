@@ -11,13 +11,16 @@
     "dependencies": {
         "app-essentials": {
             "repository": "git+https://github.com/dev-centr/app-essentials.git",
-            "version": "b2efb6c4157d5a69f3e7a8de5c2042338f1320aa"
+            "version": "74c87cc6bc6b69d1dab90468a38bf70cbfab9563"
         },
         "dui": {
             "repository": "git+https://github.com/dlang-supplemental/dui.git",
-            "version": "777c98aa19dda213b0b528d3d377277ee61253df"
+            "version": "2b476f296a5a94851eeb3cb3acb31e46648413be"
         },
-        "dew": "~>0.1.10",
+        "dew": {
+            "repository": "git+https://github.com/dlang-supplemental/dew.git",
+            "version": "553aa0050efac56ec47256b44cb333659e03a7ee"
+        },
         "tgc": "~>0.2.0",
         "sdlang-d": "~>0.10.6",
         "project-map": "~>0.1.4",
@@ -37,6 +40,9 @@
             "name": "default",
             "targetType": "executable",
             "mainSourceFile": "src/app.d",
+            "versions": [
+                "Tgc_default"
+            ],
             "excludedSourceFiles": [
                 "src/compile_catalog.d",
                 "src/helpersd_main.d"

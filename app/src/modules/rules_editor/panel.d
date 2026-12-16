@@ -26,6 +26,8 @@ class RulesEditorPanel
     bool _layersMode;
     string _repoPath;
     RuleLayer[] _layers;
+    bool _catalogLoading;
+    bool _layersLoading;
     size_t _layerIndex;
     bool[string] _openBranches;
     string _layerStatus;
@@ -34,7 +36,52 @@ class RulesEditorPanel
     {
         _catalogPath = catalogPath;
         _codeRoot = codeRoot;
-        reload();
+        reloadAsync();
+    }
+
+    void reloadAsync()
+    {
+        if (_catalogLoading)
+            return;
+        _catalogLoading = true;
+        ExtensionEntry[] entries;
+        size_t selIdx;
+        string src;
+        string srcPath;
+        const catPath = _catalogPath;
+        const root = _codeRoot;
+        runAsync("rules-reload", () {
+            entries = loadOrSeed(catPath);
+            if (entries.length)
+            {
+                selIdx = 0;
+                auto e = entries[0];
+                srcPath = e.install.pointer;
+                src = readLocalTemplate(root, e);
+                if (src.length == 0)
+                {
+                    src = "The catalog stores a link, not a copy of this template.\n\n"
+                        ~ e.install.pointer ~ "\n\n"
+                        ~ "Open the template file to read it on GitHub. "
+                        ~ "If the agent-rules clone is in your code hive, this window shows that file.";
+                    srcPath = "";
+                }
+            }
+            else
+            {
+                selIdx = size_t.max;
+                src = "No templates yet. Install more templates to add a link.";
+                srcPath = "";
+            }
+        }, (string err) {
+            _catalogLoading = false;
+            if (err.length)
+                return;
+            _installed = entries;
+            _selected = selIdx;
+            _source = src;
+            _sourcePath = srcPath;
+        });
     }
 
     void reload()
@@ -71,13 +118,31 @@ class RulesEditorPanel
 
     void setRepo(string repoPath)
     {
-        if (repoPath == _repoPath && _layers.length)
+        if (repoPath == _repoPath && (_layers.length || _layersLoading))
             return;
         _repoPath = repoPath;
-        _layers = resolveRuleLayers(_codeRoot, _repoPath);
-        if (_layerIndex >= _layers.length)
-            _layerIndex = 0;
-        _openBranches = null;
+        reloadLayersAsync();
+    }
+
+    void reloadLayersAsync()
+    {
+        if (_layersLoading)
+            return;
+        _layersLoading = true;
+        RuleLayer[] nextLayers;
+        const root = _codeRoot;
+        const repo = _repoPath;
+        runAsync("rules-layers", () {
+            nextLayers = resolveRuleLayers(root, repo);
+        }, (string err) {
+            _layersLoading = false;
+            if (err.length)
+                return;
+            _layers = nextLayers;
+            if (_layerIndex >= _layers.length)
+                _layerIndex = 0;
+            _openBranches = null;
+        });
     }
 
     Widget build() @trusted
@@ -131,7 +196,10 @@ class RulesEditorPanel
     Widget buildLayers() @trusted
     {
         if (!_layers.length)
-            _layers = resolveRuleLayers(_codeRoot, _repoPath);
+        {
+            reloadLayersAsync();
+            return Muted("Resolving rule layers…");
+        }
         const wide = contentWidth() >= 900;
         string repoLine = _repoPath.length ? _repoPath : "No repository selected. The stack rows that need one stay empty.";
         RuleLayer layer;
@@ -168,8 +236,8 @@ class RulesEditorPanel
                 }
                 showEditorSelectorDialog(current.path);
             }), Btn("Reload", () @trusted {
-                _layers = resolveRuleLayers(_codeRoot, _repoPath);
-                _layerStatus = "Reloaded.";
+                _layerStatus = "Reloading…";
+                reloadLayersAsync();
                 uiRebuild();
             }))).spacing(10);
 

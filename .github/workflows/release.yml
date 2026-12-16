@@ -167,3 +167,4 @@ jobs:
           installers-regex: 'Vibrato-windows-x64-setup\.exe$'
           release-tag: ${{ github.ref_name }}
           token: ${{ secrets.WINGET_TOKEN }}
+          fork-user: AMDphreak

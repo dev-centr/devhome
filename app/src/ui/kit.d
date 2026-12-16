@@ -627,7 +627,7 @@ Widget Chips(const(char)[][] options, size_t selected, void delegate(size_t) @sa
     foreach (i, o; options)
     {
         const idx = i;
-        const w = textMeasure(o, 13, false) + 12 + 16;
+        const w = measureText(o, 13, i == selected) + 36;
         if (cur.length && used + w > limit)
         {
             rows ~= HStack(cur).spacing(6).alignItems(AlignItems.Center);
@@ -654,7 +654,7 @@ Widget ButtonWrap(Widget[] buttons, const(char)[][] labels, float maxWidth = 0) 
     float used = 0;
     foreach (i, b; buttons)
     {
-        const w = (i < labels.length ? textMeasure(labels[i], 13, false) : 80) + 12 + 16;
+        const w = (i < labels.length ? measureText(labels[i], 13, false) : 80) + 36;
         if (cur.length && used + w > limit)
         {
             rows ~= HStack(cur).spacing(6).alignItems(AlignItems.Center);

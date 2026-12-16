@@ -47,6 +47,7 @@ class GitViewerIndexer
         _indexing = true;
         _paused = false;
         _worker = new Thread(&run);
+        _worker.isDaemon = true;
         _worker.start();
     }
 

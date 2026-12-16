@@ -75,12 +75,13 @@ private final class GitViewerModal : Modal
         Widget[] fileRows = [Label("Files", LabelStyle.headline)];
         foreach (f; files)
         {
+            auto disp = f.length > 25 ? (f[0 .. 24] ~ "…") : f;
             if (f == ".gitattributes")
-                fileRows ~= ClickRow(HStack(Label(f).flexGrow(1), Badge("locations…", BadgeVariant.outline))
+                fileRows ~= ClickRow(HStack(Label(disp).flexGrow(1), Badge("locations…", BadgeVariant.outline))
                     .alignItems(AlignItems.Center).width(Length.percent(100)), false,
                     () @trusted { showGitAttributesLocationsDialog(repoRoot); });
             else
-                fileRows ~= Label(f);
+                fileRows ~= Label(disp);
         }
 
         Widget[] detail;
@@ -141,7 +142,7 @@ private final class GitViewerModal : Modal
         }
 
         if (contentWidth() >= 760)
-            return HStack(VStack(Card(LongCol(fileRows, 2))).width(240).alignItems(AlignItems.Stretch),
+            return HStack(VStack(Card(LongCol(fileRows, 2))).width(240).clipContent(true).alignItems(AlignItems.Stretch),
                 VStack(detail).spacing(8).flexGrow(1).alignItems(AlignItems.Stretch))
                 .spacing(16).alignItems(AlignItems.Start).width(Length.percent(100));
         return Col(Col(detail), Card(LongCol(fileRows, 2)));
