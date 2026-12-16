@@ -65,6 +65,7 @@ import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
 import modules.chat_search.panel : ChatSearchPanel;
+import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
 import modules.content_create.ui : showCreateContentMenu;
@@ -1927,7 +1928,16 @@ int main(string[] args)
 
 private int runApp(string[] args)
 {
+    if (args.length >= 2 && isVibratoCliCommand(args[1]))
+        return runVibratoCli(args);
+
     auto la = parseLaunchArgs(args);
+    if (args.length >= 2 && args[1] == "open")
+    {
+        la.mode = "open";
+        if (args.length >= 3)
+            la.path = args[2];
+    }
     const specialized = la.mode == "new-file" || la.mode == "new-project" || la.mode == "new-installer"
         || la.mode == "emit-ci" || la.mode == "inplace-path";
 
@@ -2205,6 +2215,7 @@ import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
 import modules.chat_search.panel : ChatSearchPanel;
+import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
     import modules.content_create.installer_create : showNewInstallerDialog;

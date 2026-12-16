@@ -1,5 +1,12 @@
 = Changelog
 
+== 2026-12-16 (0.2.6)
+
+=== Agent-drivable CLI & Skill (`status`, `repos`, `tasks`, `tools`, `helpers`)
+
+* Added headless FreeCLI commands in `Vibrato.exe` (`status`, `repos`, `tasks path|list|add|set|clear`, `tools`, `helpers status|check`, `open`) with `--json` output and zero-window console attachment so coding agents drive Vibrato without an MCP daemon.
+* Added `skills/vibrato/SKILL.md` for progressive disclosure and bumped `vibrato-version.txt` to **0.2.6**.
+
 == 2026-12-07
 
 === Standardized Updates & Diagnostics settings
