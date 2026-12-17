@@ -113,6 +113,14 @@ New-Item -ItemType Directory -Force -Path $langDest | Out-Null
 Get-ChildItem -LiteralPath $langSrc -Filter *.sdl -File | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $langDest $_.Name)
 }
+$fontsSrc = Join-Path $root "app\assets\fonts"
+if (Test-Path -LiteralPath $fontsSrc -PathType Container) {
+    $fontsDest = Join-Path $payload "fonts"
+    New-Item -ItemType Directory -Force -Path $fontsDest | Out-Null
+    Get-ChildItem -LiteralPath $fontsSrc -File | Where-Object { $_.Extension -in ".ttf", ".txt" } | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $fontsDest $_.Name)
+    }
+}
 
 $portableReadme = Join-Path $root "packaging\windows\portable-readme.txt"
 Copy-Item -Path (Join-Path $payload "*") -Destination $portableFolder -Recurse

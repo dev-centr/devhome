@@ -1,5 +1,13 @@
 = Changelog
 
+== 2026-12-16 (0.3.0)
+
+=== Home layout, bundled Google Sans, Font Lab, Scripting Lab & singleton mode
+
+* Equalized Home action card heights, scaled Home/card Lucide icons to 44px with subtle diagonal 20% opacity vector backdrops, and kept Sidebar + BreadcrumbBar visible across Home and subpages.
+* Bundled SIL OFL **Google Sans** typography (`GoogleSans.ttf`, `GoogleSans-Italic.ttf`), added **Font Lab**, added **Scripting & Resample Lab** (`script-runtime-d` Julia/DLang + `dew:resample` profiling), and wired async `PlaceholderCard` loading slots with named-pipe reconnect in Chat Search.
+* Fixed `foreach` closure capture across 12 UI modules and enforced Win32 single-instance activation (`acquireVibratoSingleInstance`) with launch-argument handoff.
+
 == 2026-12-16 (0.2.6)
 
 === Agent-drivable CLI & Skill (`status`, `repos`, `tasks`, `tools`, `helpers`)

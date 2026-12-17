@@ -1,6 +1,6 @@
 installer {
     name "DevCentr Vibrato"
-    version "0.2.5"
+    version "0.3.0"
     id "org.devcentr.Vibrato"
     publisher "DevCentr"
     description "Development Orchestration Suite"
@@ -27,5 +27,8 @@ installer {
         file "dist/payload/agent_shell_registry.sdl"
         file "dist/payload/languages/flutter.sdl"
         file "dist/payload/languages/node.sdl"
+        file "dist/payload/fonts/GoogleSans.ttf"
+        file "dist/payload/fonts/GoogleSans-Italic.ttf"
+        file "dist/payload/fonts/OFL.txt"
     }
 }
