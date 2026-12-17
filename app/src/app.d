@@ -10,6 +10,8 @@ module app;
 import tgc.gcobj;
 import app_essentials;
 import dui;
+import dui.placeholder;
+import dui.scrollbar : ScrollbarStyle;
 import dui.updates_diagnostics;
 
 import ui.context;
@@ -65,6 +67,7 @@ import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
 import modules.chat_search.panel : ChatSearchPanel;
+import modules.scripting.lab : ScriptingLabPanel;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
@@ -81,7 +84,7 @@ import std.file;
 import std.conv;
 import std.format : format;
 import std.process : environment, Pid, wait;
-import std.algorithm : endsWith, canFind;
+import std.algorithm : endsWith, canFind, min;
 import std.array : empty, array;
 import std.string : toLower, strip;
 
@@ -107,13 +110,14 @@ enum Page : size_t
     helpers,
     fonts,
     chatSearch,
+    scripting,
     settings,
 }
 
 immutable string[] pageLabels = [
     "Home", "Browse Projects", "Project Analysis", "Tool Status", "Workflow templates", "Infra",
     "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions", "Helpers",
-    "Fonts", "Chat Search", "Settings",
+    "Fonts", "Chat Search", "Scripting & Resample", "Settings",
 ];
 
 /// Background job state for a lazily loaded page section.
@@ -161,6 +165,7 @@ class DevCenterApp
     State!string settingsCodeRoot;
     State!size_t settingsFontIndex;
     State!size_t settingsShellIndex;
+    State!size_t settingsScrollbarIndex;
     State!bool settingsShellOpen;
     bool settingsFontsChecked;
     bool[string] settingsFontInstalled;
@@ -170,6 +175,9 @@ class DevCenterApp
     bool settingsFontInstalling;
     FontPreviewPanel fontPreviewPanel;
     ChatSearchPanel chatSearchPanel;
+    ScriptingLabPanel scriptingLab;
+    string _cachedCliContextId = "windows";
+    bool _inNav;
 
     // Startup + update state
     string startupError;
@@ -219,7 +227,7 @@ class DevCenterApp
     {
         dataRootPath = buildPath(getHomeDir(), ".dev-center");
         installer = new TemplateInstaller(buildPath(dataRootPath, "templates"));
-        toolManager = new ToolManager();
+        toolManager = new ToolManager(true);
         repoTools = new RepoToolsRegistry(dataRootPath);
         auto advisorSettings = loadAdvisorSettings(dataRootPath);
         toolchainCache = new ToolchainAdvisorCache(buildPath(dataRootPath, "toolchain-advisor"),
@@ -338,30 +346,42 @@ class DevCenterApp
         }
     }
 
+    void applyScrollbarStyle() @trusted
+    {
+        app.scrollbars.style = uiSettings.scrollbarStyle == "macos"
+            ? ScrollbarStyle.macOsOverlay : ScrollbarStyle.proximityExpand;
+    }
+
     void reloadCliToolsCatalogAsync(bool forceSync)
     {
         if (toolsLoad == Load.loading)
             return;
         toolsLoad = Load.loading;
         CliToolsCatalog cat;
-        auto mgr = new ToolManager();
+        string detectedCtx = _cachedCliContextId;
+        const preferImm = cliToolsSettings.preferImmutable;
+        auto mgr = new ToolManager(true);
         runAsync("cli-tools-catalog", () {
             cliToolsCache.updateCache(forceSync);
             string jsonPath = cliToolsCache.resolveCatalogJsonPath(cliToolsFallbackJsonPath);
             cat = loadCliToolsCatalogFromJson(jsonPath);
+            detectedCtx = detectHostContext(cat, preferImm);
             mgr.refresh(&cat);
         }, (string err) {
             if (err.length)
             {
                 toolsLoad = Load.failed;
                 toolsError = err;
+                uiRebuild();
                 return;
             }
             cliToolsCatalog = cat;
+            _cachedCliContextId = detectedCtx;
             toolManager = mgr;
             toolDashboard = null;
             cliCatalogPanel = null;
             toolsLoad = Load.ready;
+            uiRebuild();
         });
     }
 
@@ -584,6 +604,8 @@ class DevCenterApp
             if (s == sh)
                 si = i;
         settingsShellIndex = si;
+        settingsScrollbarIndex = normalizeScrollbarStyle(uiSettings.scrollbarStyle) == "macos" ? 1 : 0;
+        applyScrollbarStyle();
     }
 
     void probeSettingsAsync()
@@ -655,6 +677,11 @@ class DevCenterApp
 
     private void openPageInternal(Page target, bool recordHistory)
     {
+        if (_inNav)
+            return;
+        _inNav = true;
+        scope (exit)
+            _inNav = false;
         const index = cast(size_t) target;
         logInfo("Switching to page " ~ (index < pageLabels.length ? pageLabels[index] : to!string(index)));
         page = index;
@@ -729,6 +756,10 @@ class DevCenterApp
         case Page.chatSearch:
             if (chatSearchPanel is null)
                 chatSearchPanel = new ChatSearchPanel();
+            break;
+        case Page.scripting:
+            if (scriptingLab is null)
+                scriptingLab = new ScriptingLabPanel();
             break;
         case Page.settings:
             settingsCodeRoot = codeRoot;
@@ -919,12 +950,11 @@ class DevCenterApp
             beginKitBuild(app.theme.current, vw - modalHorizontalInsetPx);
             return VStack(Label("Closing…")).padding(pagePaddingPx).width(Length.percent(100)).height(Length.percent(100));
         }
-        const sidebarW = page == Page.home ? 0f : sidebarWidthPx;
+        const sidebarW = sidebarWidthPx;
         // gContentWidth is the inner scroll column after chrome, sidebar, and page padding.
         beginKitBuild(app.theme.current, vw - sidebarW - chromeHorizontalInsetPx - 2f * pagePaddingPx);
 
         Widget[] main;
-        if (page != Page.home)
         {
             const crumbs = nav.currentCrumbs().length ? nav.currentCrumbs() : crumbsForPage(cast(Page) page);
             main ~= BreadcrumbBar(
@@ -958,12 +988,8 @@ class DevCenterApp
             .alignItems(AlignItems.Stretch).width(Length.percent(100)));
 
         auto content = VStack(main).spacing(0).flexGrow(1).alignItems(AlignItems.Stretch);
-        Widget body;
-        if (page == Page.home)
-            body = HStack(content).flexGrow(1).alignItems(AlignItems.Stretch).width(Length.percent(100));
-        else
-            body = HStack(buildSidebar(sidebarW), Separator(true), content)
-                .flexGrow(1).alignItems(AlignItems.Stretch).width(Length.percent(100));
+        Widget body = HStack(buildSidebar(sidebarW), Separator(true), content)
+            .flexGrow(1).alignItems(AlignItems.Stretch).width(Length.percent(100));
 
         return VStack(buildTopBar(), Separator(), body, Separator(), buildStatusBar())
             .width(Length.percent(100)).height(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -1015,16 +1041,20 @@ class DevCenterApp
         }
     }
 
+    private ClickHandler makeSidebarClickHandler(size_t idx) @trusted
+    {
+        return () @trusted { showPage(idx); };
+    }
+
     private Widget buildSidebar(float w)
     {
         Widget[] items;
         foreach (i, label; pageLabels)
         {
-            const idx = i;
             string text = label;
             if (i == Page.helpers && helpersAttention > 0)
                 text = "Helpers (" ~ to!string(helpersAttention) ~ ")";
-            items ~= sidebarNavRow(i, text, page == i, () @trusted { showPage(idx); });
+            items ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), i == Page.chatSearch);
         }
         return hintSurface(VStack(items).spacing(2).padding(8).width(w).alignItems(AlignItems.Stretch),
             SurfaceRole.sidebar);
@@ -1145,6 +1175,10 @@ class DevCenterApp
             if (chatSearchPanel is null)
                 chatSearchPanel = new ChatSearchPanel();
             return chatSearchPanel.build();
+        case Page.scripting:
+            if (scriptingLab is null)
+                scriptingLab = new ScriptingLabPanel();
+            return scriptingLab.build();
         case Page.settings:
             return buildSettings();
         }
@@ -1164,9 +1198,75 @@ class DevCenterApp
         }
     }
 
-    private Widget homeCard(string title, string body, string action, size_t target, float wrapW)
+    private ubyte[][ulong] _homeBackdropCache;
+
+    private const(ubyte)[] homeCardBackdrop(size_t target, bool dark) @trusted
     {
-        return InfoCardWrapped(title, body, wrapW, PrimaryBtn(action, () @trusted { showPage(target); }));
+        const key = (cast(ulong) target << 1) | (dark ? 1UL : 0UL);
+        if (auto p = key in _homeBackdropCache)
+            return *p;
+        enum uint bw = 160;
+        enum uint bh = 96;
+        auto buf = new ubyte[bw * bh * 4];
+        const accent = kitTokens().colors.accent;
+        const seed = cast(float)((target * 37) % 100) / 100.0f;
+        for (uint y = 0; y < bh; y++)
+        {
+            const fy = cast(float) y / bh;
+            for (uint x = 0; x < bw; x++)
+            {
+                const fx = cast(float) x / bw;
+                const dx = fx - (0.78f - 0.12f * seed);
+                const dy = fy - (0.58f + 0.18f * (seed - 0.5f));
+                const d2 = dx * dx + dy * dy;
+                float intensity = 0.0f;
+                if (d2 < 0.14f)
+                    intensity = 0.55f * (1.0f - d2 / 0.14f);
+                const diag = fx * 0.65f + fy * 0.35f + seed * 0.4f;
+                const stripe = ((cast(int)(diag * 18.0f)) % 4 == 0) ? 0.25f : 0.0f;
+                intensity = min(1.0f, intensity + stripe * fx);
+                const idx = (y * bw + x) * 4;
+                buf[idx + 0] = accent.r;
+                buf[idx + 1] = accent.g;
+                buf[idx + 2] = accent.b;
+                buf[idx + 3] = cast(ubyte)(intensity * 255.0f);
+            }
+        }
+        _homeBackdropCache[key] = buf;
+        return buf;
+    }
+
+    private ClickHandler makeHomeCardClick(size_t target) @trusted
+    {
+        return () @trusted { showPage(target); };
+    }
+
+    private Widget homeCard(string title, string body, size_t target, float wrapW, bool external = false)
+    {
+        const textWrap = wrapW > 70f ? wrapW - 58f : wrapW;
+        Widget[] titleKids = [Label(title, LabelStyle.headline)];
+        if (external)
+            titleKids ~= Badge("External ↗", BadgeVariant.outline);
+        titleKids ~= Spacer();
+        auto inner = keepAuto(
+            HStack(
+                VStack(VectorIcon(pageFeatureIcon(target), 44))
+                    .width(50).alignItems(AlignItems.Center).paddingXY(2, 4),
+                VStack(
+                    HStack(titleKids).spacing(8).alignItems(AlignItems.Center).width(Length.percent(100)),
+                    Para(body, LabelStyle.secondary, textWrap)
+                ).spacing(6).flexGrow(1).alignItems(AlignItems.Stretch)
+            )
+            .spacing(14)
+            .padding(18)
+            .alignItems(AlignItems.Center)
+            .width(Length.percent(100))
+            .backgroundImage(homeCardBackdrop(target, isDark), 160, 96, 0.20f)
+            .focusable()
+            .cursor(CursorShape.Pointer)
+            .onClick(makeHomeCardClick(target))
+        );
+        return hintSurface(inner, SurfaceRole.card, true);
     }
 
     private Widget buildHome()
@@ -1175,31 +1275,33 @@ class DevCenterApp
         const twoCol = w >= 760;
         const cardColW = twoCol ? (w - 16f) * 0.5f : w;
         const cardWrapW = cardColW > 80f ? cardColW - 44f : 80f;
-        // Two cards per row when wide enough.
         Widget[] cards = [
-            homeCard("Browse Projects", "Explore templates, discover local projects, and manage your workspace.", "Open Browser", Page.browse, cardWrapW),
-            homeCard("Tool Status", "Overview of installed development tools, PATH variables, and available missing tools.", "View Dashboard", Page.tools, cardWrapW),
-            homeCard("Workflow templates", "Browse full workflow files to copy. Not GitHub Marketplace actions — real templates.", "Open store", Page.workflows, cardWrapW),
-            homeCard("Install or add", "Add Infrastructure as Code (OpenTofu) or project technologies (frameworks, runtimes) to this repo.", "Install or add…", Page.install, cardWrapW),
-            homeCard("Stack Advisor", "Choose host OS, target platform, and toolchain—WSL vs MinGW vs MSVC and cross-build paths explained.", "Open advisor", Page.advisor, cardWrapW),
-            homeCard("WSL", "List distros, set the default, read which Linux to pick, and open Windows WSL Settings.", "Manage WSL", Page.wsl, cardWrapW),
-            homeCard("Flutter", "Ecosystem management: community version bridges, control-plane advisory, and docs.", "Manage Flutter", Page.flutter, cardWrapW),
-            homeCard("Rules", "Templates installed on this computer, and the rule layers for the open repository. Layers can be read with no repository selected.", "Open the rules editor", Page.rules, cardWrapW),
-            homeCard("Chat Search", "Search local AI harness & chat sessions (Antigravity, Cursor, Codex, Claude, Hermes, Grok, Gemini) via Chat Atlas Named Pipe.", "Open Chat Search", Page.chatSearch, cardWrapW),
+            homeCard("Open Project Browser", "Explore templates, discover local projects, and manage your workspace.", Page.browse, cardWrapW),
+            homeCard("Inspect Tool Status", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
+            homeCard("Browse Workflow Templates", "Browse full workflow files to copy. Not GitHub Marketplace actions — real templates.", Page.workflows, cardWrapW),
+            homeCard("Install IaC or Tech", "Add Infrastructure as Code (OpenTofu) or project technologies (frameworks, runtimes) to this repo.", Page.install, cardWrapW),
+            homeCard("Run Stack Advisor", "Choose host OS, target platform, and toolchain—WSL vs MinGW vs MSVC and cross-build paths explained.", Page.advisor, cardWrapW),
+            homeCard("Manage WSL Distros", "List distros, set the default, read which Linux to pick, and open Windows WSL Settings.", Page.wsl, cardWrapW),
+            homeCard("Inspect Flutter Ecosystem", "Ecosystem management: community version bridges, control-plane advisory, and docs.", Page.flutter, cardWrapW),
+            homeCard("Edit Workspace Rules", "Templates installed on this computer, and the rule layers for the open repository. Layers can be read with no repository selected.", Page.rules, cardWrapW),
+            homeCard("Search Agent Chats", "Search local AI harness & chat sessions (Antigravity, Cursor, Codex, Claude, Hermes, Grok, Gemini) via Chat Atlas Named Pipe.", Page.chatSearch, cardWrapW, true),
+            homeCard("Run Julia / D Scripts & Resample", "Composable Julia and D-lang script runner alongside dew:resample adaptive profiling.", Page.scripting, cardWrapW),
         ];
         Widget[] rows;
         if (twoCol)
         {
             for (size_t i = 0; i < cards.length; i += 2)
             {
-                auto a = VStack(cards[i]).flexGrow(1).alignItems(AlignItems.Stretch);
-                auto b = i + 1 < cards.length ? VStack(cards[i + 1]).flexGrow(1).alignItems(AlignItems.Stretch) : Spacer().flexGrow(1);
+                auto a = keepAuto(VStack(cards[i]).flexGrow(1).alignItems(AlignItems.Stretch));
+                auto b = i + 1 < cards.length
+                    ? keepAuto(VStack(cards[i + 1]).flexGrow(1).alignItems(AlignItems.Stretch))
+                    : Spacer().flexGrow(1);
                 rows ~= HStack(a, b).spacing(16).alignItems(AlignItems.Stretch).width(Length.percent(100));
             }
         }
         else
             rows = cards;
-        return Col(PageHeader("Welcome to DevCentr Vibrato", "Pick an area to start. Everything is also in the sidebar."),
+        return Col(PageHeader("Welcome to DevCentr Vibrato", "Pick an area to start. Everything is also available in the sidebar."),
             VStack(rows).spacing(16).alignItems(AlignItems.Stretch).width(Length.percent(100))).spacing(20);
     }
 
@@ -1239,6 +1341,31 @@ class DevCenterApp
         return Col(header ~ [body]).spacing(12);
     }
 
+    private ClickHandler makeOwnerRowClick(string h, string o) @trusted
+    {
+        return () @trusted { selectedHost = h; selectedOwner = o; selectedRepoPath = ""; uiRebuild(); };
+    }
+
+    private ClickHandler makeRepoRowClick(RepoNode r) @trusted
+    {
+        return () @trusted {
+            selectedHost = r.host;
+            selectedOwner = r.owner;
+            selectedRepoPath = r.fullPath;
+            repoTab = 0;
+            nav.updateCrumbs(crumbsForPage(Page.browse));
+            uiRebuild();
+        };
+    }
+
+    private ClickHandler makeBringProcessClick(uint pid) @trusted
+    {
+        return () @trusted {
+            import modules.repo_tools.platform : bringProcessToFront;
+            bringProcessToFront(pid);
+        };
+    }
+
     private Widget buildRepoList(float width)
     {
         auto filtered = filterRepos(allRepos, repoQuery.value);
@@ -1259,7 +1386,7 @@ class DevCenterApp
                 const h = repo.host, o = repo.owner;
                 rows ~= TextRow((repo.isClone ? "  .clones/" : "  ") ~ repo.owner,
                     selectedRepoPath.length == 0 && selectedOwner == o && selectedHost == h,
-                    () @trusted { selectedHost = h; selectedOwner = o; selectedRepoPath = ""; uiRebuild(); },
+                    makeOwnerRowClick(h, o),
                     LabelStyle.secondary);
                 lastOwner = repo.owner;
             }
@@ -1276,14 +1403,7 @@ class DevCenterApp
             if (tools.length)
                 label ~= "  🔧" ~ to!string(tools.length);
             const r = repo;
-            rows ~= TextRow(label, selectedRepoPath == repo.fullPath, () @trusted {
-                selectedHost = r.host;
-                selectedOwner = r.owner;
-                selectedRepoPath = r.fullPath;
-                repoTab = 0;
-                nav.updateCrumbs(crumbsForPage(Page.browse));
-                uiRebuild();
-            });
+            rows ~= TextRow(label, selectedRepoPath == repo.fullPath, makeRepoRowClick(r));
         }
         return LongCol(rows, 2);
     }
@@ -1340,12 +1460,8 @@ class DevCenterApp
                 toolRows ~= Muted("No tools attached");
             foreach (t; tools)
             {
-                const pid = t.pid;
-                toolRows ~= TextRow(t.label ~ " (PID " ~ to!string(t.pid) ~ ")", false, () @trusted {
-                    import modules.repo_tools.platform : bringProcessToFront;
-
-                    bringProcessToFront(pid);
-                });
+                toolRows ~= TextRow(t.label ~ " (PID " ~ to!string(t.pid) ~ ")", false,
+                    makeBringProcessClick(t.pid));
             }
         }
         kids ~= Card(toolRows);
@@ -1412,7 +1528,7 @@ class DevCenterApp
         string ctxText = "CLI install profiles from dev-centr/equivalence-rules-cli. Installs run interactively and are logged to ~/.dev-center/install-audit/.";
         if (toolsLoad == Load.ready)
         {
-            string ctx = detectHostContext(cliToolsCatalog, cliToolsSettings.preferImmutable);
+            string ctx = _cachedCliContextId;
             ctxText = "Host: " ~ contextLabel(cliToolsCatalog, ctx) ~ " | Profiles: dev-centr/equivalence-rules-cli | "
                 ~ to!string(cliToolsCatalog.tools.length) ~ " tools | Audit: ~/.dev-center/install-audit/";
             if (toolDashboard is null)
@@ -1422,8 +1538,16 @@ class DevCenterApp
                     dataRootPath, () { reloadCliToolsCatalogAsync(false); });
         }
         static immutable const(char)[][] tabs = ["Installed", "Catalog"];
-        Widget body = loadingOr(toolsLoad, toolsError,
-            toolsTab == 0 ? toolDashboard.build() : cliCatalogPanel.build(), "tool status (probing installed tools)");
+        Widget body;
+        if (toolsLoad == Load.failed)
+            body = Alert("Could not load tools", toolsError.length ? toolsError : "See the log for details.", AlertVariant.warning);
+        else if (toolsLoad != Load.ready)
+            body = LongCol([
+                PlaceholderCard("Windows Explorer PATH & Environment", "Checking PATH and system registry…", 2),
+                PlaceholderCard("Developer CLI Tooling", "Scanning installed developer tools in background…", 3),
+            ], 10);
+        else
+            body = toolsTab == 0 ? toolDashboard.build() : cliCatalogPanel.build();
         return Col(PageHeader("Tool Status Overview", ctxText),
             WideRow(Chips(cast(const(char)[][]) tabs, toolsTab, (size_t i) @trusted { toolsTab = i; uiRebuild(); }),
                 Spacer(), Btn("Refresh catalog", () @trusted { reloadCliToolsCatalogAsync(true); }, ButtonVariant.secondary,
@@ -1433,14 +1557,18 @@ class DevCenterApp
 
     // --- Workflow templates ---------------------------------------------------------
 
+    private ClickHandler makeWorkflowRowClick(size_t idx) @trusted
+    {
+        return () @trusted { selectedWorkflow = idx; uiRebuild(); };
+    }
+
     private Widget buildWorkflows()
     {
         Widget[] rows;
         foreach (i, t; workflowTemplateList)
         {
-            const idx = i;
             rows ~= TextRow(t.name ~ " (" ~ t.source ~ ")", selectedWorkflow == i,
-                () @trusted { selectedWorkflow = idx; uiRebuild(); });
+                makeWorkflowRowClick(i));
         }
         if (workflowsLoad == Load.ready && !rows.length)
             rows ~= Muted("No templates found in the store.");
@@ -1668,7 +1796,17 @@ variable "example" {
                 Btn("Zoom In (+)", () @trusted { setAppZoom(app.dew.userZoom + 0.1f); }),
                 Spacer(),
                 Btn("Toggle Layout Inspector (F12)", () @trusted { uiToggleInspector(); }, ButtonVariant.bordered)
-            )
+            ),
+            Label("Scrollbar Interaction", LabelStyle.headline),
+            Chips(cast(const(char)[][]) ["Safe Inset + Proximity Expand", "macOS Auto-Hide Overlay"],
+                settingsScrollbarIndex.value, (size_t idx) @trusted {
+                    settingsScrollbarIndex = idx;
+                    uiSettings.scrollbarStyle = idx == 1 ? "macos" : "proximity";
+                    applyScrollbarStyle();
+                    saveAppearanceSettings(dataRootPath, uiSettings);
+                    uiRebuild();
+                }, w),
+            Muted("UI Sans Font: " ~ normalizeUiFontFamily(uiSettings.uiFontFamily) ~ " (configurable in Font Comparison Lab).", w)
         ));
 
         auto fontSection = settingAnchor(deepLink, "appearance.fonts", Card(
@@ -1976,6 +2114,9 @@ private int runApp(string[] args)
     }
     if (args.canFind("--self-test"))
         return selfTest(dc);
+    foreach (a; args)
+        if (a.length > 13 && a[0 .. 13] == "--dump-shots=")
+            return dumpVisualShotsCli(dc, a[13 .. $]);
     if (args.canFind("--dump-tree"))
         return dumpTreeCli(dc);
 
@@ -1983,6 +2124,9 @@ private int runApp(string[] args)
     {
         dc.host = new Win32Host(&dc.app);
         setUiHost(dc.host);
+        registerDefaultFontSetter(&setDefaultUiFont);
+        setDefaultUiFont(dc.uiSettings.uiFontFamily);
+        dc.applyScrollbarStyle();
         dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
         dc.initNavigation();
         if (dc.themePref == "light")
@@ -2091,6 +2235,82 @@ private int dumpTreeCli(DevCenterApp dc)
 /// Build every page and dialog without a window (`--self-test`, and the default on
 /// non-Windows hosts). Background loads are pumped until they settle, and `dew.inspect.auditLayout`
 /// checks every rendered screen for text overflow, cramped padding, or parent clipping.
+/// Render offscreen Win32 GDI PNG screenshots for Light/Dark and 100%/150% DPI inspection.
+private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
+{
+    import std.file : mkdirRecurse, write;
+    import std.path : buildPath;
+    import std.stdio : writeln;
+    import dew.screenshot : encodeRgbaToPng;
+    import ui.host.headless : HeadlessHost;
+
+    if (!exists(outDir))
+        mkdirRecurse(outDir);
+
+    auto host = new HeadlessHost();
+    setUiHost(host);
+    version (Windows)
+    {
+        loadBundledFonts();
+        setDefaultUiFont(dc.uiSettings.uiFontFamily);
+        installGdiTextMeasure();
+        auto backend = new GdiBackend();
+        dc.app.dew.backend = backend;
+    }
+    else
+    {
+        setTextMeasure(&defaultTextMeasure);
+    }
+
+    dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.initNavigation();
+
+    void snap(string name, size_t targetPage, bool dark, float scale, float logW = 1280f, float logH = 820f)
+    {
+        dc.page = targetPage;
+        if (targetPage == Page.fonts && dc.fontPreviewPanel is null)
+            dc.fontPreviewPanel = new FontPreviewPanel(dc.dataRootPath);
+        if (targetPage == Page.scripting && dc.scriptingLab is null)
+            dc.scriptingLab = new ScriptingLabPanel();
+
+        dc.isDark = dark;
+        dc.app.theme.reset(dark ? ThemeMode.dark : ThemeMode.light);
+        dc.app.dew.contentScale = ScaleFactor(scale, scale);
+        version (Windows)
+            setGdiMeasureScale(dc.app.dew.effectiveScale().x);
+        dc.app.dew.resize(logW, logH);
+        dc.app.rebuild();
+        fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        layoutTree(dc.app.dew.ui.store, dc.app.dew.root, logW, logH);
+        clampScrollAreas(dc.app.dew.ui.store);
+        layoutTree(dc.app.dew.ui.store, dc.app.dew.root, logW, logH);
+        dc.app.markLayoutValid();
+        version (Windows)
+            backend.clearColor = dc.app.theme.current.colors.windowBackground;
+        dc.app.frame(0);
+        version (Windows)
+        {
+            ubyte[] rgba;
+            uint pw, ph;
+            if (backend.captureRgba(rgba, pw, ph))
+            {
+                auto png = encodeRgbaToPng(rgba, pw, ph);
+                auto path = buildPath(outDir, name);
+                write(path, png);
+                writeln("shot: ", path, " (", pw, "x", ph, ")");
+            }
+        }
+    }
+
+    snap("vibrato_home_light_100.png", Page.home, false, 1.0f);
+    snap("vibrato_home_dark_100.png", Page.home, true, 1.0f);
+    snap("vibrato_home_light_150.png", Page.home, false, 1.5f);
+    snap("vibrato_tools_loading_dark_100.png", Page.tools, true, 1.0f);
+    snap("vibrato_fonts_light_100.png", Page.fonts, false, 1.0f);
+    snap("vibrato_scripting_dark_100.png", Page.scripting, true, 1.0f);
+    return 0;
+}
+
 private int selfTest(DevCenterApp dc)
 {
     import core.thread : Thread;
@@ -2215,6 +2435,7 @@ import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
 import modules.chat_search.panel : ChatSearchPanel;
+import modules.scripting.lab : ScriptingLabPanel;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;

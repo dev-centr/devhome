@@ -204,6 +204,11 @@ private final class GuidedAddModal : Modal
         closeModal(this);
     }
 
+    private ClickHandler makeProductClick(int ii) @trusted
+    {
+        return () @trusted { product = ii; uiRebuild(); };
+    }
+
     override Widget build() @trusted
     {
         if (roleIndex.value != lastRole)
@@ -220,7 +225,7 @@ private final class GuidedAddModal : Modal
         {
             const ii = cast(int) i;
             k ~= TextRow(p.displayName ~ (p.status.length ? " (" ~ p.status ~ ")" : ""), ii == product,
-                () @trusted { product = ii; uiRebuild(); });
+                makeProductClick(ii));
         }
         k ~= Toggle("Keep as alternative (do not replace existing in this layer)", keepAlternative,
             (bool on) @trusted { keepAlternative = on; uiRebuild(); });

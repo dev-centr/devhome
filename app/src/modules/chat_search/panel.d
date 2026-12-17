@@ -8,6 +8,28 @@ import dui;
 import ui.context;
 import ui.kit;
 import modules.chat_search.pipe_client;
+import modules.infra.ui : openUrlInBrowser;
+
+private ClickHandler makeModeHandler(ChatSearchPanel panel, string mv) @trusted
+{
+    return () @trusted {
+        panel.mode = mv;
+        panel.searchAsync();
+    };
+}
+
+private ClickHandler makeDaysHandler(ChatSearchPanel panel, int dVal) @trusted
+{
+    return () @trusted {
+        panel.sinceDays = dVal;
+        panel.searchAsync();
+    };
+}
+
+private ClickHandler makeHitHandler(ChatSearchPanel panel, string sid) @trusted
+{
+    return () @trusted { panel.selectHitAsync(sid); };
+}
 
 class ChatSearchPanel
 {
@@ -20,9 +42,25 @@ class ChatSearchPanel
     string selectedId;
     ChatSessionDetail detail;
 
+    bool atlasChecked;
+    bool atlasInstalled = true;
+
     this()
     {
         query = State!string("");
+        probeAvailabilityAsync();
+    }
+
+    void probeAvailabilityAsync() @trusted
+    {
+        bool detected = false;
+        runAsync("chat-atlas-probe", () {
+            detected = isChatAtlasInstalled();
+        }, (string _) {
+            atlasInstalled = detected;
+            atlasChecked = true;
+            uiRebuild();
+        });
     }
 
     void searchAsync() @trusted
@@ -108,24 +146,20 @@ class ChatSearchPanel
         Widget[] chips;
         foreach (m; ["hybrid", "keyword", "semantic"])
         {
-            auto mv = m;
             auto lbl = m == "hybrid" ? "Hybrid" : (m == "keyword" ? "Keyword" : "Semantic");
-            chips ~= Btn(lbl, () @trusted {
-                mode = mv;
-                searchAsync();
-            }, mode == mv ? ButtonVariant.accent : ButtonVariant.secondary);
+            chips ~= Btn(lbl, makeModeHandler(this, m), mode == m ? ButtonVariant.accent : ButtonVariant.secondary);
         }
         static immutable int[5] dayVals = [1, 7, 14, 30, 0];
         static immutable string[5] dayLbls = ["24h", "7d", "14d", "30d", "All"];
         foreach (i, dv; dayVals)
         {
-            const dVal = dv;
-            chips ~= Btn(dayLbls[i], () @trusted {
-                sinceDays = dVal;
-                searchAsync();
-            }, sinceDays == dVal ? ButtonVariant.accent : ButtonVariant.secondary);
+            chips ~= Btn(dayLbls[i], makeDaysHandler(this, dv),
+                sinceDays == dv ? ButtonVariant.accent : ButtonVariant.secondary);
         }
-        chips ~= Btn("Open Chat Atlas", () @trusted { launchStandaloneChatAtlas(query.value); });
+        chips ~= Btn(atlasInstalled ? "Open Chat Atlas ↗" : "Install Chat Atlas", () @trusted {
+            if (!launchStandaloneChatAtlas(query.value))
+                openUrlInBrowser("https://github.com/dev-centr/chat-atlas");
+        });
 
         Widget[] leftRows;
         const leftWrap = max(160f, cw * 0.42f - 40f);
@@ -138,7 +172,7 @@ class ChatSearchPanel
                     Label(h.harnessLabel ~ " · " ~ h.whyMatched, LabelStyle.caption)
                 ).spacing(2).width(Length.percent(100)).alignItems(AlignItems.Stretch),
                 sid == selectedId,
-                () @trusted { selectHitAsync(sid); }
+                makeHitHandler(this, sid)
             );
         }
         if (!leftRows.length)
@@ -169,7 +203,8 @@ class ChatSearchPanel
         }
 
         auto topControls = WideRow(
-            VStack(Field(&query, "Search all agent chats (vibrato mismatch, button cog, themes)…"))
+            VStack(Field(&query, "Search all agent chats (vibrato mismatch, button cog, themes)…",
+                () @trusted { searchAsync(); }))
                 .flexGrow(1).alignItems(AlignItems.Stretch),
             PrimaryBtn(loading ? "Working…" : "Search", () @trusted { searchAsync(); }),
             Btn("Reindex", () @trusted { reindexAsync(); })
@@ -188,11 +223,24 @@ class ChatSearchPanel
             body = Col(Card(LongCol(leftRows, 4)), Col(detailKids)).spacing(12);
         }
 
+        Widget statusWidget = Muted(status);
+        if (atlasChecked && !atlasInstalled)
+        {
+            statusWidget = Card(
+                Label("Chat Atlas executable not found", LabelStyle.headline),
+                Muted("Install Chat Atlas (`winget install DevCentr.ChatAtlas` or build `dev-centr/chat-atlas`) to enable cross-harness search."),
+                Actions([
+                    Act("Open Chat Atlas Repo", () @trusted { openUrlInBrowser("https://github.com/dev-centr/chat-atlas"); }, ButtonVariant.accent),
+                    Act("Re-check", () @trusted { probeAvailabilityAsync(); }, ButtonVariant.secondary),
+                ])
+            );
+        }
+
         return Col(
             PageHeader("Chat Search", "Unified FTS5 + chained vector search across AI harnesses via Chat Atlas Named Pipe."),
             topControls,
             ButtonWrap(chips, null, cw - 32f),
-            Muted(status),
+            statusWidget,
             body
         ).spacing(12);
     }

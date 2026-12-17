@@ -69,6 +69,14 @@ private final class EditorSelectorModal : Modal
         });
     }
 
+    private ClickHandler makeEditorRow(EditorProfile e) @trusted
+    {
+        return () @trusted {
+            openPathWithEditor(e, targetPath);
+            closeModal(this);
+        };
+    }
+
     override Widget build() @trusted
     {
         Widget[] k = [Muted(targetPath)];
@@ -77,13 +85,7 @@ private final class EditorSelectorModal : Modal
         else if (!editors.length && !uniConfig)
             k ~= Alert("No editors found", "No known editors detected on PATH.", AlertVariant.warning);
         foreach (ed; editors)
-        {
-            auto e = ed;
-            k ~= TextRow(e.name, false, () @trusted {
-                openPathWithEditor(e, targetPath);
-                closeModal(this);
-            });
-        }
+            k ~= TextRow(ed.name, false, makeEditorRow(ed));
         if (uniConfig)
             k ~= TextRow("UniConfig Config Panel", false, () @trusted {
                 import modules.uniconfig.launch : openWithUniConfig;
@@ -112,6 +114,11 @@ private string firstExisting(string[] paths...)
     return null;
 }
 
+private ClickHandler makeWorkspaceRowClick(string w) @trusted
+{
+    return () @trusted { closeModal(); showEditorSelectorDialog(w); };
+}
+
 /// Builds the hallmark strip for a repository: README / .gitignore / CHANGELOG
 /// compound buttons plus the workspace & editor-integration block.
 Widget createRepoToolbar(string repoPath, TemplateInstaller installer, RepoToolsRegistry repoTools) @trusted
@@ -138,10 +145,7 @@ Widget createRepoToolbar(string repoPath, TemplateInstaller installer, RepoTools
             pushModal(new FnModal("Choose a workspace", () @trusted {
                 Widget[] rows;
                 foreach (ws; workspaces)
-                {
-                    const w = ws;
-                    rows ~= TextRow(baseName(w), false, () @trusted { closeModal(); showEditorSelectorDialog(w); });
-                }
+                    rows ~= TextRow(baseName(ws), false, makeWorkspaceRowClick(ws));
                 return LongCol(rows, 4);
             }));
         }, ButtonVariant.accent);

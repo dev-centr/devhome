@@ -7,6 +7,7 @@
 module ui.icons;
 
 import dui;
+import dui.icons_lucide;
 
 /// Toolbar / status icons.
 enum ChromeIcon
@@ -218,7 +219,7 @@ const(IconGlyph)* chromeGlyphPtr(ChromeIcon icon) @safe pure nothrow
 }
 
 /// Vector icon for a sidebar page index (matches `Page` / `pageLabels` in app.d).
-const(IconGlyph)* pageIcon(size_t pageIndex) @safe pure nothrow
+const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
 {
     static immutable const(IconGlyph)*[] icons = [
         &iconHome,       // home
@@ -237,11 +238,40 @@ const(IconGlyph)* pageIcon(size_t pageIndex) @safe pure nothrow
         &iconHelpers,    // helpers
         &iconFonts,      // fonts
         &iconAnalysis,   // chatSearch
+        null,            // scripting
         &iconSettingsCog,// settings
     ];
-    if (pageIndex >= icons.length)
+    if (pageIndex == 16)
+        return lucideCpu();
+    if (pageIndex >= icons.length || icons[pageIndex] is null)
         return &iconVibratoMark;
     return icons[pageIndex];
+}
+
+/// Large feature glyph for Home page cards (Lucide vector set + Vibrato multi-slot icons).
+const(IconGlyph)* pageFeatureIcon(size_t pageIndex) @trusted
+{
+    switch (pageIndex)
+    {
+    case 1: return lucideLayers();
+    case 2: return lucideBookOpen();
+    case 3: return lucideWrench();
+    case 4: return lucideTerminal();
+    case 5: return lucideGlobe();
+    case 6: return lucidePlus();
+    case 7: return lucideSlidersHorizontal();
+    case 8: return lucideTerminal();
+    case 9: return lucideCode();
+    case 10: return lucideListTodo();
+    case 11: return lucideShield();
+    case 12: return lucideLayers();
+    case 13: return lucideBug();
+    case 14: return lucideType();
+    case 15: return lucideMessageSquare();
+    case 16: return lucideCpu();
+    case 17: return lucideSettings();
+    default: return pageIcon(pageIndex);
+    }
 }
 
 /// Compact themed vector icon button for the top bar and toolbars.
@@ -251,13 +281,17 @@ Widget themedIconButton(ChromeIcon icon, ClickHandler onClick,
     return VectorIconButton(chromeGlyphPtr(icon), onClick, variant, disabled, 30, 16);
 }
 
-/// Sidebar row: crisp multi-slot vector icon + label, full width, selected highlight.
-Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, ClickHandler onClick) @trusted
+/// Sidebar row: crisp multi-slot vector icon + label + optional external-link glyph.
+Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, ClickHandler onClick,
+    bool isExternal = false) @trusted
 {
-    auto row = HStack(
+    Widget[] children = [
         VectorIcon(pageIcon(pageIndex), 16),
-        Label(label, LabelStyle.secondary).flexGrow(1)
-    ).spacing(8).paddingXY(8, 6).alignItems(AlignItems.Center)
+        Label(label, LabelStyle.secondary).flexGrow(1),
+    ];
+    if (isExternal)
+        children ~= VectorIcon(lucideExternalLink(), 13);
+    auto row = HStack(children).spacing(8).paddingXY(8, 6).alignItems(AlignItems.Center)
         .width(Length.percent(100)).focusable().onClick(onClick);
     return hintSurface(row, selected ? SurfaceRole.listRowSelected : SurfaceRole.listRow, false, 6);
 }

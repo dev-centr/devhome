@@ -26,6 +26,7 @@ struct FontCandidate
 }
 
 static immutable FontCandidate[] defaultFontCandidates = [
+    FontCandidate("Google Sans", "UI Sans", "https://fonts.google.com/specimen/Google+Sans", false),
     FontCandidate("Segoe UI Variable Text", "UI Sans", "https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography", false),
     FontCandidate("Segoe UI", "UI Sans", "https://learn.microsoft.com/en-us/typography/font-list/segoe-ui", false),
     FontCandidate(CODE_FONT_CASCADIA_MONO, "Monospace", "https://github.com/microsoft/cascadia-code", true),
@@ -35,6 +36,38 @@ static immutable FontCandidate[] defaultFontCandidates = [
     FontCandidate(CODE_FONT_MONASPACE, "Monospace", "https://monaspace.githubnext.com/", true),
     FontCandidate("Consolas", "Monospace", "https://learn.microsoft.com/en-us/typography/font-list/consolas", false),
 ];
+
+private ClickHandler makeSelectFontHandler(FontPreviewPanel panel, size_t idx) @trusted
+{
+    return () @trusted {
+        panel.selectedIndex = idx;
+        uiRebuild();
+    };
+}
+
+private ClickHandler makeOpenUrlHandler(string url) @trusted
+{
+    return () @trusted { openUrlInBrowser(url); };
+}
+
+private ClickHandler makeInstallFontHandler(string faceName, string dataRoot) @trusted
+{
+    return () @trusted {
+        auto r = launchFontInstall(faceName, dataRoot);
+        uiMessage(r.ok ? "Font Install" : "Install Unavailable", r.message);
+    };
+}
+
+private ClickHandler makeApplyDefaultUiFontHandler(FontPreviewPanel panel, string faceName) @trusted
+{
+    return () @trusted {
+        auto s = loadAppearanceSettings(panel.dataRoot);
+        s.uiFontFamily = faceName;
+        saveAppearanceSettings(panel.dataRoot, s);
+        uiSetDefaultFont(faceName);
+        uiMessage("Default UI Font Updated", "Applied '" ~ faceName ~ "' as Vibrato's UI font.");
+    };
+}
 
 class FontPreviewPanel
 {
@@ -55,18 +88,21 @@ class FontPreviewPanel
 
     void refreshProbes()
     {
-        bool[string] res;
         runAsync("font-preview-probe", () {
+            bool[string] res;
             foreach (c; defaultFontCandidates)
             {
-                if (c.installableViaScriptbook)
+                if (c.face == "Google Sans")
+                    res[c.face] = true; // Bundled in assets/fonts/
+                else if (c.installableViaScriptbook)
                     res[c.face] = isCodeFontInstalled(c.face);
                 else
                     res[c.face] = true; // OS stock / check best-effort
             }
-        }, (string err) {
             installedMap = res;
+        }, (string err) {
             probed = true;
+            uiRebuild();
         });
     }
 
@@ -104,11 +140,12 @@ class FontPreviewPanel
         ];
 
         Widget[] cards;
+        const activeUiFont = loadAppearanceSettings(dataRoot).uiFontFamily;
         foreach (i, cand; defaultFontCandidates)
         {
-            const idx = i;
             const inst = !probed || installedMap.get(cand.face, false);
             const selected = i == selectedIndex;
+            const isDefaultUi = cand.face == activeUiFont;
             auto previewLine = Text(sampleText.value.length ? sampleText.value : FONT_PREVIEW_PANGRAM)
                 .fontSize(px)
                 .bold(previewBold)
@@ -121,19 +158,19 @@ class FontPreviewPanel
                 .wrap(true);
 
             Act[] acts = [
-                Act(selected ? "Selected" : "Compare / Select", () @trusted {
-                    selectedIndex = idx;
-                    uiRebuild();
-                }, selected ? ButtonVariant.accent : ButtonVariant.secondary),
-                Act("Warehouse Page", () @trusted { openUrlInBrowser(cand.warehouseUrl); }),
+                Act(selected ? "Selected" : "Compare / Select",
+                    makeSelectFontHandler(this, i),
+                    selected ? ButtonVariant.accent : ButtonVariant.secondary),
+                Act(isDefaultUi ? "Active UI Font" : "Set as UI Font",
+                    makeApplyDefaultUiFontHandler(this, cand.face),
+                    isDefaultUi ? ButtonVariant.accent : ButtonVariant.bordered),
+                Act("Warehouse Page", makeOpenUrlHandler(cand.warehouseUrl)),
             ];
             if (cand.installableViaScriptbook && !inst)
             {
-                const faceName = cand.face;
-                acts ~= Act("Install via Scriptbook", () @trusted {
-                    auto r = launchFontInstall(faceName, dataRoot);
-                    uiMessage(r.ok ? "Font Install" : "Install Unavailable", r.message);
-                }, ButtonVariant.bordered);
+                acts ~= Act("Install via Scriptbook",
+                    makeInstallFontHandler(cand.face, dataRoot),
+                    ButtonVariant.bordered);
             }
 
             cards ~= hintSurface(

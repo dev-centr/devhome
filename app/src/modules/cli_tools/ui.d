@@ -59,6 +59,7 @@ class CliToolsCatalogPanel
         }, (string err) {
             installed = map;
             probed = true;
+            uiRebuild();
         });
     }
 
@@ -95,7 +96,7 @@ class CliToolsCatalogPanel
     {
         const isInst = installed.get(t.id, false);
         Widget[] kids = [WideRow(Label(t.name, LabelStyle.headline), Spacer(),
-            !probed ? Badge("…", BadgeVariant.secondary)
+            !probed ? Badge("Checking…", BadgeVariant.secondary)
                 : isInst ? Badge("Installed", BadgeVariant.accent) : Badge("Not installed", BadgeVariant.outline))];
         if (t.description.length)
             kids ~= Muted(t.description, contentWidth() - 60);

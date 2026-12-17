@@ -208,3 +208,17 @@ void uiToggleInspector() @trusted nothrow
     if (gHost !is null)
         gHost.toggleInspector();
 }
+
+private __gshared void function(string) @trusted nothrow gDefaultFontSetter;
+
+void registerDefaultFontSetter(void function(string) @trusted nothrow fn) @trusted nothrow
+{
+    gDefaultFontSetter = fn;
+}
+
+void uiSetDefaultFont(string face) @trusted
+{
+    if (gDefaultFontSetter !is null)
+        gDefaultFontSetter(face);
+    uiRebuild();
+}

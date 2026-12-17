@@ -251,6 +251,11 @@ private final class MCPSetupPanel
             : "Launch failed: could not start " ~ client.launchCommand;
     }
 
+    private ClickHandler makeClientSelect(size_t idx) @trusted
+    {
+        return () @trusted { select(idx); uiRebuild(); };
+    }
+
     Widget build() @trusted
     {
         if (!clients.length)
@@ -258,10 +263,9 @@ private final class MCPSetupPanel
         Widget[] list;
         foreach (i, c; clients)
         {
-            const ii = i;
             list ~= ClickRow(Col(Label(c.displayName, LabelStyle.headline),
                 Label(c.easySetupSupported ? "Easy setup available" : "Manual MCP setup", LabelStyle.caption)).spacing(2),
-                i == selected, () @trusted { select(ii); uiRebuild(); });
+                i == selected, makeClientSelect(i));
         }
         auto client = clients[selected];
         string summary = "Client: " ~ client.displayName ~ "\nCategory: " ~ client.category

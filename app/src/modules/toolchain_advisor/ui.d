@@ -78,6 +78,15 @@ class ToolchainAdvisorPanel
         return Col(intro, flow, ctx);
     }
 
+    private ClickHandler makeOptionPick(string sid, string oid) @trusted
+    {
+        return () @trusted {
+            _selections[sid] = oid;
+            _focusStepId = sid;
+            uiRebuild();
+        };
+    }
+
     private Widget stepBox(size_t i, AdvisorStep step, float w)
     {
         Widget[] kids = [Label(step.title, LabelStyle.headline)];
@@ -92,12 +101,7 @@ class ToolchainAdvisorPanel
         {
             if (q.length && !toLower(opt.label).canFind(q) && !toLower(opt.id).canFind(q))
                 continue;
-            const sid = step.id, oid = opt.id;
-            rows ~= TextRow(opt.label, opt.id == selected, () @trusted {
-                _selections[sid] = oid;
-                _focusStepId = sid;
-                uiRebuild();
-            });
+            rows ~= TextRow(opt.label, opt.id == selected, makeOptionPick(step.id, opt.id));
         }
         if (!rows.length)
             rows ~= Muted("No options match.");

@@ -1,6 +1,7 @@
 module modules.system_overview.widgets;
 
 import dui;
+import dui.placeholder;
 import ui.kit;
 import ui.context;
 import modules.system_overview.tool_manager;
@@ -8,6 +9,14 @@ import modules.system_overview.windows_path_setup;
 import std.conv : to;
 import std.array : join;
 import std.string : toUpper;
+
+private ClickHandler makeGroupToggleHandler(ToolStatusDashboard dash, string name) @trusted
+{
+    return () @trusted {
+        dash.collapsed[name] = !dash.collapsed.get(name, false);
+        uiRebuild();
+    };
+}
 
 /// One tool row card.
 Widget ToolCard(ToolStatus tool) @trusted
@@ -53,25 +62,27 @@ class WindowsPathHealthBanner
             loaded = err.length == 0;
             if (loaded)
                 status = st;
+            uiRebuild();
         });
     }
 
     Widget build() @trusted
     {
-        BadgeVariant v = BadgeVariant.destructive;
-        if (loaded)
+        if (!loaded)
         {
-            if (status.state == WindowsPathSetupStepState.active || status.state == WindowsPathSetupStepState.healthyNotNeeded)
-                v = BadgeVariant.accent;
-            else if (status.state == WindowsPathSetupStepState.elevationDeferred
-                || status.state == WindowsPathSetupStepState.installedInactive)
-                v = BadgeVariant.outline;
+            return PlaceholderCard("Windows Explorer PATH Status",
+                loading ? "Scanning Explorer PATH…" : "Waiting to scan");
         }
+        BadgeVariant v = BadgeVariant.destructive;
+        if (status.state == WindowsPathSetupStepState.active || status.state == WindowsPathSetupStepState.healthyNotNeeded)
+            v = BadgeVariant.accent;
+        else if (status.state == WindowsPathSetupStepState.elevationDeferred
+            || status.state == WindowsPathSetupStepState.installedInactive)
+            v = BadgeVariant.outline;
         Widget[] kids = [Row(Label("Windows Explorer PATH Status", LabelStyle.headline),
-            loaded ? Badge(status.badgeLabel, v) : Badge(loading ? "Scanning…" : "Unknown", BadgeVariant.secondary))];
-        if (loaded)
-            foreach (w; status.warnings)
-                kids ~= Muted("[" ~ w.severity ~ "] " ~ w.title ~ " — " ~ w.action, contentWidth() - 40);
+            Badge(status.badgeLabel, v))];
+        foreach (w; status.warnings)
+            kids ~= Muted("[" ~ w.severity ~ "] " ~ w.title ~ " — " ~ w.action, contentWidth() - 40);
         Act[] acts;
         if (onOpenHelpers !is null)
             acts ~= Act("Audit in Helpers", () @trusted { onOpenHelpers(); });
@@ -102,15 +113,21 @@ class ToolStatusDashboard
         Widget[] kids;
         if (pathBanner !is null)
             kids ~= pathBanner.build();
+        if (mgr.loading && !mgr.loaded)
+        {
+            kids ~= PlaceholderCard("Developer CLI Tooling", "Checking installed CLIs on PATH…", 3);
+            return LongCol(kids, 10);
+        }
         auto groups = mgr.getGroupedTools(installedOnly);
         if (!groups.length)
-            kids ~= Muted("No tools detected yet.");
+            kids ~= AsyncStatusSlot("Developer CLI Tooling", mgr.loaded,
+                Muted("No matching tools detected."), "Scanning CLI environment…");
         foreach (group; groups)
         {
             const name = group.name;
             const isCollapsed = collapsed.get(name, false);
             kids ~= StyledButton((isCollapsed ? "▸ " : "▾ ") ~ name ~ " (" ~ to!string(group.tools.length) ~ ")",
-                ButtonVariant.plain, () @trusted { collapsed[name] = !collapsed.get(name, false); uiRebuild(); });
+                ButtonVariant.plain, makeGroupToggleHandler(this, name));
             if (!isCollapsed)
             {
                 Widget[] cards;

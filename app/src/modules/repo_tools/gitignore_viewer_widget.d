@@ -105,6 +105,11 @@ final class GitignoreViewerModal : Modal
         });
     }
 
+    private ClickHandler makeTechClick(int ii) @trusted
+    {
+        return () @trusted { selectedTech = ii; uiRebuild(); };
+    }
+
     override Widget build() @trusted
     {
         auto techs = parseTechnologies(content.value);
@@ -118,7 +123,7 @@ final class GitignoreViewerModal : Modal
         {
             const ii = cast(int) i;
             right ~= TextRow(t.name ~ " (" ~ to!string(t.lineIndices.length) ~ ")", ii == selectedTech,
-                () @trusted { selectedTech = ii; uiRebuild(); });
+                makeTechClick(ii));
         }
         right ~= Label("Template comparison", LabelStyle.headline);
         right ~= Chips(cast(const(char)[][]) sourceLabels, source, (size_t i) @trusted {

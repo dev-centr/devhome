@@ -35,6 +35,27 @@ string[] gitAttributesLocations(string repoRoot)
     return locations;
 }
 
+private ClickHandler makeAttrEditClick(string p) @trusted
+{
+    return () @trusted { openPath(p); };
+}
+
+private ClickHandler makeAttrCreateClick(string p) @trusted
+{
+    return () @trusted {
+        try
+        {
+            auto dir = dirName(p);
+            if (!exists(dir))
+                mkdirRecurse(dir);
+            std.file.write(p, "# .gitattributes\n");
+        }
+        catch (Exception e)
+            uiMessage("Create failed", e.msg);
+        uiRebuild();
+    };
+}
+
 /// Show a page listing all potential .gitattributes locations according to Git precedence.
 void showGitAttributesLocationsDialog(string repoRoot)
 {
@@ -45,19 +66,8 @@ void showGitAttributesLocationsDialog(string repoRoot)
             const p = path;
             const there = exists(p);
             Widget action = there
-                ? Btn("Edit", () @trusted { openPath(p); })
-                : Btn("Create", () @trusted {
-                    try
-                    {
-                        auto dir = dirName(p);
-                        if (!exists(dir))
-                            mkdirRecurse(dir);
-                        std.file.write(p, "# .gitattributes\n");
-                    }
-                    catch (Exception e)
-                        uiMessage("Create failed", e.msg);
-                    uiRebuild();
-                });
+                ? Btn("Edit", makeAttrEditClick(p))
+                : Btn("Create", makeAttrCreateClick(p));
             k ~= Card(HStack(Label(p, there ? LabelStyle.body : LabelStyle.secondary).flexGrow(1),
                 there ? Badge("exists", BadgeVariant.secondary) : Badge("missing", BadgeVariant.outline), action)
                 .spacing(8).alignItems(AlignItems.Center).width(Length.percent(100)));

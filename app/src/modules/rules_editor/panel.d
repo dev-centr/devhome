@@ -13,6 +13,7 @@ import modules.infra.ui : openUrlInBrowser;
 import modules.repo_tools.hallmark_toolbar : showEditorSelectorDialog;
 import modules.rules_editor.highlight;
 import modules.rules_editor.layers;
+import modules.rules_editor.manager_launch;
 
 class RulesEditorPanel
 {
@@ -145,14 +146,26 @@ class RulesEditorPanel
         });
     }
 
+    private ClickHandler makeTemplateRowClick(size_t idx) @trusted
+    {
+        return () @trusted { showIndex(idx); uiRebuild(); };
+    }
+
     Widget build() @trusted
     {
         auto modes = Chips(["Templates", "Layers"], _layersMode ? 1 : 0, (size_t i) @trusted {
             _layersMode = i == 1;
             uiRebuild();
         });
+        auto topBar = Row(modes, Btn("Open Agent Rules Manager", () @trusted {
+            if (!openAgentRulesManager())
+            {
+                _status = "Agent Rules Manager is not installed yet.";
+                uiRebuild();
+            }
+        })).spacing(12);
         auto body = _layersMode ? buildLayers() : buildTemplates();
-        return Col(modes, body).spacing(12);
+        return Col(topBar, body).spacing(12);
     }
 
     Widget buildTemplates() @trusted
@@ -168,10 +181,7 @@ class RulesEditorPanel
 
         Widget[] side = [Label("Templates on this computer", LabelStyle.headline)];
         foreach (i, e; _installed)
-        {
-            const idx = i;
-            side ~= TextRow(e.name, _selected == i, () @trusted { showIndex(idx); uiRebuild(); });
-        }
+            side ~= TextRow(e.name, _selected == i, makeTemplateRowClick(i));
         if (_selected < _installed.length)
         {
             auto e = _installed[_selected];
@@ -372,6 +382,11 @@ class ExtensionsStorePanel
             _selected = size_t.max;
     }
 
+    private ClickHandler makeShownClick(size_t idx) @trusted
+    {
+        return () @trusted { _selected = idx; uiRebuild(); };
+    }
+
     Widget build() @trusted
     {
         refresh();
@@ -382,9 +397,8 @@ class ExtensionsStorePanel
         Widget[] rows;
         foreach (i, e; _shown)
         {
-            const idx = i;
             rows ~= ClickRow(HStack(Label(e.name, LabelStyle.headline), Badge(e.type, BadgeVariant.outline))
-                .spacing(8).alignItems(AlignItems.Center), _selected == i, () @trusted { _selected = idx; uiRebuild(); });
+                .spacing(8).alignItems(AlignItems.Center), _selected == i, makeShownClick(i));
         }
         kids ~= rows.length ? LongCol(rows, 2) : Muted("No extensions match that search.");
         if (_selected < _shown.length && _shown[_selected].description.length)

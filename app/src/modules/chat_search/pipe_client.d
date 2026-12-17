@@ -54,6 +54,7 @@ struct AtlasStats
 
 string findChatAtlasExe() @trusted
 {
+    import std.algorithm : splitter;
     version (Windows)
     {
         auto la = environment.get("LOCALAPPDATA", "");
@@ -62,27 +63,56 @@ string findChatAtlasExe() @trusted
             buildPath(la, "Programs", "ChatAtlas", "chat-atlas.exe"),
             buildPath(up, ".local", "bin", "chat-atlas.exe"),
             `Z:\code\github.com\dev-centr\chat-atlas\chat-atlas.exe`,
+            `Z:\code\github.com\Desktop-Tooling\chat-atlas\chat-atlas.exe`,
         ])
         {
             if (cand.length && exists(cand))
                 return cand;
         }
+        foreach (dir; splitter(environment.get("PATH", ""), ';'))
+        {
+            if (!dir.length)
+                continue;
+            auto p = buildPath(dir, "chat-atlas.exe");
+            if (exists(p))
+                return p;
+        }
     }
-    return "chat-atlas";
+    else
+    {
+        foreach (dir; splitter(environment.get("PATH", ""), ':'))
+        {
+            if (!dir.length)
+                continue;
+            auto p = buildPath(dir, "chat-atlas");
+            if (exists(p))
+                return p;
+        }
+    }
+    return "";
 }
 
-void launchStandaloneChatAtlas(string query = "") @trusted
+bool isChatAtlasInstalled() @trusted
+{
+    return findChatAtlasExe().length > 0;
+}
+
+bool launchStandaloneChatAtlas(string query = "") @trusted
 {
     auto exe = findChatAtlasExe();
+    if (!exe.length)
+        return false;
     try
     {
         if (query.length)
             spawnProcess([exe, "gui", query], cast(const(string[string])) null, Config.detached | Config.suppressConsole);
         else
             spawnProcess([exe, "gui"], cast(const(string[string])) null, Config.detached | Config.suppressConsole);
+        return true;
     }
     catch (Exception)
     {
+        return false;
     }
 }
 
@@ -94,7 +124,7 @@ private bool ensureDaemonListening() @trusted
         return true;
 
     auto exe = findChatAtlasExe();
-    if (!exists(exe))
+    if (!exe.length || !exists(exe))
         return false;
     try
     {

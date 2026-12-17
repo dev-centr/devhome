@@ -117,14 +117,16 @@ class InfraDiscoveryPanel
         buildInfraList(summary, _labels, _items);
     }
 
+    private ClickHandler makeInfraRowClick(size_t idx) @trusted
+    {
+        return () @trusted { _selected = idx; uiRebuild(); };
+    }
+
     Widget build() @trusted
     {
         Widget[] rows;
         foreach (i, item; _items)
-        {
-            const idx = i;
-            rows ~= TextRow(item.label, _selected == i, () @trusted { _selected = idx; uiRebuild(); });
-        }
+            rows ~= TextRow(item.label, _selected == i, makeInfraRowClick(i));
         if (!rows.length)
             rows ~= Muted("No IaC roots or services discovered in this scope.");
         auto list = Card(Label("Discovered", LabelStyle.headline), LongCol(rows, 2));

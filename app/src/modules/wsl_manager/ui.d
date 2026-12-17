@@ -63,6 +63,11 @@ class WslManagerPanel
             _status = "WSL management is Windows-only.";
     }
 
+    private ClickHandler makeDistroSelect(size_t idx) @trusted
+    {
+        return () @trusted { _selected = idx; uiRebuild(); };
+    }
+
     Widget build() @trusted
     {
         Widget[] kids;
@@ -79,9 +84,8 @@ class WslManagerPanel
         Widget[] rows = [Label("Installed distros", LabelStyle.headline)];
         foreach (i, d; _distros)
         {
-            const idx = i;
             rows ~= TextRow((d.isDefault ? "★ " : "   ") ~ d.name ~ "  [" ~ d.state ~ "]  WSL" ~ d.version_,
-                _selected == i, () @trusted { _selected = idx; uiRebuild(); });
+                _selected == i, makeDistroSelect(i));
         }
         if (!_distros.length)
             rows ~= Muted(_loading ? "Loading…" : "None");

@@ -166,7 +166,7 @@ private final class SubtypeModal : Modal
         {
             const tid = it.typeId;
             jobs ~= TextRow(jobTreeLabel(it), it.typeId == selectedId && selectedId.length,
-                () @trusted { selectedId = tid; uiRebuild(); }, it.creatable ? LabelStyle.body : LabelStyle.secondary);
+                makeSelectTypeClick(tid), it.creatable ? LabelStyle.body : LabelStyle.secondary);
         }
         if (!jobItems.length)
             jobs ~= Muted("No types for these ecosystems — enable General or another tag.");
@@ -233,7 +233,7 @@ private final class SubtypeModal : Modal
             if (!pair[1].length)
                 continue;
             const url = pair[1];
-            d ~= Row(Label(pair[0] ~ ":", LabelStyle.headline), LinkBtn(url, () @trusted { openUrlInBrowser(url); }));
+            d ~= Row(Label(pair[0] ~ ":", LabelStyle.headline), LinkBtn(url, makeOpenContentUrl(url)));
         }
         if (node.description.length)
         {
@@ -245,6 +245,16 @@ private final class SubtypeModal : Modal
         else
             d ~= Row(PrimaryBtn("Create", () @trusted { create(); }, node.extension.length == 0));
         return LongCol(d, 6);
+    }
+
+    private ClickHandler makeSelectTypeClick(string tid) @trusted
+    {
+        return () @trusted { selectedId = tid; uiRebuild(); };
+    }
+
+    private ClickHandler makeOpenContentUrl(string url) @trusted
+    {
+        return () @trusted { openUrlInBrowser(url); };
     }
 }
 
@@ -294,18 +304,20 @@ private final class ClassificationModal : Modal
         this.opts = opts;
     }
 
+    private ClickHandler makeClassificationPick(string cid) @trusted
+    {
+        return () @trusted {
+            closeModal(this);
+            beginCreateForClassification(catalog, cid, opts);
+        };
+    }
+
     override Widget build() @trusted
     {
         Widget[] k = [Muted("Folder: " ~ opts.repoPath), Muted(tagHintText(opts.tagSourceHint)),
             Label("Choose a classification", LabelStyle.headline)];
         foreach (ref c; catalog.classifications)
-        {
-            const cid = c.id;
-            k ~= TextRow(c.label, false, () @trusted {
-                closeModal(this);
-                beginCreateForClassification(catalog, cid, opts);
-            });
-        }
+            k ~= TextRow(c.label, false, makeClassificationPick(c.id));
         return LongCol(k, 4);
     }
 }

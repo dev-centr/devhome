@@ -62,6 +62,11 @@ private final class GitGuiModal : Modal
             uiMessage("Error", "Failed to launch " ~ viewer.label ~ ": " ~ e.msg);
     }
 
+    private ClickHandler makeOpenViewer(GitViewer v) @trusted
+    {
+        return () @trusted { open(v); };
+    }
+
     override Widget build() @trusted
     {
         Widget[] k = [Label("Choose a Git Viewer", LabelStyle.title3), Muted("Repo: " ~ baseName(repoRoot))];
@@ -72,7 +77,7 @@ private final class GitGuiModal : Modal
             auto v = viewer;
             k ~= Card(HStack(Label("⚙", LabelStyle.title3).width(32), Label(v.label).flexGrow(1),
                 v.kind == GitViewerType.builtin ? Badge("built-in", BadgeVariant.accent) : Badge("external", BadgeVariant.secondary),
-                PrimaryBtn("Open", () @trusted { open(v); }))
+                PrimaryBtn("Open", makeOpenViewer(v)))
                 .spacing(8).alignItems(AlignItems.Center).width(Length.percent(100)));
         }
         k ~= Row(LinkBtn("Browse more Git GUIs →", () @trusted {

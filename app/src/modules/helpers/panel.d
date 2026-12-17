@@ -1,6 +1,7 @@
 module modules.helpers.panel;
 
 import dui;
+import dui.placeholder;
 import ui.kit;
 import ui.context;
 import modules.helpers.model;
@@ -29,6 +30,8 @@ class HelpersStatusPanel
     private bool _loading, _loaded;
     private string _error;
     private string _busy; // helper id with a running probe
+    private string _cachedOsBuild = "Detecting OS…";
+    private string[][string] _cachedLogs;
 
     static immutable string[] quickFilters = ["All", "system", "workspace", "network", "daemon", "hook", "watcher", "fix", "guard"];
 
@@ -45,19 +48,31 @@ class HelpersStatusPanel
         _loading = true;
         SystemCondition[] conds;
         HelperEntry[] entries;
+        string osSig;
+        string[][string] logsMap;
         runAsync("helpers-sweep", () {
+            osSig = currentOsBuildSignature();
             conds = collectSystemConditions();
             entries = collectAllHelpers();
+            foreach (ref e; entries)
+                logsMap[e.id] = readProbeLogLinesForHelper(e.id, 10);
         }, (string err) {
             _loading = false;
             _error = err;
             if (err.length)
+            {
+                uiRebuild();
                 return;
+            }
+            if (osSig.length)
+                _cachedOsBuild = osSig;
+            _cachedLogs = logsMap;
             _conditions = conds;
             _allEntries = entries;
             _loaded = true;
             if (_onAttentionCountChanged !is null)
                 _onAttentionCountChanged(countAttentionConditions(_conditions) + countAttentionHelpers(_allEntries));
+            uiRebuild();
         });
     }
 
@@ -67,6 +82,59 @@ class HelpersStatusPanel
         _activeReviewerHelperId = helperId;
         _search = "";
         uiRebuild();
+    }
+
+    private void launchPlaytimeAsync(HelperEntry entry)
+    {
+        import std.file : exists;
+        import std.path : buildPath;
+        import std.process : Config, environment, spawnProcess;
+        import std.algorithm : splitter;
+
+        string sbExe;
+        foreach (dir; splitter(environment.get("PATH", ""), ';'))
+        {
+            if (!dir.length) continue;
+            auto p = buildPath(dir, "scriptbook.exe");
+            if (exists(p)) { sbExe = p; break; }
+        }
+        if (!sbExe.length)
+        {
+            auto up = environment.get("USERPROFILE", "");
+            foreach (cand; [
+                buildPath(up, ".local", "bin", "scriptbook.exe"),
+                `Z:\code\github.com\dev-centr\scriptbook\scriptbook.exe`,
+            ])
+                if (exists(cand)) { sbExe = cand; break; }
+        }
+        if (!sbExe.length)
+        {
+            uiMessage("Scriptbook Not Installed",
+                "PlayTime playbook: " ~ entry.playtimePlaybook
+                ~ "\n\nInstall `dev-centr/scriptbook` (or run `scriptbook run " ~ entry.playtimePlaybook ~ "`) to execute PlayTime setup automatically.");
+            return;
+        }
+        _busy = entry.id;
+        uiRebuild();
+        string errOut;
+        const pb = entry.playtimePlaybook;
+        runAsync("playtime-" ~ entry.id, () {
+            try
+            {
+                spawnProcess([sbExe, "run", pb], cast(const(string[string])) null, Config.detached | Config.suppressConsole);
+            }
+            catch (Exception ex)
+            {
+                errOut = ex.msg;
+            }
+        }, (string err) {
+            _busy = null;
+            if (errOut.length || err.length)
+                uiMessage("PlayTime — " ~ entry.title, "Failed to launch Scriptbook: " ~ (errOut.length ? errOut : err));
+            else
+                uiMessage("PlayTime — " ~ entry.title, "Launched Scriptbook PlayTime playbook (" ~ pb ~ ") silently. Click Refresh when complete.");
+            uiRebuild();
+        });
     }
 
     private void runProbe(HelperEntry entry, bool verify)
@@ -101,7 +169,7 @@ class HelpersStatusPanel
             summary = Badge(format("%d condition(s) | %d helper alert(s) | %d running", condAlerts, helperAlerts, running),
                 BadgeVariant.destructive);
         else
-            summary = Badge(format("All clear | %d running | OS %s", running, currentOsBuildSignature()), BadgeVariant.accent);
+            summary = Badge(format("All clear | %d running | OS %s", running, _cachedOsBuild), BadgeVariant.accent);
 
         Widget[] kids = [
             PageHeader("Helpers & System Conditions",
@@ -141,8 +209,8 @@ class HelpersStatusPanel
             }
         if (!found)
             return null;
-        string osBuild = currentOsBuildSignature();
-        auto recentLogs = readProbeLogLinesForHelper(entry.id, 10);
+        string osBuild = _cachedOsBuild;
+        auto recentLogs = _cachedLogs.get(entry.id, null);
         const w = contentWidth() - 40;
         Widget[] k = [
             WideRow(Label(format("Case Reviewer — %s  [%s | OS %s]", entry.title, entry.statusBadge, osBuild), LabelStyle.title3),
@@ -185,8 +253,8 @@ class HelpersStatusPanel
             }, ButtonVariant.destructive);
         }
         acts ~= Act("Report on GitHub", () @trusted {
-            auto latestLogs = readProbeLogLinesForHelper(entry.id, 10);
-            openUrlInBrowser(buildGitHubCompatIssueUrl(entry, currentOsBuildSignature(), latestLogs));
+            auto latestLogs = _cachedLogs.get(entry.id, null);
+            openUrlInBrowser(buildGitHubCompatIssueUrl(entry, _cachedOsBuild, latestLogs));
         }, ButtonVariant.bordered);
         k ~= Actions(acts);
         auto box = new Widget;
@@ -200,7 +268,10 @@ class HelpersStatusPanel
         string q = _search.value.strip();
         Widget[] out_;
         if (!_loaded)
-            return Muted(_loading ? "Scanning helpers and system conditions…" : "Press Refresh to scan.");
+            return LongCol([
+                PlaceholderCard("System Conditions & OS Flaws", "Scanning system conditions…", 2),
+                PlaceholderCard("Installed & Available Helpers", "Probing local helpers and daemons…", 3),
+            ], 10);
         if (_conditions.length && q.length == 0)
         {
             out_ ~= Label("System Conditions (OS Flaws & Thresholds)", LabelStyle.title3);
@@ -304,9 +375,7 @@ class HelpersStatusPanel
             acts ~= Act("Verify", () @trusted { runProbe(entry, true); }, ButtonVariant.secondary, _busy.length > 0);
         else if (entry.playtimePlaybook.length)
             acts ~= Act(entry.installed ? "Re-run PlayTime" : "Install (PlayTime)", () @trusted {
-                uiMessage("PlayTime Setup — " ~ entry.title,
-                    "PlayTime handles resumable installation and retries.\n\nPlaybook: " ~ entry.playtimePlaybook
-                    ~ "\n\nAfter PlayTime completes, click Refresh on the Helpers page to audit live status.");
+                launchPlaytimeAsync(entry);
             });
         else if (entry.docsUrl.length)
             acts ~= Act("Docs", () @trusted { openUrlInBrowser(entry.docsUrl); });

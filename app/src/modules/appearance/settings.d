@@ -31,6 +31,24 @@ struct AppearanceSettings
     float uiZoom = 1.0f;
     /// Theme preference: system | light | dark
     string themePreference = "system";
+    /// Scrollbar interaction mode: proximity | macos
+    string scrollbarStyle = "proximity";
+    /// Default UI sans font family.
+    string uiFontFamily = "Google Sans";
+}
+
+string normalizeScrollbarStyle(string pref)
+{
+    auto p = pref.strip.toLower;
+    if (p == "macos" || p == "overlay" || p == "autohide")
+        return "macos";
+    return "proximity";
+}
+
+string normalizeUiFontFamily(string face)
+{
+    auto f = face.strip;
+    return f.length ? f : "Google Sans";
 }
 
 bool isAllowedCodeFont(string face)
@@ -139,6 +157,10 @@ AppearanceSettings loadAppearanceSettings(string dataRoot = null)
             if (tp == "light" || tp == "dark" || tp == "system")
                 s.themePreference = tp;
         }
+        if ("scrollbarStyle" in j && j["scrollbarStyle"].type == JSONType.string)
+            s.scrollbarStyle = normalizeScrollbarStyle(j["scrollbarStyle"].str);
+        if ("uiFontFamily" in j && j["uiFontFamily"].type == JSONType.string)
+            s.uiFontFamily = normalizeUiFontFamily(j["uiFontFamily"].str);
     }
     catch (Exception) { }
     return s;
@@ -172,5 +194,7 @@ void saveAppearanceSettings(string dataRoot, AppearanceSettings s)
     j["codeRoot"] = JSONValue(s.codeRoot);
     j["uiZoom"] = JSONValue(cast(double) s.uiZoom);
     j["themePreference"] = JSONValue(s.themePreference);
+    j["scrollbarStyle"] = JSONValue(normalizeScrollbarStyle(s.scrollbarStyle));
+    j["uiFontFamily"] = JSONValue(normalizeUiFontFamily(s.uiFontFamily));
     write(path, j.toPrettyString());
 }

@@ -15,11 +15,15 @@
         },
         "dui": {
             "repository": "git+https://github.com/dlang-supplemental/dui.git",
-            "version": "2b476f296a5a94851eeb3cb3acb31e46648413be"
+            "version": "e292f6d86ddc9eac160e15be54e6f795ace1d31f"
         },
         "dew": {
             "repository": "git+https://github.com/dlang-supplemental/dew.git",
-            "version": "553aa0050efac56ec47256b44cb333659e03a7ee"
+            "version": "fc2e78af747babf05d5ed4f41d3d5a7b1a23fe0a"
+        },
+        "script-runtime-d": {
+            "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",
+            "version": "275258cd338351df9d858f32b6bcb3a337925387"
         },
         "tgc": "~>0.2.0",
         "sdlang-d": "~>0.10.6",

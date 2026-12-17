@@ -103,6 +103,16 @@ void resetScroll(string key) @trusted nothrow
     setScrollOffset(key, 0);
 }
 
+/// Persist live scroll offsets from `store` back into `gScrollOffsets` before rebuilds.
+void syncScrollOffsetsFromStore(ref NodeStore store) @trusted nothrow
+{
+    foreach (area; gScrollAreas)
+    {
+        if (area.id.valid && area.id.index < store.length)
+            setScrollOffset(area.key, store[area.id].scrollY);
+    }
+}
+
 /// Keep `w` auto-sized (skip the intrinsic fix-up pass for this node).
 Widget keepAuto(Widget w) @trusted nothrow
 {
@@ -530,71 +540,13 @@ ThumbRect[] scrollThumbs(ref NodeStore store) @trusted
 /// `onEnter` runs when Enter is pressed while focused.
 Widget Field(State!string* text, const(char)[] placeholder = "", void delegate() @safe onEnter = null) @trusted
 {
-    return TextField(text.value)
-        .placeholder(placeholder)
-        .width(Length.percent(100))
-        .height(fieldHeightPx)
-        .focusable()
-        .onKey((KeyEvent ev) @trusted {
-            if (ev.phase != KeyPhase.Down)
-                return;
-            if (ev.key == "Enter")
-            {
-                if (onEnter !is null)
-                    onEnter();
-                return;
-            }
-            if (ev.key == "Backspace")
-            {
-                auto v = text.value;
-                if (v.length)
-                {
-                    size_t cut = v.length - 1;
-                    while (cut > 0 && (v[cut] & 0xC0) == 0x80)
-                        cut--;
-                    *text = v[0 .. cut];
-                }
-                return;
-            }
-            if (ev.key.length >= 1 && ev.key.length <= 4 && !ev.ctrl && !ev.alt && !ev.meta
-                && !(ev.key.length > 1 && (cast(ubyte) ev.key[0]) < 0x80))
-                *text = text.value ~ ev.key;
-        });
+    return boundTextField(*text, placeholder, onEnter);
 }
 
 /// Multi-line text editor bound to a `State!string`.
 Widget MultiField(State!string* text, float height = 160, const(char)[] placeholder = "") @trusted
 {
-    return TextField(text.value)
-        .placeholder(placeholder)
-        .multiline(true)
-        .width(Length.percent(100))
-        .height(height)
-        .focusable()
-        .onKey((KeyEvent ev) @trusted {
-            if (ev.phase != KeyPhase.Down)
-                return;
-            if (ev.key == "Enter")
-            {
-                *text = text.value ~ "\n";
-                return;
-            }
-            if (ev.key == "Backspace")
-            {
-                auto v = text.value;
-                if (v.length)
-                {
-                    size_t cut = v.length - 1;
-                    while (cut > 0 && (v[cut] & 0xC0) == 0x80)
-                        cut--;
-                    *text = v[0 .. cut];
-                }
-                return;
-            }
-            if (ev.key.length >= 1 && ev.key.length <= 4 && !ev.ctrl && !ev.alt && !ev.meta
-                && !(ev.key.length > 1 && (cast(ubyte) ev.key[0]) < 0x80))
-                *text = text.value ~ ev.key;
-        });
+    return boundTextArea(*text, placeholder, height);
 }
 
 /// Clickable list row with arbitrary content.
@@ -617,6 +569,14 @@ Widget Toggle(const(char)[] label, bool on, void delegate(bool) @safe onChange) 
     return CheckBox(label, on).onClick(() @safe { onChange(!on); });
 }
 
+private ClickHandler makeChipClick(size_t idx, void delegate(size_t) @safe onPick) @safe
+{
+    return () @safe {
+        if (onPick !is null)
+            onPick(idx);
+    };
+}
+
 /// Choice chips (segmented-like buttons) wrapped to the content width; `onPick(i)`.
 Widget Chips(const(char)[][] options, size_t selected, void delegate(size_t) @safe onPick, float maxWidth = 0) @trusted
 {
@@ -626,7 +586,6 @@ Widget Chips(const(char)[][] options, size_t selected, void delegate(size_t) @sa
     float used = 0;
     foreach (i, o; options)
     {
-        const idx = i;
         const w = measureText(o, 13, i == selected) + 36;
         if (cur.length && used + w > limit)
         {
@@ -635,7 +594,7 @@ Widget Chips(const(char)[][] options, size_t selected, void delegate(size_t) @sa
             used = 0;
         }
         cur ~= StyledButton(o, i == selected ? ButtonVariant.accent : ButtonVariant.bordered,
-            () @safe { onPick(idx); });
+            makeChipClick(i, onPick));
         used += w + 6;
     }
     if (cur.length)

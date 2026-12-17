@@ -2,6 +2,7 @@ module modules.system_overview.tool_manager;
 
 import modules.cli_tools.model;
 import modules.cli_tools.catalog;
+import ui.context : runAsync, uiRebuild;
 import std.array;
 import std.algorithm;
 import std.path;
@@ -26,23 +27,35 @@ struct ToolStackGroup {
 class ToolManager {
     ToolStatus[] allTools;
     CliToolsCatalog _catalog;
+    bool loading;
+    bool loaded;
+    private ToolStackGroup[] _cachedInstalled;
+    private ToolStackGroup[] _cachedAvailable;
+    private bool _hasInstalledCache;
+    private bool _hasAvailableCache;
 
-    this() {
-        refresh(null);
+    this(bool deferScan = false) {
+        if (!deferScan)
+            refresh(null);
     }
 
-    void refresh(CliToolsCatalog* catalog) {
-        allTools = [];
-        _catalog = catalog !is null ? *catalog : CliToolsCatalog.init;
+    private void invalidateGroupCache() {
+        _cachedInstalled = null;
+        _cachedAvailable = null;
+        _hasInstalledCache = false;
+        _hasAvailableCache = false;
+    }
 
-        if (_catalog.tools.length > 0) {
-            foreach (t; _catalog.tools) {
+    private ToolStatus[] scanTools(const ref CliToolsCatalog cat) {
+        ToolStatus[] scanned;
+        if (cat.tools.length > 0) {
+            foreach (t; cat.tools) {
                 bool installed = isToolInstalled(t.verifyCommand);
                 string icon = categoryIcon(t.categories);
-                allTools ~= ToolStatus(
+                scanned ~= ToolStatus(
                     t.name.length ? t.name : t.id,
                     icon,
-                    t.categories.length ? t.categories : ["CLI"],
+                    t.categories.length ? t.categories.dup : ["CLI"],
                     installed,
                     installed ? t.launchCommand : "",
                     installed,
@@ -51,15 +64,40 @@ class ToolManager {
                     t.verifyCommand
                 );
             }
-            return;
+            return scanned;
         }
-
-        // Fallback when catalog unavailable
-        allTools ~= ToolStatus("GitHub CLI (gh)", "terminal", ["vcs", "devops"], isToolInstalled("gh --version"), "", true, ["PATH"], "gh", "gh --version");
-        allTools ~= ToolStatus("Turso CLI", "database", ["database", "backend"], isToolInstalled("turso --version"), "", false, [], "turso", "turso --version");
+        scanned ~= ToolStatus("GitHub CLI (gh)", "terminal", ["vcs", "devops"], isToolInstalled("gh --version"), "", true, ["PATH"], "gh", "gh --version");
+        scanned ~= ToolStatus("Turso CLI", "database", ["database", "backend"], isToolInstalled("turso --version"), "", false, [], "turso", "turso --version");
+        return scanned;
     }
 
-    private string categoryIcon(string[] categories) {
+    void refresh(CliToolsCatalog* catalog) {
+        invalidateGroupCache();
+        _catalog = catalog !is null ? *catalog : CliToolsCatalog.init;
+        allTools = scanTools(_catalog);
+        loading = false;
+        loaded = true;
+    }
+
+    void refreshAsync(CliToolsCatalog* catalog) {
+        if (loading)
+            return;
+        loading = true;
+        _catalog = catalog !is null ? *catalog : CliToolsCatalog.init;
+        auto catCopy = _catalog;
+        ToolStatus[] scanned;
+        runAsync("tool-manager-scan", () {
+            scanned = scanTools(catCopy);
+        }, (string _) {
+            invalidateGroupCache();
+            allTools = scanned;
+            loading = false;
+            loaded = true;
+            uiRebuild();
+        });
+    }
+
+    private string categoryIcon(const(string)[] categories) {
         foreach (c; categories) {
             if (c == "database") return "database";
             if (c == "deployment" || c == "hosting") return "cloud";
@@ -71,6 +109,10 @@ class ToolManager {
     }
 
     ToolStackGroup[] getGroupedTools(bool installedOnly) {
+        if (installedOnly && _hasInstalledCache)
+            return _cachedInstalled;
+        if (!installedOnly && _hasAvailableCache)
+            return _cachedAvailable;
         ToolStackGroup[] groups;
         string[] stacks;
         foreach (tool; allTools) {
@@ -90,6 +132,13 @@ class ToolManager {
             }
             if (!toolsInStack.empty)
                 groups ~= ToolStackGroup(stack, toolsInStack);
+        }
+        if (installedOnly) {
+            _cachedInstalled = groups;
+            _hasInstalledCache = true;
+        } else {
+            _cachedAvailable = groups;
+            _hasAvailableCache = true;
         }
         return groups;
     }
