@@ -34,7 +34,11 @@ private enum UINT WM_XBUTTONDOWN_ = 0x020B;
 private enum UINT WM_XBUTTONUP_ = 0x020C;
 private enum UINT WM_DPICHANGED_ = 0x02E0;
 private enum UINT WM_APPCOMMAND_ = 0x0319;
+private enum UINT WM_COPYDATA_ = 0x004A;
 private enum UINT WM_APP_RUNQUEUE = WM_APP + 1;
+private enum UINT WM_APP_ACTIVATE = WM_APP + 2;
+private enum ULONG_PTR COPYDATA_VIBRATO_LAUNCH = 0x56494252;
+private enum DWORD ERROR_ALREADY_EXISTS_ = 183;
 
 private enum UINT_PTR TIMER_ANIM = 1;
 private enum UINT_PTR TIMER_TICK = 2;
@@ -87,6 +91,13 @@ private struct BROWSEINFOW_
     int iImage;
 }
 
+private struct COPYDATASTRUCT_
+{
+    ULONG_PTR dwData;
+    DWORD cbData;
+    PVOID lpData;
+}
+
 private enum UINT BIF_RETURNONLYFSDIRS_ = 0x0001;
 private enum UINT BIF_EDITBOX_ = 0x0010;
 private enum UINT BIF_NEWDIALOGSTYLE_ = 0x0040;
@@ -113,6 +124,60 @@ extern (Windows) nothrow @nogc
     BOOL SHGetPathFromIDListW(const(void)*, wchar*);
     void CoTaskMemFree(void*);
     int AddFontResourceExW(LPCWSTR, DWORD, PVOID);
+    HANDLE CreateMutexW(void*, BOOL, LPCWSTR);
+    BOOL AllowSetForegroundWindow(DWORD);
+}
+
+/// Process-wide Win32 named-mutex guard enforcing a single DevCentr Vibrato main instance.
+struct SingleInstanceGuard
+{
+    HANDLE handle;
+    bool alreadyRunning;
+
+    void release() @trusted nothrow
+    {
+        if (handle !is null)
+        {
+            CloseHandle(handle);
+            handle = null;
+        }
+    }
+}
+
+/// Acquire the Vibrato single-instance mutex; if already running, activate existing window (and forward `launchPayload`).
+SingleInstanceGuard acquireVibratoSingleInstance(string launchPayload = null,
+    string mutexName = "Local\\DevCentr.Vibrato.SingleInstance",
+    string windowClass = "DevCentrVibratoMainWindow") @trusted
+{
+    SingleInstanceGuard g;
+    g.handle = CreateMutexW(null, FALSE, mutexName.toUTF16z);
+    if (g.handle !is null && GetLastError() == ERROR_ALREADY_EXISTS_)
+    {
+        g.alreadyRunning = true;
+        CloseHandle(g.handle);
+        g.handle = null;
+        if (windowClass.length)
+        {
+            auto existing = FindWindowW(windowClass.toUTF16z, null);
+            if (existing !is null)
+            {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(existing, &pid);
+                if (pid != 0)
+                    AllowSetForegroundWindow(pid);
+                if (launchPayload.length)
+                {
+                    COPYDATASTRUCT_ cds;
+                    cds.dwData = COPYDATA_VIBRATO_LAUNCH;
+                    cds.cbData = cast(DWORD) launchPayload.length;
+                    cds.lpData = cast(PVOID) launchPayload.ptr;
+                    SendMessageW(existing, WM_COPYDATA_, 0, cast(LPARAM) &cds);
+                }
+                PostMessageW(existing, WM_APP_ACTIVATE, 0, 0);
+            }
+        }
+    }
+    return g;
 }
 
 /// Prefer packaged / checkout `vibrato.ico`, then PE resource 1, then stock app icon.
@@ -1288,6 +1353,8 @@ final class Win32Host : UiHost
     bool delegate(float dtMs) onAnimTick;
     /// Optional hook run right after layoutTree (e.g. deep-link scroll-to-anchor); return true to re-layout.
     bool delegate() onPostLayout;
+    /// Called when a second instance activates this main window (with optional `launchPayload`).
+    void delegate(string payload) @trusted onActivateFromSecondInstance;
 
     /// >0 while a click/key handler runs (it may open a nested MessageBox loop);
     /// paints then reuse the last frame instead of rebuilding the tree under it.
@@ -1378,6 +1445,18 @@ final class Win32Host : UiHost
         SetFocus(hwnd);
         UpdateWindow(hwnd);
         logInfo("Main window shown.");
+    }
+
+    /// Restore from minimized/hidden state and bring to foreground when activated by another launch.
+    void restoreAndFocus() @trusted nothrow
+    {
+        if (hwnd is null)
+            return;
+        ShowWindow(hwnd, SW_SHOW);
+        if (IsIconic(hwnd))
+            ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+        invalidate();
     }
 
     /// Standard message loop. Returns the WM_QUIT exit code.
@@ -2215,6 +2294,24 @@ final class Win32Host : UiHost
         case WM_APP_RUNQUEUE:
             runQueue();
             return 0;
+        case WM_APP_ACTIVATE:
+            restoreAndFocus();
+            if (onActivateFromSecondInstance !is null)
+                onActivateFromSecondInstance(null);
+            return 0;
+        case WM_COPYDATA_:
+            {
+                auto cds = cast(const(COPYDATASTRUCT_)*) lp;
+                if (cds !is null && cds.dwData == COPYDATA_VIBRATO_LAUNCH && cds.cbData > 0 && cds.lpData !is null)
+                {
+                    auto payload = (cast(const(char)*) cds.lpData)[0 .. cds.cbData].idup;
+                    restoreAndFocus();
+                    if (onActivateFromSecondInstance !is null)
+                        onActivateFromSecondInstance(payload);
+                    return TRUE;
+                }
+            }
+            break;
         case WM_SETTINGCHANGE:
             if (lp != 0)
             {
@@ -2283,4 +2380,17 @@ private extern (Windows) LRESULT wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         }
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+unittest
+{
+    auto name = "Local\\VibratoUnitTest_" ~ __TIMESTAMP__;
+    auto g1 = acquireVibratoSingleInstance(null, name, null);
+    assert(!g1.alreadyRunning && g1.handle !is null);
+    auto g2 = acquireVibratoSingleInstance(null, name, null);
+    assert(g2.alreadyRunning && g2.handle is null);
+    g1.release();
+    auto g3 = acquireVibratoSingleInstance(null, name, null);
+    assert(!g3.alreadyRunning && g3.handle !is null);
+    g3.release();
 }

@@ -2122,7 +2122,45 @@ private int runApp(string[] args)
 
     version (Windows)
     {
+        SingleInstanceGuard singleGuard;
+        if (!specialized)
+        {
+            string launchPayload;
+            if (dc.pendingOpenHelpers)
+                launchPayload = dc.pendingHelperId.length ? ("helper:" ~ dc.pendingHelperId) : "helpers";
+            else if (dc.pendingOpenPath.length)
+                launchPayload = "open:" ~ dc.pendingOpenPath;
+
+            singleGuard = acquireVibratoSingleInstance(launchPayload);
+            if (singleGuard.alreadyRunning)
+            {
+                logInfo("DevCentr Vibrato is already running; activated existing window.");
+                return 0;
+            }
+        }
+        scope (exit)
+            singleGuard.release();
+
         dc.host = new Win32Host(&dc.app);
+        dc.host.onActivateFromSecondInstance = (string payload) @trusted {
+            if (payload.length > 5 && payload[0 .. 5] == "open:")
+            {
+                dc.selectedRepoPath = payload[5 .. $];
+                dc.showPage(Page.browse);
+            }
+            else if (payload.length > 7 && payload[0 .. 7] == "helper:")
+            {
+                dc.showPage(Page.helpers);
+                if (dc.helpersPanel !is null)
+                    dc.helpersPanel.focusHelper(payload[7 .. $]);
+            }
+            else if (payload == "helpers")
+            {
+                dc.showPage(Page.helpers);
+            }
+            dc.app.requestRebuild();
+            dc.host.invalidate();
+        };
         setUiHost(dc.host);
         registerDefaultFontSetter(&setDefaultUiFont);
         setDefaultUiFont(dc.uiSettings.uiFontFamily);
