@@ -47,8 +47,7 @@ ShowInstDetails show
 
 Section "Install"
   ; Stop running Vibrato / helpersd processes so files are not locked during upgrade.
-  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Vibrato.exe'
-  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM helpersd.exe'
+  nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-Process -Name Vibrato,helpersd -ErrorAction SilentlyContinue | Stop-Process -Force"'
   SetOutPath "$INSTDIR"
   File "${PAYLOAD_DIR}\Vibrato.exe"
   File /nonfatal "${PAYLOAD_DIR}\helpersd.exe"
@@ -99,8 +98,7 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
-  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Vibrato.exe'
-  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM helpersd.exe'
+  nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-Process -Name Vibrato,helpersd -ErrorAction SilentlyContinue | Stop-Process -Force"'
   Delete "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"
   RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
   Delete "$INSTDIR\Uninstall.exe"

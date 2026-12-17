@@ -13,14 +13,8 @@
             "repository": "git+https://github.com/dev-centr/app-essentials.git",
             "version": "74c87cc6bc6b69d1dab90468a38bf70cbfab9563"
         },
-        "dui": {
-            "repository": "git+https://github.com/dlang-supplemental/dui.git",
-            "version": "5670879dbe5b390f45784f70c97cf5609518f81a"
-        },
-        "dew": {
-            "repository": "git+https://github.com/dlang-supplemental/dew.git",
-            "version": "8ece893984d3f4f06318ba460a10c78aee4bccb7"
-        },
+        "dui": "~>0.1.12",
+        "dew": "~>0.1.14",
         "script-runtime-d": {
             "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",
             "version": "275258cd338351df9d858f32b6bcb3a337925387"

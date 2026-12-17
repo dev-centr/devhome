@@ -240,6 +240,7 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
     {
         const parentVertical = isVerticalKind(parentKind);
         if (n.height.kind == Length.Kind.Auto
+            && !(n.kind == NodeKind.HStack && n.flexWrap == FlexWrap.Wrap)
             && !(n.flexGrow > 0 && parentVertical)
             && !(parentKind == NodeKind.HStack && parentStretch))
             n.height = Length.px(r.h);

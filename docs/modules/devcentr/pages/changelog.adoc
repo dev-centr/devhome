@@ -1,5 +1,12 @@
 = Changelog
 
+== 2026-12-17 (0.3.1)
+
+=== Host ClearType rendering policy, Lucide chrome icons, double-click fix & zero resize FOUC
+
+* Adopted `dew` `0.1.14` and `dui` `0.1.12` from DUB, inheriting host OS ClearType/subpixel font smoothing by default and adding the reusable `RenderingSettingsCard` in Settings.
+* Eliminated the duplicate pointer `click()` dispatch in the Win32 host (fixing dead/double-toggling switches and custom buttons), unified chrome icons on Lucide (`lucideSun`, `lucideMoon`, `lucideSettings`), and synchronized DWM/window background brushes + `WM_ERASEBKGND` + synchronous `WM_SIZE` redraws to eliminate white resize/startup FOUC.
+
 == 2026-12-16 (0.3.0)
 
 === Home layout, bundled Google Sans, Font Lab, Scripting Lab & singleton mode

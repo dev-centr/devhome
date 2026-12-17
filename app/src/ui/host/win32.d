@@ -62,8 +62,14 @@ private enum int APPCOMMAND_BROWSER_BACKWARD_ = 1;
 private enum int APPCOMMAND_BROWSER_FORWARD_ = 2;
 
 private enum DWORD MONITOR_DEFAULTTONEAREST_ = 2;
+private enum int NONANTIALIASED_QUALITY_ = 3;
 private enum int ANTIALIASED_QUALITY_ = 4;
+private enum int CLEARTYPE_QUALITY_ = 5;
 private enum int CLEARTYPE_NATURAL_QUALITY_ = 6;
+private enum int BLACK_BRUSH_ = 4;
+private enum UINT RDW_INVALIDATE_ = 0x0001;
+private enum UINT RDW_NOERASE_ = 0x0020;
+private enum UINT RDW_UPDATENOW_ = 0x0100;
 private enum DWORD FR_PRIVATE_ = 0x10;
 
 private struct MARGINS_
@@ -126,6 +132,9 @@ extern (Windows) nothrow @nogc
     int AddFontResourceExW(LPCWSTR, DWORD, PVOID);
     HANDLE CreateMutexW(void*, BOOL, LPCWSTR);
     BOOL AllowSetForegroundWindow(DWORD);
+    HBRUSH CreateSolidBrush(COLORREF);
+    HGDIOBJ GetStockObject(int);
+    BOOL RedrawWindow(HWND, const(RECT)*, HRGN, UINT);
 }
 
 /// Process-wide Win32 named-mutex guard enforcing a single DevCentr Vibrato main instance.
@@ -230,6 +239,77 @@ private __gshared float gMeasureScale = 1.0f;
 private __gshared const(char)[] gDefaultUiFont;
 private __gshared string gUserUiFontOverride;
 private __gshared bool gBundledFontsLoaded;
+private __gshared FontSmoothingMode gFontSmoothingMode = FontSmoothingMode.osDefault;
+private __gshared int gResolvedFontQuality = -1;
+
+private int resolveWin32FontQuality(FontSmoothingMode mode) @trusted @nogc nothrow
+{
+    FontSmoothingMode effective = mode;
+    if (effective == FontSmoothingMode.osDefault)
+    {
+        enum UINT SPI_GETFONTSMOOTHING_ = 0x004A;
+        enum UINT SPI_GETFONTSMOOTHINGTYPE_ = 0x200A;
+        enum UINT FE_FONTSMOOTHINGSTANDARD_ = 1;
+        enum UINT FE_FONTSMOOTHINGCLEARTYPE_ = 2;
+
+        BOOL enabled = 1;
+        SystemParametersInfoW(SPI_GETFONTSMOOTHING_, 0, &enabled, 0);
+        if (!enabled)
+            effective = FontSmoothingMode.aliased;
+        else
+        {
+            UINT st = FE_FONTSMOOTHINGCLEARTYPE_;
+            SystemParametersInfoW(SPI_GETFONTSMOOTHINGTYPE_, 0, &st, 0);
+            effective = st == FE_FONTSMOOTHINGSTANDARD_
+                ? FontSmoothingMode.grayscale
+                : FontSmoothingMode.subpixel;
+        }
+    }
+    final switch (effective)
+    {
+    case FontSmoothingMode.osDefault:
+    case FontSmoothingMode.subpixel:
+        return CLEARTYPE_NATURAL_QUALITY_;
+    case FontSmoothingMode.subpixelGridFit:
+        return CLEARTYPE_QUALITY_;
+    case FontSmoothingMode.grayscale:
+        return ANTIALIASED_QUALITY_;
+    case FontSmoothingMode.aliased:
+        return NONANTIALIASED_QUALITY_;
+    }
+}
+
+void setGdiFontSmoothing(FontSmoothingMode mode) @trusted @nogc nothrow
+{
+    const nextQ = resolveWin32FontQuality(mode);
+    const changed = (gFontSmoothingMode != mode) || (gResolvedFontQuality != nextQ);
+    gFontSmoothingMode = mode;
+    gResolvedFontQuality = nextQ;
+    if (!changed)
+        return;
+    foreach (ref pair; gDefaultFontCache)
+    {
+        foreach (ref f; pair)
+        {
+            if (f !is null)
+            {
+                DeleteObject(f);
+                f = null;
+            }
+        }
+    }
+    foreach (i; 0 .. gNamedFontCount)
+    {
+        if (gNamedFontCache[i].font !is null)
+        {
+            DeleteObject(gNamedFontCache[i].font);
+            gNamedFontCache[i].font = null;
+        }
+    }
+    gNamedFontCount = 0;
+    gNamedFontNextEvict = 0;
+    gMeasureCache[] = GdiMeasureCacheEntry.init;
+}
 
 void loadBundledFonts() @trusted nothrow
 {
@@ -284,7 +364,7 @@ void setDefaultUiFont(string family) @trusted nothrow
 private bool fontExistsOnSystem(HDC dc, wstring faceW) @trusted @nogc nothrow
 {
     auto f = CreateFontW(-16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY_, DEFAULT_PITCH | FF_SWISS,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_NATURAL_QUALITY_, DEFAULT_PITCH | FF_SWISS,
         faceW.ptr);
     if (f is null)
         return false;
@@ -337,6 +417,9 @@ private HFONT fontFor(int px, bool bold, const(char)[] family = null) @trusted @
         px = 1;
     if (px > 512)
         px = 512;
+    if (gResolvedFontQuality < 0)
+        gResolvedFontQuality = resolveWin32FontQuality(gFontSmoothingMode);
+    const qual = gResolvedFontQuality;
     if (!family.length && px <= 256)
     {
         auto cached = gDefaultFontCache[px][bold ? 1 : 0];
@@ -347,7 +430,7 @@ private HFONT fontFor(int px, bool bold, const(char)[] family = null) @trusted @
         const wn = utf8ToUtf16(defName, wbuf[0 .. $ - 1]);
         wbuf[wn] = 0;
         auto f = CreateFontW(-px, 0, 0, 0, bold ? FW_SEMIBOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY_, DEFAULT_PITCH | FF_SWISS,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, qual, DEFAULT_PITCH | FF_SWISS,
             wbuf.ptr);
         gDefaultFontCache[px][bold ? 1 : 0] = f;
         return f;
@@ -365,7 +448,7 @@ private HFONT fontFor(int px, bool bold, const(char)[] family = null) @trusted @
     const wn = utf8ToUtf16(fam, wbuf[0 .. $ - 1]);
     wbuf[wn] = 0;
     auto f = CreateFontW(-px, 0, 0, 0, bold ? FW_SEMIBOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY_, DEFAULT_PITCH | FF_DONTCARE,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, qual, DEFAULT_PITCH | FF_DONTCARE,
         wbuf.ptr);
     if (gNamedFontCount < gNamedFontCache.length)
     {
@@ -547,11 +630,12 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
     uint* bits;
     uint width, height;
     HDC target;
-    ColorRgba clearColor = ColorRgba(255, 255, 255, 255);
+    ColorRgba clearColor = ColorRgba(0, 0, 0, 255);
     /// Extra overlay rects in physical px (scroll thumbs).
     ThumbRect[] delegate() @trusted overlays;
     ColorRgba overlayColor = ColorRgba(128, 128, 128, 140);
     float overlayScale = 1;
+    VectorSmoothingMode activeVectorMode = VectorSmoothingMode.osDefault;
 
     private struct Clip
     {
@@ -645,6 +729,8 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
 
     override void present(ref DisplayList list, uint w, uint h) @trusted
     {
+        setGdiFontSmoothing(list.renderPolicy.fontSmoothing);
+        activeVectorMode = list.renderPolicy.vectorSmoothing;
         resize(w, h);
         if (bits is null)
             return;
@@ -662,12 +748,12 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
             {
             case DrawOp.FillRect:
                 flushGdi();
-                coverRect(cmd.x, cmd.y, cmd.w, cmd.h, 0, 0, cmd.color);
+                coverRect(cmd.x, cmd.y, cmd.w, cmd.h, 0, 0, cmd.color, cmd.hasGradient, cmd.color2, cmd.gradAngleDeg);
                 rrX = float.nan;
                 break;
             case DrawOp.FillRoundedRect:
                 flushGdi();
-                coverRect(cmd.x, cmd.y, cmd.w, cmd.h, cmd.param, 0, cmd.color);
+                coverRect(cmd.x, cmd.y, cmd.w, cmd.h, cmd.param, 0, cmd.color, cmd.hasGradient, cmd.color2, cmd.gradAngleDeg);
                 rrX = cmd.x;
                 rrY = cmd.y;
                 rrW = cmd.w;
@@ -681,7 +767,7 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
                     if (r <= 0 && rrX == rrX && near(rrX, cmd.x) && near(rrY, cmd.y) && near(rrW, cmd.w) && near(rrH, cmd.h))
                         r = rrR;
                     const sw = cmd.param > 0 ? cmd.param : 1;
-                    coverRect(cmd.x, cmd.y, cmd.w, cmd.h, r, sw, cmd.color);
+                    coverRect(cmd.x, cmd.y, cmd.w, cmd.h, r, sw, cmd.color, cmd.hasGradient, cmd.color2, cmd.gradAngleDeg);
                 }
                 break;
             case DrawOp.FillCircle:
@@ -848,7 +934,10 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
 
     private void blend(size_t idx, ColorRgba c, float cov) @trusted @nogc nothrow
     {
-        const a = cast(int)(c.a * cov + 0.5f);
+        float effCov = cov;
+        if (activeVectorMode == VectorSmoothingMode.crisp)
+            effCov = cov >= 0.5f ? 1.0f : 0.0f;
+        const a = cast(int)(c.a * effCov + 0.5f);
         if (a <= 0)
             return;
         if (a >= 255)
@@ -858,16 +947,38 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
         }
         const d = bits[idx];
         const dr = (d >> 16) & 0xFF, dg = (d >> 8) & 0xFF, db = d & 0xFF;
-        const r = (c.r * a + dr * (255 - a)) / 255;
-        const g = (c.g * a + dg * (255 - a)) / 255;
-        const b = (c.b * a + db * (255 - a)) / 255;
-        bits[idx] = (r << 16) | (g << 8) | b;
+        if (activeVectorMode == VectorSmoothingMode.srgbAA)
+        {
+            const r = (c.r * a + dr * (255 - a)) / 255;
+            const g = (c.g * a + dg * (255 - a)) / 255;
+            const b = (c.b * a + db * (255 - a)) / 255;
+            bits[idx] = (r << 16) | (g << 8) | b;
+            return;
+        }
+        const fa = a / 255.0f;
+        const ia = 1.0f - fa;
+        const uint r = cast(uint)(sqrt((cast(float)(c.r * c.r) * fa + cast(float)(dr * dr) * ia)) + 0.5f);
+        const uint g = cast(uint)(sqrt((cast(float)(c.g * c.g) * fa + cast(float)(dg * dg) * ia)) + 0.5f);
+        const uint b = cast(uint)(sqrt((cast(float)(c.b * c.b) * fa + cast(float)(db * db) * ia)) + 0.5f);
+        bits[idx] = ((r > 255 ? 255 : r) << 16) | ((g > 255 ? 255 : g) << 8) | (b > 255 ? 255 : b);
     }
 
-    /// Rounded-rect coverage with scanline fast paths for opaque fills and rings.
-    private void coverRect(float x, float y, float w, float h, float r, float ring, ColorRgba c) @trusted @nogc nothrow
+    private static ColorRgba sampleGrad(float t, ColorRgba c1, ColorRgba c2) @safe @nogc pure nothrow
     {
-        if (w <= 0 || h <= 0 || c.a == 0)
+        const u = clamp01(t);
+        const iu = 1.0f - u;
+        return ColorRgba(
+            cast(ubyte)(c1.r * iu + c2.r * u + 0.5f),
+            cast(ubyte)(c1.g * iu + c2.g * u + 0.5f),
+            cast(ubyte)(c1.b * iu + c2.b * u + 0.5f),
+            cast(ubyte)(c1.a * iu + c2.a * u + 0.5f));
+    }
+
+    /// Rounded-rect coverage with scanline fast paths for opaque fills, rings, and gradient borders.
+    private void coverRect(float x, float y, float w, float h, float r, float ring, ColorRgba c,
+        bool hasGrad = false, ColorRgba c2 = ColorRgba.init, float angleDeg = 90f) @trusted @nogc nothrow
+    {
+        if (w <= 0 || h <= 0 || (!hasGrad && c.a == 0) || (hasGrad && c.a == 0 && c2.a == 0))
             return;
         r = max(0f, min(r, min(w, h) * 0.5f));
         const cl = clips[clipDepth - 1];
@@ -878,8 +989,7 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
         if (x0 >= x1 || y0 >= y1)
             return;
 
-        // Fast path 1: opaque axis-aligned fill without rounded corners.
-        if (ring <= 0 && r <= 0.5f && c.a == 255)
+        if (!hasGrad && ring <= 0 && r <= 0.5f && c.a == 255)
         {
             const fx0 = max(x0, cast(int)(x + 0.5f));
             const fx1 = min(x1, cast(int)(x + w + 0.5f));
@@ -897,23 +1007,40 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
             }
         }
 
-        // Fast path 2: interior horizontal span skip for opaque rounded fill & border rings.
         const ir = max(0f, r - ring);
         const int skipX0 = max(x0, cast(int)(x + max(r, ring) + 1.5f));
         const int skipX1 = min(x1, cast(int)(x + w - max(r, ring) - 1.5f));
         const int skipY0 = max(y0, cast(int)(y + max(r, ring) + 1.5f));
         const int skipY1 = min(y1, cast(int)(y + h - max(r, ring) - 1.5f));
         const bool canSkipInterior = skipX0 < skipX1 && skipY0 < skipY1;
-        const bool opaque = c.a == 255;
+        const bool opaque = !hasGrad && c.a == 255;
         const uint packed = pack(c);
+
+        import std.math : cos, sin;
+        float gxDir = 0, gyDir = 1;
+        if (hasGrad)
+        {
+            const rad = angleDeg * (3.14159265f / 180.0f);
+            gxDir = cos(rad);
+            gyDir = sin(rad);
+        }
+
+        ColorRgba colAt(float fx, float fy) @safe @nogc pure nothrow
+        {
+            if (!hasGrad)
+                return c;
+            const nx = w > 0 ? (fx - x) / w - 0.5f : 0f;
+            const ny = h > 0 ? (fy - y) / h - 0.5f : 0f;
+            const t = (nx * gxDir + ny * gyDir) + 0.5f;
+            return sampleGrad(t, c, c2);
+        }
 
         foreach (py; y0 .. y1)
         {
             const fy = py + 0.5f;
             const size_t row = cast(size_t) py * width;
-            if (ring <= 0 && opaque && canSkipInterior && py >= skipY0 && py < skipY1)
+            if (!hasGrad && ring <= 0 && opaque && canSkipInterior && py >= skipY0 && py < skipY1)
             {
-                // Middle body of opaque rounded rect: slice-fill interior, AA only left/right edge pixels!
                 foreach (px; x0 .. skipX0)
                 {
                     const cov = rrCoverage(px + 0.5f, fy, x, y, w, h, r);
@@ -931,14 +1058,13 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
             }
             if (ring > 0 && canSkipInterior && py >= skipY0 && py < skipY1)
             {
-                // Border ring: skip empty interior completely!
                 foreach (px; x0 .. skipX0)
                 {
                     const fx = px + 0.5f;
                     float cov = rrCoverage(fx, fy, x, y, w, h, r)
                         - rrCoverage(fx, fy, x + ring, y + ring, w - ring * 2, h - ring * 2, ir);
                     if (cov > 0.002f)
-                        blend(row + px, c, cov > 1 ? 1 : cov);
+                        blend(row + px, colAt(fx, fy), cov > 1 ? 1 : cov);
                 }
                 foreach (px; skipX1 .. x1)
                 {
@@ -946,7 +1072,7 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
                     float cov = rrCoverage(fx, fy, x, y, w, h, r)
                         - rrCoverage(fx, fy, x + ring, y + ring, w - ring * 2, h - ring * 2, ir);
                     if (cov > 0.002f)
-                        blend(row + px, c, cov > 1 ? 1 : cov);
+                        blend(row + px, colAt(fx, fy), cov > 1 ? 1 : cov);
                 }
                 continue;
             }
@@ -957,7 +1083,7 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
                 if (ring > 0)
                     cov -= rrCoverage(fx, fy, x + ring, y + ring, w - ring * 2, h - ring * 2, ir);
                 if (cov > 0.002f)
-                    blend(row + px, c, cov > 1 ? 1 : cov);
+                    blend(row + px, colAt(fx, fy), cov > 1 ? 1 : cov);
             }
         }
     }
@@ -1266,6 +1392,18 @@ private void setDarkTitleBar(HWND hwnd, bool dark) @trusted nothrow
     }
 }
 
+private void setBackdropColorAttr(HWND hwnd, ColorRgba col) @trusted nothrow
+{
+    ensureDwm();
+    if (gDwmSetAttr !is null && hwnd !is null)
+    {
+        BOOL dark = relativeLuminance(col) < 0.5f ? TRUE : FALSE;
+        gDwmSetAttr(hwnd, 20, &dark, BOOL.sizeof);
+        DWORD cap = RGB(col.r, col.g, col.b);
+        gDwmSetAttr(hwnd, 35, &cap, DWORD.sizeof); // DWMWA_CAPTION_COLOR
+    }
+}
+
 private void enableRimlessDwmShadowAndCorners(HWND hwnd) @trusted nothrow
 {
     ensureDwm();
@@ -1339,8 +1477,10 @@ final class Win32Host : UiHost
     float scale = 1;
     float lastX = -1, lastY = -1;
     bool buttonHeld;
-    NodeId downNode;
     wchar pendingHigh;
+    HBRUSH bgBrush;
+    ColorRgba syncedBg = ColorRgba.rgb(0, 0, 0);
+    bool hasPaintedOnce;
     /// Called every ~500 ms on the UI thread (polling panels).
     void delegate() onTick;
     /// Called before keys reach dew (return true to swallow), e.g. Escape closes dialogs.
@@ -1389,13 +1529,13 @@ final class Win32Host : UiHost
         auto hInst = GetModuleHandleW(null);
         WNDCLASSEXW wc;
         wc.cbSize = WNDCLASSEXW.sizeof;
-        wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
+        wc.style = CS_DBLCLKS;
         wc.lpfnWndProc = &wndProc;
         wc.hInstance = hInst;
         wc.hCursor = LoadCursorW(null, IDC_ARROW);
         wc.hIcon = loadAppIcon(hInst);
         wc.hIconSm = wc.hIcon;
-        wc.hbrBackground = null;
+        wc.hbrBackground = cast(HBRUSH) GetStockObject(BLACK_BRUSH_);
         wc.lpszClassName = "DevCentrVibratoMainWindow"w.ptr;
         if (!RegisterClassExW(&wc))
         {
@@ -1434,9 +1574,25 @@ final class Win32Host : UiHost
         backend.overlayScale = effectiveScale();
         backend.overlays = null;
         app.dew.backend = backend;
+        if (app !is null)
+            syncWindowBackground(app.theme.current.colors.windowBackground);
         syncSize();
         SetTimer(hwnd, TIMER_TICK, 500, null);
         return true;
+    }
+
+    void syncWindowBackground(ColorRgba col) @trusted nothrow
+    {
+        syncedBg = col;
+        if (backend !is null)
+            backend.clearColor = col;
+        if (bgBrush !is null)
+        {
+            DeleteObject(bgBrush);
+            bgBrush = null;
+        }
+        bgBrush = CreateSolidBrush(RGB(col.r, col.g, col.b));
+        setBackdropColorAttr(hwnd, col);
     }
 
     void show() @trusted
@@ -1711,7 +1867,9 @@ final class Win32Host : UiHost
 
     void themeChanged(bool dark) @trusted nothrow
     {
-        if (hwnd !is null)
+        if (app !is null)
+            syncWindowBackground(app.theme.current.colors.windowBackground);
+        else if (hwnd !is null)
             setDarkTitleBar(hwnd, dark);
         startAnimTimer();
         invalidate();
@@ -1819,11 +1977,12 @@ final class Win32Host : UiHost
             const dt = lastFrameTick ? cast(float)(t - lastFrameTick) : 16f;
             lastFrameTick = t;
             const t0 = MonoTime.currTime;
-            backend.clearColor = app.theme.current.colors.windowBackground;
+            syncWindowBackground(app.theme.current.colors.windowBackground);
             backend.overlayColor = app.theme.current.colors.tertiaryLabel;
             backend.overlayScale = effectiveScale();
             backend.target = dc;
             app.frame(0);
+            hasPaintedOnce = true;
             backend.target = null;
             backend.isScrollingHint = false;
             gResampleProfiler.recordFrameMs(cast(float)(MonoTime.currTime - t0).total!"usecs" / 1000.0f);
@@ -1849,23 +2008,12 @@ final class Win32Host : UiHost
         lastX = ev.x;
         lastY = ev.y;
         const prevHover = app.hoveredNode;
-        if (ev.phase == PointerPhase.Down)
-            downNode = hitInteractive(app.dew.ui.store, app.dew.root, ev.x, ev.y, ev);
         dispatchDepth++;
         scope (exit)
             dispatchDepth--;
         app.pointer(ev);
         if (ev.phase == PointerPhase.Up)
         {
-            auto hit = hitInteractive(app.dew.ui.store, app.dew.root, ev.x, ev.y, ev);
-            if (hit.valid && hit == downNode)
-            {
-                auto kind = app.dew.ui.store[hit].kind;
-                auto click = app.dew.ui.store[hit].onClick;
-                if (kind != NodeKind.Button && kind != NodeKind.CheckBox && click !is null)
-                    click();
-            }
-            downNode = NodeId.init;
             app.requestRebuild();
             invalidate();
             syncAnimTimer();
@@ -2062,12 +2210,18 @@ final class Win32Host : UiHost
             paint();
             return 0;
         case WM_ERASEBKGND:
+            if (!hasPaintedOnce && wp != 0)
+            {
+                RECT rc;
+                GetClientRect(hwnd, &rc);
+                FillRect(cast(HDC) wp, &rc, bgBrush !is null ? bgBrush : cast(HBRUSH) GetStockObject(BLACK_BRUSH_));
+            }
             return 1;
         case WM_SIZE:
             if (app !is null && wp != SIZE_MINIMIZED)
             {
                 syncSize();
-                invalidate();
+                RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
             }
             return 0;
         case WM_DPICHANGED_:
@@ -2313,6 +2467,11 @@ final class Win32Host : UiHost
             }
             break;
         case WM_SETTINGCHANGE:
+            if (gFontSmoothingMode == FontSmoothingMode.osDefault)
+            {
+                setGdiFontSmoothing(FontSmoothingMode.osDefault);
+                invalidate();
+            }
             if (lp != 0)
             {
                 auto s = cast(const(wchar)*) lp;
@@ -2348,6 +2507,11 @@ final class Win32Host : UiHost
             return 0;
         case WM_DESTROY:
             KillTimer(hwnd, TIMER_TICK);
+            if (bgBrush !is null)
+            {
+                DeleteObject(bgBrush);
+                bgBrush = null;
+            }
             PostQuitMessage(0);
             return 0;
         default:

@@ -197,16 +197,16 @@ static immutable IconGlyph iconVibratoMark = IconGlyph("vibrato-mark", 24f, [
     ]),
 ]);
 
-const(IconGlyph)* chromeGlyphPtr(ChromeIcon icon) @safe pure nothrow
+const(IconGlyph)* chromeGlyphPtr(ChromeIcon icon) @trusted
 {
     final switch (icon)
     {
     case ChromeIcon.sun:
-        return &iconSun;
+        return lucideSun();
     case ChromeIcon.moon:
-        return &iconMoon;
+        return lucideMoon();
     case ChromeIcon.settings:
-        return &iconSettingsCog;
+        return lucideSettings();
     case ChromeIcon.feedback:
         return &iconFeedback;
     case ChromeIcon.home:

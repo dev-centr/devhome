@@ -1901,12 +1901,28 @@ variable "example" {
             )
         ));
 
+        RenderPolicy rp;
+        rp.fontSmoothing = parseFontSmoothingMode(uiSettings.fontSmoothing);
+        rp.vectorSmoothing = parseVectorSmoothingMode(uiSettings.vectorSmoothing);
+        app.dew.renderPolicy = rp;
+
+        auto renderSection = RenderingSettingsCard(rp, (RenderPolicy next) @trusted {
+            uiSettings.fontSmoothing = fontSmoothingString(next.fontSmoothing);
+            uiSettings.vectorSmoothing = vectorSmoothingString(next.vectorSmoothing);
+            app.dew.renderPolicy = next;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            version (Windows)
+                setGdiFontSmoothing(next.fontSmoothing);
+            uiRebuild();
+        }, &deepLink);
+
         auto updatesSection = settingAnchor(deepLink, "updates.vibrato", renderUpdatesDiagnostics());
 
         return Col(
-            PageHeader("Settings", "Workspace paths, theme, zoom, fonts, terminal shell, and Vibrato updates."),
+            PageHeader("Settings", "Workspace paths, theme, rendering, zoom, fonts, terminal shell, and Vibrato updates."),
             workspaceSection,
             themeSection,
+            renderSection,
             fontSection,
             terminalSection,
             explorerSection,
@@ -2164,6 +2180,9 @@ private int runApp(string[] args)
         setUiHost(dc.host);
         registerDefaultFontSetter(&setDefaultUiFont);
         setDefaultUiFont(dc.uiSettings.uiFontFamily);
+        dc.app.dew.renderPolicy.fontSmoothing = parseFontSmoothingMode(dc.uiSettings.fontSmoothing);
+        dc.app.dew.renderPolicy.vectorSmoothing = parseVectorSmoothingMode(dc.uiSettings.vectorSmoothing);
+        setGdiFontSmoothing(dc.app.dew.renderPolicy.fontSmoothing);
         dc.applyScrollbarStyle();
         dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
         dc.initNavigation();
@@ -2180,6 +2199,7 @@ private int runApp(string[] args)
         else
             dc.isDark = systemPrefersDark();
         dc.app.theme.reset(dc.isDark ? ThemeMode.dark : ThemeMode.light);
+        dc.host.syncWindowBackground(dc.app.theme.current.colors.windowBackground);
         dc.host.onTick = () { dc.tick(); };
         dc.host.onSystemTheme = (bool dark) {
             if (dc.themePref != "system")
@@ -2345,6 +2365,7 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snap("vibrato_home_light_150.png", Page.home, false, 1.5f);
     snap("vibrato_tools_loading_dark_100.png", Page.tools, true, 1.0f);
     snap("vibrato_fonts_light_100.png", Page.fonts, false, 1.0f);
+    snap("vibrato_settings_light_100.png", Page.settings, false, 1.0f);
     snap("vibrato_scripting_dark_100.png", Page.scripting, true, 1.0f);
     return 0;
 }

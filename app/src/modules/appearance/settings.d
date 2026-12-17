@@ -35,6 +35,10 @@ struct AppearanceSettings
     string scrollbarStyle = "proximity";
     /// Default UI sans font family.
     string uiFontFamily = "Google Sans";
+    /// 2D font smoothing policy (`os-default`, `subpixel`, `subpixel-grid`, `grayscale`, `aliased`).
+    string fontSmoothing = "os-default";
+    /// 2D vector AA policy (`os-default`, `linear-aa`, `srgb-aa`, `crisp`).
+    string vectorSmoothing = "os-default";
 }
 
 string normalizeScrollbarStyle(string pref)
@@ -161,6 +165,18 @@ AppearanceSettings loadAppearanceSettings(string dataRoot = null)
             s.scrollbarStyle = normalizeScrollbarStyle(j["scrollbarStyle"].str);
         if ("uiFontFamily" in j && j["uiFontFamily"].type == JSONType.string)
             s.uiFontFamily = normalizeUiFontFamily(j["uiFontFamily"].str);
+        if ("fontSmoothing" in j && j["fontSmoothing"].type == JSONType.string)
+        {
+            auto fs = j["fontSmoothing"].str.strip.toLower;
+            if (fs.length)
+                s.fontSmoothing = fs;
+        }
+        if ("vectorSmoothing" in j && j["vectorSmoothing"].type == JSONType.string)
+        {
+            auto vs = j["vectorSmoothing"].str.strip.toLower;
+            if (vs.length)
+                s.vectorSmoothing = vs;
+        }
     }
     catch (Exception) { }
     return s;
@@ -196,5 +212,7 @@ void saveAppearanceSettings(string dataRoot, AppearanceSettings s)
     j["themePreference"] = JSONValue(s.themePreference);
     j["scrollbarStyle"] = JSONValue(normalizeScrollbarStyle(s.scrollbarStyle));
     j["uiFontFamily"] = JSONValue(normalizeUiFontFamily(s.uiFontFamily));
+    j["fontSmoothing"] = JSONValue(s.fontSmoothing);
+    j["vectorSmoothing"] = JSONValue(s.vectorSmoothing);
     write(path, j.toPrettyString());
 }
