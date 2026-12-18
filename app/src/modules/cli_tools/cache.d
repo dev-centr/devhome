@@ -12,6 +12,7 @@ class CliToolsCatalogCache {
 
     enum defaults {
         repoUrl = "https://github.com/dev-centr/equivalence-rules-cli.git",
+        catalogKdlPath = "catalog/tools.kdl",
         catalogSdlPath = "catalog/tools.sdl",
         catalogJsonPath = "catalog/tools.json",
     }
@@ -29,8 +30,20 @@ class CliToolsCatalogCache {
         return buildPath(repoPath, defaults.catalogJsonPath);
     }
 
+    @property string cachedCatalogKdlPath() const {
+        return buildPath(repoPath, defaults.catalogKdlPath);
+    }
+
     @property string cachedCatalogSdlPath() const {
         return buildPath(repoPath, defaults.catalogSdlPath);
+    }
+
+    string resolveCatalogKdlOrSdlPath() const {
+        if (exists(cachedCatalogKdlPath))
+            return cachedCatalogKdlPath;
+        if (exists(cachedCatalogSdlPath))
+            return cachedCatalogSdlPath;
+        return "";
     }
 
     bool updateCache(bool forceful = false) {
@@ -53,7 +66,7 @@ class CliToolsCatalogCache {
         if (needsUpdate)
             performSync();
 
-        return exists(cachedCatalogJsonPath) || exists(cachedCatalogSdlPath);
+        return exists(cachedCatalogJsonPath) || exists(cachedCatalogKdlPath) || exists(cachedCatalogSdlPath);
     }
 
     private bool performSync() {

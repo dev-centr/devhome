@@ -1,15 +1,15 @@
 = Interaction layout profiles
 
-Human-authored SDL catalogs that map **dev-tool mental models** into Project Visualizer UI zones and command presets.
+Human-authored KDL catalogs that map **dev-tool mental models** into Project Visualizer UI zones and command presets.
 
 == Catalog size
 
-* **149** profiles on disk (`*.sdl`) — **8** hand-maintained starters plus **141** generated stubs from [`_catalog.tsv`](_catalog.tsv).
+* **149** profiles on disk (`*.kdl`) — **8** hand-maintained starters plus **141** generated stubs from [`_catalog.tsv`](_catalog.tsv).
 * Regenerate stubs (preserves starters): `powershell -File _generate-from-tsv.ps1`
 
 == Files
 
-One `.sdl` per tool or framework. Join keys:
+One `.kdl` per tool or framework. Join keys:
 
 * `stackRef` — `project-map` stack profile name (e.g. `Next.js`, `Node.js`).
 * `id` — stable profile id for DevCentr code.
@@ -87,7 +87,7 @@ Other languages: `elixir`, `phoenix`, `swift`, `xcode`, `cocoapods`, `zig`, `jul
 
 == Tag reference (v0.1)
 
-[source,sdl]
+[source,kdl]
 ----
 interactionLayout {
     id "pnpm"
@@ -100,7 +100,7 @@ interactionLayout {
 
     controls "node" "npm"
 
-    layout zone {
+    layout "zone" {
         id "workspace-root"
         title "Workspace root"
         order 1
@@ -116,7 +116,7 @@ interactionLayout {
     }
 
     routing {
-        flag "--filter" alias "-F"
+        flag "--filter" alias="-F"
         meaning "Select workspace package by name from pnpm-workspace.yaml"
         preferWhen "monorepo"
     }
@@ -129,8 +129,12 @@ interactionLayout {
     }
 
     extract {
-        manifest "pnpm-workspace.yaml" fields "packages"
-        manifest "package.json" fields "scripts" scope "each-workspace-package"
+        manifest "pnpm-workspace.yaml" {
+            fields "packages"
+        }
+        manifest "package.json" scope="each-workspace-package" {
+            fields "scripts"
+        }
     }
 }
 ----
@@ -149,4 +153,4 @@ Parser: not wired yet. Profiles are authoritative stubs for the Project Visualiz
 
 1. Add or edit a row in `_catalog.tsv` (tab-separated; see header row).
 2. Run `_generate-from-tsv.ps1` — overwrites generated stubs only.
-3. For high-traffic tools (`pnpm`, `next`, …), enrich the hand-maintained `.sdl` directly instead of TSV-only stubs.
+3. For high-traffic tools (`pnpm`, `next`, …), enrich the hand-maintained `.kdl` directly instead of TSV-only stubs.

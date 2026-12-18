@@ -1,0 +1,24 @@
+flutter {
+    unifiedControlPlane {
+        status community
+        entrypoint ""
+        communityTools fvm puro mise
+        advisory #true
+    }
+    runtime {
+        id flutter
+        name "Flutter SDK"
+    }
+    runtime {
+        id dart
+        name "Dart SDK"
+    }
+    packageManager {
+        id pub
+        name pub
+    }
+    framework {
+        id flutter
+        name Flutter
+    }
+}

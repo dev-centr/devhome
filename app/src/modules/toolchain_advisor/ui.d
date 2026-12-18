@@ -4,7 +4,7 @@ import dui;
 import ui.kit;
 import ui.context;
 import modules.toolchain_advisor.model;
-import modules.toolchain_advisor.sdl_parser : loadAdvisorCatalogFromSdl;
+import modules.toolchain_advisor.sdl_parser : loadAdvisorCatalogFromKdl;
 import modules.infra.ui : openUrlInBrowser;
 import std.algorithm : canFind;
 import std.conv : to;
@@ -32,21 +32,23 @@ class ToolchainAdvisorPanel
             _focusStepId = _catalog.steps[0].id;
     }
 
-    static AdvisorCatalog loadCatalog(string sdlPath, string jsonFallbackPath)
+    static AdvisorCatalog loadCatalog(string kdlPath, string jsonFallbackPath)
     {
-        auto catalog = loadAdvisorCatalogFromSdl(sdlPath);
+        auto catalog = loadAdvisorCatalogFromKdl(kdlPath);
         if (catalog.steps.length > 0)
             return catalog;
         return loadAdvisorCatalog(jsonFallbackPath);
     }
 
-    static string bundledFallbackSdlPath()
+    static string bundledFallbackKdlPath()
     {
-        string p = buildPath(getcwd(), "src", "modules", "toolchain_advisor", "fallback-advisor.sdl");
+        string p = buildPath(getcwd(), "src", "modules", "toolchain_advisor", "fallback-advisor.kdl");
         if (exists(p))
             return p;
-        return buildPath(dirName(thisExePath()), "fallback-advisor.sdl");
+        return buildPath(dirName(thisExePath()), "fallback-advisor.kdl");
     }
+
+    alias bundledFallbackSdlPath = bundledFallbackKdlPath;
 
     static string bundledFallbackJsonPath()
     {

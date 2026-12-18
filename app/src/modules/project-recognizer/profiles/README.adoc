@@ -7,4 +7,4 @@ Stack and role recognition now lives in the FreeCLI **project-map** library, con
 * D API: Dub package `project-map`
 
 This directory keeps a thin compatibility shim (`recognizer.d`) so DevCentr imports stay stable.
-Local `*.sdl` copies here are legacy; prefer the project-map corpus.
+Local `*.kdl` copies here are legacy; prefer the project-map corpus.

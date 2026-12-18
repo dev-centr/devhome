@@ -1,84 +1,13 @@
 module modules.services.ai_stack_loader;
 
-import sdlang;
+import modules.infra.kdl_util;
 import modules.services.ai_stack_model;
-import std.algorithm : canFind, sort;
+import std.algorithm : sort;
 import std.array : array;
-import std.conv : to;
-import std.file : exists, getcwd, readText, thisExePath;
+import std.file : exists, getcwd, thisExePath;
 import std.path : buildPath, dirName;
 
-private string tagStr(Tag t, string name)
-{
-    auto x = t.getTag(name);
-    if (x is null || x.values.length == 0)
-        return "";
-    try
-        return x.values[0].get!string;
-    catch (Exception)
-    {
-        try
-            return to!string(x.values[0].get!long);
-        catch (Exception)
-            return "";
-    }
-}
-
-private int tagInt(Tag t, string name, int defaultVal = 0)
-{
-    auto x = t.getTag(name);
-    if (x is null || x.values.length == 0)
-        return defaultVal;
-    try
-        return cast(int)x.values[0].get!long;
-    catch (Exception)
-    {
-        try
-            return to!int(x.values[0].get!string);
-        catch (Exception)
-            return defaultVal;
-    }
-}
-
-private string[] tagStrList(Tag t, string name)
-{
-    string[] result;
-    foreach (child; t.tags)
-    {
-        if (child.name != name)
-            continue;
-        foreach (v; child.values)
-        {
-            try
-                result ~= v.get!string;
-            catch (Exception)
-            {
-            }
-        }
-    }
-    return result;
-}
-
-private bool tagBool(Tag t, string name, bool defaultVal = false)
-{
-    auto x = t.getTag(name);
-    if (x is null || x.values.length == 0)
-        return defaultVal;
-    try
-        return x.values[0].get!bool;
-    catch (Exception)
-    {
-        try
-        {
-            auto s = x.values[0].get!string;
-            return s == "true" || s == "1";
-        }
-        catch (Exception)
-            return defaultVal;
-    }
-}
-
-string resolveServicesSdlPath(string fileName)
+string resolveServicesKdlPath(string fileName)
 {
     string[] candidates = [
         buildPath(getcwd(), "src", "modules", "services", fileName),
@@ -92,83 +21,75 @@ string resolveServicesSdlPath(string fileName)
     return candidates[0];
 }
 
-private Tag parseSdlFile(string path)
-{
-    if (!exists(path))
-        return null;
-    try
-        return parseSource(readText(path), path);
-    catch (Exception)
-        return null;
-}
+alias resolveServicesSdlPath = resolveServicesKdlPath;
 
-private AIStackRole parseRole(Tag t)
+private AIStackRole parseRole(const(KdlNode)* t)
 {
     AIStackRole r;
-    r.id = tagStr(t, "id");
-    r.title = tagStr(t, "title");
-    r.spineOrder = tagInt(t, "spineOrder", 0);
-    r.cardinality = tagStr(t, "cardinality");
-    r.memoryBin = tagStr(t, "memoryBin");
-    r.fixedProduct = tagStr(t, "fixedProduct");
-    r.notes = tagStr(t, "notes");
-    r.catalogFrom = tagStrList(t, "catalogFrom");
+    r.id = kdlStr(t, "id");
+    r.title = kdlStr(t, "title");
+    r.spineOrder = kdlInt(t, "spineOrder", 0);
+    r.cardinality = kdlStr(t, "cardinality");
+    r.memoryBin = kdlStr(t, "memoryBin");
+    r.fixedProduct = kdlStr(t, "fixedProduct");
+    r.notes = kdlStr(t, "notes");
+    r.catalogFrom = kdlStrList(t, "catalogFrom");
     return r;
 }
 
-private AIStackEdgeKind parseEdgeKind(Tag t)
+private AIStackEdgeKind parseEdgeKind(const(KdlNode)* t)
 {
     AIStackEdgeKind e;
-    e.id = tagStr(t, "id");
-    e.title = tagStr(t, "title");
-    e.fromRoles = tagStrList(t, "from");
-    e.toRoles = tagStrList(t, "to");
+    e.id = kdlStr(t, "id");
+    e.title = kdlStr(t, "title");
+    e.fromRoles = kdlStrList(t, "from");
+    e.toRoles = kdlStrList(t, "to");
     return e;
 }
 
-private AIStackLayoutRecipe parseLayoutRecipeRef(Tag t)
+private AIStackLayoutRecipe parseLayoutRecipeRef(const(KdlNode)* t)
 {
     AIStackLayoutRecipe r;
-    r.id = tagStr(t, "id");
-    r.arrangementRef = tagStr(t, "arrangementRef");
+    r.id = kdlStr(t, "id");
+    r.arrangementRef = kdlStr(t, "arrangementRef");
     if (r.arrangementRef.length == 0)
         r.arrangementRef = r.id;
-    r.iconKey = tagStr(t, "iconKey");
+    r.iconKey = kdlStr(t, "iconKey");
     return r;
 }
 
-private void enrichLayoutFromArrangement(ref AIStackLayoutRecipe recipe, Tag arr)
+private void enrichLayoutFromArrangement(ref AIStackLayoutRecipe recipe, const(KdlNode)* arr)
 {
     if (arr is null)
         return;
     if (recipe.title.length == 0)
-        recipe.title = tagStr(arr, "title");
-    recipe.fit = tagStr(arr, "fit");
-    recipe.avoidWhen = tagStr(arr, "avoidWhen");
-    recipe.preferShells = tagStrList(arr, "preferShells");
-    recipe.preferInference = tagStrList(arr, "preferInference");
-    recipe.preferInterconnects = tagStrList(arr, "preferInterconnects");
-    recipe.uiHost = tagStr(arr, "uiHost");
-    recipe.envHost = tagStr(arr, "envHost");
-    recipe.inferenceHost = tagStr(arr, "inferenceHost");
-    recipe.devcentrShell = tagStr(arr, "devcentrShell");
+        recipe.title = kdlStr(arr, "title");
+    recipe.fit = kdlStr(arr, "fit");
+    recipe.avoidWhen = kdlStr(arr, "avoidWhen");
+    recipe.preferShells = kdlStrList(arr, "preferShells");
+    recipe.preferInference = kdlStrList(arr, "preferInference");
+    recipe.preferInterconnects = kdlStrList(arr, "preferInterconnects");
+    recipe.uiHost = kdlStr(arr, "uiHost");
+    recipe.envHost = kdlStr(arr, "envHost");
+    recipe.inferenceHost = kdlStr(arr, "inferenceHost");
+    recipe.devcentrShell = kdlStr(arr, "devcentrShell");
     if (recipe.iconKey.length == 0)
-        recipe.iconKey = tagStr(arr, "iconKey");
+        recipe.iconKey = kdlStr(arr, "iconKey");
 }
 
-private AIStackCatalogProduct parseProduct(Tag t, string category)
+private AIStackCatalogProduct parseProduct(const(KdlNode)* t, string category)
 {
     AIStackCatalogProduct p;
-    p.id = tagStr(t, "id");
-    p.displayName = tagStr(t, "displayName");
+    p.id = kdlStr(t, "id");
+    p.displayName = kdlStr(t, "displayName");
     p.category = category;
-    p.homepage = tagStr(t, "homepage");
-    p.launchCommand = tagStr(t, "launchCommand");
+    p.homepage = kdlStr(t, "homepage");
+    p.launchCommand = kdlStr(t, "launchCommand");
     if (p.launchCommand.length == 0)
-        p.launchCommand = tagStr(t, "detectCommand");
-    p.status = tagStr(t, "status");
-    p.notes = tagStr(t, "notes");
-    p.backends = tagStrList(t, "backends");
+        p.launchCommand = kdlStr(t, "detectCommand");
+    p.status = kdlStr(t, "status");
+    p.notes = kdlStr(t, "notes");
+    p.backends = kdlStrList(t, "backends");
     return p;
 }
 
@@ -229,48 +150,48 @@ private AIStackDomainPack builtinFallbackPack()
 AIStackDomainPack loadAIStackDomainPack()
 {
     auto pack = builtinFallbackPack();
-    auto packPath = resolveServicesSdlPath("ai_stack_domain_pack.sdl");
-    auto root = parseSdlFile(packPath);
-    if (root is null)
+    auto packPath = resolveServicesKdlPath("ai_stack_domain_pack.kdl");
+    KdlDocument doc;
+    if (!tryParseKdlFile(packPath, doc))
         return enrichFromRegistry(pack);
 
-    Tag domain = root.getTag("domainPack");
+    auto domain = doc.node("domainPack");
     if (domain is null)
-        domain = root;
+        return enrichFromRegistry(pack);
 
-    auto id = tagStr(domain, "id");
+    auto id = kdlStr(domain, "id");
     if (id.length > 0)
         pack.id = id;
-    auto title = tagStr(domain, "title");
+    auto title = kdlStr(domain, "title");
     if (title.length > 0)
         pack.title = title;
-    auto ver = tagStr(domain, "version");
+    auto ver = kdlStr(domain, "version");
     if (ver.length > 0)
         pack.version_ = ver;
-    auto charter = tagStr(domain, "charter");
+    auto charter = kdlStr(domain, "charter");
     if (charter.length > 0)
         pack.charter = charter;
-    auto guided = tagStr(domain, "guidedAddLabel");
+    auto guided = kdlStr(domain, "guidedAddLabel");
     if (guided.length > 0)
         pack.guidedAddLabel = guided;
-    auto canvas = tagStr(domain, "canvasLabel");
+    auto canvas = kdlStr(domain, "canvasLabel");
     if (canvas.length > 0)
         pack.canvasLabel = canvas;
-    auto human = tagStr(domain, "humanShellProduct");
+    auto human = kdlStr(domain, "humanShellProduct");
     if (human.length > 0)
         pack.humanShellProduct = human;
 
     AIStackRole[] roles;
     AIStackEdgeKind[] edges;
     AIStackLayoutRecipe[] recipes;
-    foreach (child; domain.tags)
+    foreach (ref child; domain.children)
     {
         if (child.name == "role")
-            roles ~= parseRole(child);
+            roles ~= parseRole(&child);
         else if (child.name == "edgeKind")
-            edges ~= parseEdgeKind(child);
+            edges ~= parseEdgeKind(&child);
         else if (child.name == "layoutRecipe")
-            recipes ~= parseLayoutRecipeRef(child);
+            recipes ~= parseLayoutRecipeRef(&child);
     }
     if (roles.length > 0)
         pack.roles = roles.sort!((a, b) => a.spineOrder < b.spineOrder).array;
@@ -284,37 +205,37 @@ AIStackDomainPack loadAIStackDomainPack()
 
 private AIStackDomainPack enrichFromRegistry(AIStackDomainPack pack)
 {
-    auto regPath = resolveServicesSdlPath("agent_shell_registry.sdl");
-    auto root = parseSdlFile(regPath);
-    if (root is null)
+    auto regPath = resolveServicesKdlPath("agent_shell_registry.kdl");
+    KdlDocument doc;
+    if (!tryParseKdlFile(regPath, doc))
         return pack;
 
-    Tag reg = root.getTag("registry");
+    auto reg = doc.node("registry");
     if (reg is null)
-        reg = root;
+        return pack;
 
-    // Map arrangement id -> tag
-    Tag[string] arrangements;
-    foreach (child; reg.tags)
+    // Map arrangement id -> child index
+    size_t[string] arrangements;
+    foreach (idx, ref child; reg.children)
     {
         if (child.name != "arrangement")
             continue;
-        auto aid = tagStr(child, "id");
+        auto aid = kdlStr(&child, "id");
         if (aid.length > 0)
-            arrangements[aid] = child;
+            arrangements[aid] = idx;
     }
 
     foreach (ref recipe; pack.layoutRecipes)
     {
         auto key = recipe.arrangementRef.length ? recipe.arrangementRef : recipe.id;
-        if (key in arrangements)
-            enrichLayoutFromArrangement(recipe, arrangements[key]);
+        if (auto pIdx = key in arrangements)
+            enrichLayoutFromArrangement(recipe, &reg.children[*pIdx]);
         if (recipe.title.length == 0)
             recipe.title = recipe.id;
     }
 
     // Also add any arrangement not already listed as a recipe
-    foreach (aid, tag; arrangements)
+    foreach (aid, idx; arrangements)
     {
         bool known = false;
         foreach (r; pack.layoutRecipes)
@@ -328,13 +249,13 @@ private AIStackDomainPack enrichFromRegistry(AIStackDomainPack pack)
         AIStackLayoutRecipe extra;
         extra.id = aid;
         extra.arrangementRef = aid;
-        enrichLayoutFromArrangement(extra, tag);
+        enrichLayoutFromArrangement(extra, &reg.children[idx]);
         if (extra.title.length == 0)
             extra.title = aid;
         pack.layoutRecipes ~= extra;
     }
 
-    string[string] categoryByTagName = [
+    string[string] categoryByNodeName = [
         "shell": "shell",
         "runtime": "runtime",
         "ide": "ide",
@@ -350,11 +271,11 @@ private AIStackDomainPack enrichFromRegistry(AIStackDomainPack pack)
         return false;
     }
 
-    foreach (child; reg.tags)
+    foreach (ref child; reg.children)
     {
-        if (child.name !in categoryByTagName)
+        if (child.name !in categoryByNodeName)
             continue;
-        auto p = parseProduct(child, categoryByTagName[child.name]);
+        auto p = parseProduct(&child, categoryByNodeName[child.name]);
         if (p.id.length == 0 || hasProduct(p.id))
             continue;
         if (p.status == "archived")

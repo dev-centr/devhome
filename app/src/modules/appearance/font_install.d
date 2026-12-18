@@ -73,20 +73,23 @@ private bool commandOnPath(string name)
     }
 }
 
-/// Resolve `equivalence-rules-cli/catalog/tools.sdl` for font install playbooks.
+/// Resolve `equivalence-rules-cli/catalog/tools.kdl` (falling back to `tools.sdl`) for font install playbooks.
 string resolveFontCatalogPath(string dataRoot)
 {
     auto cache = new CliToolsCatalogCache(buildPath(dataRoot, "equivalence-rules-cli"));
     cache.updateCache(false);
-    auto cached = cache.cachedCatalogSdlPath;
-    if (exists(cached))
+    auto cached = cache.resolveCatalogKdlOrSdlPath();
+    if (cached.length && exists(cached))
         return absolutePath(cached);
 
     foreach (hive; codeHiveRoots())
     {
-        auto p = buildPath(hive, "github.com", "dev-centr", "equivalence-rules-cli", "catalog", "tools.sdl");
-        if (exists(p))
-            return absolutePath(p);
+        auto kdl = buildPath(hive, "github.com", "dev-centr", "equivalence-rules-cli", "catalog", "tools.kdl");
+        if (exists(kdl))
+            return absolutePath(kdl);
+        auto sdl = buildPath(hive, "github.com", "dev-centr", "equivalence-rules-cli", "catalog", "tools.sdl");
+        if (exists(sdl))
+            return absolutePath(sdl);
     }
     return "";
 }
@@ -140,7 +143,7 @@ FontInstallLaunch launchFontInstall(string face, string dataRoot)
     auto catalog = resolveFontCatalogPath(dataRoot);
     if (catalog.length == 0)
         return FontInstallLaunch(false,
-            "Catalog tools.sdl not found. Sync equivalence-rules-cli or set CODE_ROOT/code hive.", Pid.init);
+            "Catalog tools.kdl / tools.sdl not found. Sync equivalence-rules-cli or set CODE_ROOT/code hive.", Pid.init);
 
     string[] args = ["scriptbook", "run", playbook, "--catalog", catalog, "--yes"];
     auto format = scriptbookInstallFormat();
@@ -168,6 +171,6 @@ string fontInstallAvailabilityHint(string face, string dataRoot)
     if (resolveFontPlaybookPath(face, dataRoot).length == 0)
         return "Scriptbook font playbook not found (dev-centr/scriptbook/examples/fonts/).";
     if (resolveFontCatalogPath(dataRoot).length == 0)
-        return "equivalence-rules-cli catalog/tools.sdl not found.";
+        return "equivalence-rules-cli catalog/tools.kdl (or tools.sdl) not found.";
     return "";
 }

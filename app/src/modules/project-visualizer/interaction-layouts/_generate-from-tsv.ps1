@@ -1,12 +1,12 @@
-# Generates interaction-layout *.sdl from _catalog.tsv
+# Generates interaction-layout *.kdl from _catalog.tsv
 $ErrorActionPreference = "Stop"
 $dir = $PSScriptRoot
 $tsv = Join-Path $dir "_catalog.tsv"
 $preserve = @("node", "npm", "pnpm", "vite", "next", "solid", "dub", "rust")
 
-function Escape-Sdl([string]$s) {
+function Escape-Kdl([string]$s) {
     if ($null -eq $s) { return "" }
-    return $s.Replace('"', '`"')
+    return $s.Replace('\', '\\').Replace('"', '\"')
 }
 
 $rows = Import-Csv -Path $tsv -Delimiter "`t"
@@ -14,7 +14,7 @@ $count = 0
 foreach ($r in $rows) {
     $id = $r.id.Trim()
     if ($preserve -contains $id) { continue }
-    $anchors = ($r.anchors -split '\s+' | Where-Object { $_ -and $_ -ne '.' } | ForEach-Object { "`"$_`"" }) -join " "
+    $anchors = ($r.anchors -split '\s+' | Where-Object { $_ -and $_ -ne '.' } | ForEach-Object { "`"$(Escape-Kdl $_)`"" }) -join " "
     if (-not $anchors) { $anchors = '".git"' }
 
     $presetBlocks = New-Object System.Collections.Generic.List[string]
@@ -22,14 +22,14 @@ foreach ($r in $rows) {
         if (-not $p) { continue }
         $eq = $p.IndexOf("=")
         if ($eq -lt 1) { continue }
-        $presetId = $p.Substring(0, $eq)
-        $cmd = $p.Substring($eq + 1)
+        $presetId = Escape-Kdl $p.Substring(0, $eq)
+        $cmd = Escape-Kdl $p.Substring($eq + 1)
         $presetBlocks.Add(@"
     preset {
         id "$presetId"
         label "$presetId"
         command "$cmd"
-        cwd "$($r.zoneId)"
+        cwd "$(Escape-Kdl $r.zoneId)"
     }
 "@)
     }
@@ -41,59 +41,60 @@ foreach ($r in $rows) {
             $man = $r.extract.Substring(0, $colon)
             $fields = $r.extract.Substring($colon + 1)
             if ($man -and $man -ne ".") {
+                $manEsc = Escape-Kdl $man
                 if ($fields) {
-                    $fquoted = ($fields -split ',' | ForEach-Object { "`"$($_.Trim())`"" }) -join " "
-                    $extractLines.Add("        manifest `"$man`" fields $fquoted")
+                    $fquoted = ($fields -split ',' | ForEach-Object { "`"$(Escape-Kdl ($_.Trim()))`"" }) -join " "
+                    $extractLines.Add("        manifest `"$manEsc`" {`n            fields $fquoted`n        }")
                 } else {
-                    $extractLines.Add("        manifest `"$man`"")
+                    $extractLines.Add("        manifest `"$manEsc`"")
                 }
             }
         }
     }
 
     $parentLine = ""
-    if ($r.parent) { $parentLine = "    parentTool `"$($r.parent)`"`r`n" }
+    if ($r.parent) { $parentLine = "    parentTool `"$(Escape-Kdl $r.parent)`"`n" }
 
     $extractBlock = ""
     if ($extractLines.Count) {
         $extractBlock = @"
 
     extract {
-$($extractLines -join "`r`n")
+$($extractLines -join "`n")
     }
 "@
     }
 
-    $sdl = @"
+    $kdl = @"
 // $($r.name) - interaction layout profile (Project Visualizer).
 interactionLayout {
-    id "$id"
-    name "$($r.name)"
-    stackRef "$($r.stack)"
+    id "$(Escape-Kdl $id)"
+    name "$(Escape-Kdl $r.name)"
+    stackRef "$(Escape-Kdl $r.stack)"
     profileVersion "0.1.0"
 $parentLine
-    summary "$($r.summary)"
+    summary "$(Escape-Kdl $r.summary)"
 
-    layout zone {
-        id "$($r.zoneId)"
-        title "$($r.zoneTitle)"
+    layout "zone" {
+        id "$(Escape-Kdl $r.zoneId)"
+        title "$(Escape-Kdl $r.zoneTitle)"
         order 1
-        memoryBin "$($r.mem)"
+        memoryBin "$(Escape-Kdl $r.mem)"
         anchorFiles $anchors
     }
 
     grammar {
         id "primary"
-        shape "$($r.shape)"
-        scriptSource "$($r.scriptSrc)"
-        notes "$($r.notes)"
+        shape "$(Escape-Kdl $r.shape)"
+        scriptSource "$(Escape-Kdl $r.scriptSrc)"
+        notes "$(Escape-Kdl $r.notes)"
     }
 
-$($presetBlocks -join "`r`n")$extractBlock
+$($presetBlocks -join "`n")$extractBlock
 }
 "@
     $utf8 = New-Object System.Text.UTF8Encoding $false
-    [System.IO.File]::WriteAllText((Join-Path $dir "$id.sdl"), $sdl.Trim() + "`n", $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $dir "$id.kdl"), ($kdl.Trim() -replace "`r`n", "`n") + "`n", $utf8)
     $count++
 }
 Write-Host "Wrote $count profiles. TSV rows: $($rows.Count). Preserved: $($preserve -join ', ')."

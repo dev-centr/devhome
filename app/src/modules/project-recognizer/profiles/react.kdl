@@ -1,0 +1,11 @@
+name React
+parent Node.js
+description "Component library for building web user interfaces on top of Node.js tooling."
+anyOfFiles "**/package.json" "**/pnpm-lock.yaml"
+keywords ReactDOM.createRoot "import React from \"react\""
+manifests {
+    manifest format=json pathPattern="**/package.json" {
+        required react
+        dependencyFields dependencies devDependencies peerDependencies
+    }
+}

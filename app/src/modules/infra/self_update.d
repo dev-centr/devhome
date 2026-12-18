@@ -404,12 +404,12 @@ immutable string[2][] installFiles = [
     ["vibrato.ico", "assets/icons/vibrato.ico"],
     ["LICENSE", "../LICENSE"],
     ["fallback-tools.json", "src/modules/cli_tools/fallback-tools.json"],
-    ["fallback-advisor.sdl", "src/modules/toolchain_advisor/fallback-advisor.sdl"],
+    ["fallback-advisor.kdl", "src/modules/toolchain_advisor/fallback-advisor.kdl"],
     ["fallback-advisor.json", "src/modules/toolchain_advisor/fallback-advisor.json"],
-    ["distro-guide.sdl", "src/modules/wsl_manager/distro-guide.sdl"],
-    ["content-types.sdl", "src/modules/content_create/content-types.sdl"],
-    ["ai_stack_domain_pack.sdl", "src/modules/services/ai_stack_domain_pack.sdl"],
-    ["agent_shell_registry.sdl", "src/modules/services/agent_shell_registry.sdl"],
+    ["distro-guide.kdl", "src/modules/wsl_manager/distro-guide.kdl"],
+    ["content-types.kdl", "src/modules/content_create/content-types.kdl"],
+    ["ai_stack_domain_pack.kdl", "src/modules/services/ai_stack_domain_pack.kdl"],
+    ["agent_shell_registry.kdl", "src/modules/services/agent_shell_registry.kdl"],
 ];
 
 /// Copy Vibrato into the per-user install dir and add a Start Menu shortcut.
@@ -441,7 +441,7 @@ string installSelf(out string err)
                 if (!exists(langs))
                     continue;
                 mkdirRecurse(buildPath(dst, "languages"));
-                foreach (e; dirEntries(langs, "*.sdl", SpanMode.shallow))
+                foreach (e; dirEntries(langs, "*.kdl", SpanMode.shallow))
                     if (e.isFile)
                         copy(e.name, buildPath(dst, "languages", baseName(e.name)));
                 break;

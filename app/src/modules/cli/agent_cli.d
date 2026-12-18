@@ -12,9 +12,9 @@ import std.stdio : stderr, stdout, writefln, writeln;
 import std.string : strip, toLower;
 import std.uuid : randomUUID;
 
-import sdlang;
+import modules.infra.kdl_util;
 
-import modules.control_plane.tasks_panel : devcentrTasksPath;
+import modules.control_plane.tasks_panel : devcentrTasksPath, resolveReadableTasksPath;
 import modules.infra.self_update : vibratoVersion;
 import modules.repo_tools.repo_browser : RepoNode, scanCodeRoot;
 import modules.system_overview.tool_manager : ToolManager;
@@ -93,84 +93,61 @@ private string findSiblingHelpersd() @trusted
     return binName;
 }
 
-private string cliSdlQuote(string s) @safe pure
-{
-    auto ap = appender!string();
-    ap.put('"');
-    foreach (c; s)
-    {
-        if (c == '\\' || c == '"')
-            ap.put('\\');
-        else if (c == '\n')
-        {
-            ap.put("\\n");
-            continue;
-        }
-        else if (c == '\r')
-            continue;
-        ap.put(c);
-    }
-    ap.put('"');
-    return ap.data;
-}
-
-private CliTask[] loadTasksSdl(string path) @trusted
+private CliTask[] loadTasksKdl(string path) @trusted
 {
     CliTask[] rows;
-    if (!exists(path))
+    auto readable = resolveReadableTasksPath(path);
+    if (!exists(readable))
         return rows;
-    auto text = readText(path);
-    if (text.length && text[0] == '\uFEFF')
+    auto text = readText(readable);
+    if (text.length >= 1 && text[0] == '\uFEFF')
         text = text[1 .. $];
     if (!text.strip.length)
         return rows;
-    auto root = parseSource(text, path);
-    auto bucket = root.getTag("tasks");
+    auto doc = parseKdlText(text);
+    auto bucket = doc.node("tasks");
     if (bucket is null)
         return rows;
-    foreach (child; bucket.tags)
+    foreach (ref child; bucket.children)
     {
         if (child.name != "task")
             continue;
         CliTask t;
-        if (child.values.length)
-            t.id = child.values[0].get!string;
-        auto getS = (string k) {
-            auto tag = child.getTag(k);
-            return (tag !is null && tag.values.length) ? tag.values[0].get!string : "";
-        };
-        t.title = getS("title");
-        t.status = getS("status");
-        t.owner = getS("owner");
-        t.detail = getS("detail");
+        if (child.arguments.length)
+            t.id = kdlValueStr(child.arguments[0]);
+        t.title = kdlStr(&child, "title");
+        t.status = kdlStr(&child, "status");
+        t.owner = kdlStr(&child, "owner");
+        t.detail = kdlStr(&child, "detail");
         rows ~= t;
     }
     return rows;
 }
 
-private void saveTasksSdl(string path, const(CliTask)[] rows) @trusted
+private void saveTasksKdl(string path, const(CliTask)[] rows) @trusted
 {
     auto parent = dirName(path);
     if (!exists(parent))
         mkdirRecurse(parent);
-    auto ap = appender!string();
-    ap.put("tasks {\n");
+    KdlNode bucket;
+    bucket.name = "tasks";
     foreach (ref r; rows)
     {
-        ap.put("    task ");
-        ap.put(cliSdlQuote(r.id));
-        ap.put(" {\n");
+        KdlNode task;
+        task.name = "task";
+        task.arguments = [KdlValue.fromString(r.id)];
         if (r.title.length)
-            ap.put("        title " ~ cliSdlQuote(r.title) ~ "\n");
-        ap.put("        status " ~ cliSdlQuote(r.status.length ? r.status : "open") ~ "\n");
+            task.children ~= KdlNode("title", false, null, [KdlValue.fromString(r.title)]);
+        task.children ~= KdlNode("status", false, null, [KdlValue.fromString(r.status.length ? r.status : "open")]);
         if (r.owner.length)
-            ap.put("        owner " ~ cliSdlQuote(r.owner) ~ "\n");
+            task.children ~= KdlNode("owner", false, null, [KdlValue.fromString(r.owner)]);
         if (r.detail.length)
-            ap.put("        detail " ~ cliSdlQuote(r.detail) ~ "\n");
-        ap.put("    }\n");
+            task.children ~= KdlNode("detail", false, null, [KdlValue.fromString(r.detail)]);
+        bucket.children ~= task;
     }
-    ap.put("}\n");
-    write(path, ap.data);
+    KdlDocument doc;
+    doc.nodes = [bucket];
+    write(path, writeKdl(doc, KdlVersion.v2));
 }
 
 int runVibratoCli(string[] args) @trusted
@@ -247,7 +224,7 @@ int runVibratoCli(string[] args) @trusted
     {
         auto codeRoot = resolveCodeRootForCli();
         auto tasksPath = devcentrTasksPath();
-        auto tasks = loadTasksSdl(tasksPath);
+        auto tasks = loadTasksKdl(tasksPath);
         auto helpersd = findSiblingHelpersd();
         if (asJson)
         {
@@ -332,7 +309,7 @@ int runVibratoCli(string[] args) @trusted
         }
         if (sub == "list")
         {
-            auto rows = loadTasksSdl(tasksPath);
+            auto rows = loadTasksKdl(tasksPath);
             if (asJson)
             {
                 JSONValue arr = JSONValue.emptyArray;
@@ -360,7 +337,7 @@ int runVibratoCli(string[] args) @trusted
         }
         if (sub == "add")
         {
-            auto rows = loadTasksSdl(tasksPath);
+            auto rows = loadTasksKdl(tasksPath);
             CliTask t;
             t.id = id.length ? id : ("task-" ~ randomUUID().toString[0 .. 8]);
             t.title = title.length ? title : (pos.length > 1 ? pos[1] : t.id);
@@ -368,7 +345,7 @@ int runVibratoCli(string[] args) @trusted
             t.owner = owner;
             t.detail = detail;
             rows ~= t;
-            saveTasksSdl(tasksPath, rows);
+            saveTasksKdl(tasksPath, rows);
             if (asJson)
             {
                 JSONValue o = ["ok": JSONValue(true), "id": JSONValue(t.id), "tasksPath": JSONValue(tasksPath)];
@@ -387,7 +364,7 @@ int runVibratoCli(string[] args) @trusted
                 stderr.writeln("Usage: vibrato tasks set --id=<id> [--status=...] [--title=...] [--detail=...] [--json]");
                 return 2;
             }
-            auto rows = loadTasksSdl(tasksPath);
+            auto rows = loadTasksKdl(tasksPath);
             bool found = false;
             foreach (ref r; rows)
             {
@@ -406,7 +383,7 @@ int runVibratoCli(string[] args) @trusted
                 stderr.writeln("Task not found: ", id);
                 return 1;
             }
-            saveTasksSdl(tasksPath, rows);
+            saveTasksKdl(tasksPath, rows);
             if (asJson)
             {
                 JSONValue o = ["ok": JSONValue(true), "id": JSONValue(id)];
@@ -419,7 +396,7 @@ int runVibratoCli(string[] args) @trusted
         if (sub == "clear")
         {
             CliTask[] empty;
-            saveTasksSdl(tasksPath, empty);
+            saveTasksKdl(tasksPath, empty);
             if (asJson)
                 writeln(`{"ok":true,"cleared":true}`);
             else
@@ -503,11 +480,25 @@ unittest
     scope (exit)
         rmdirRecurse(dir);
 
-    auto tf = buildPath(dir, "tasks.sdl");
-    saveTasksSdl(tf, [CliTask("t1", "Ship Vibrato CLI", "open", "agent", "Add --json verbs")]);
-    auto loaded = loadTasksSdl(tf);
+    auto tf = buildPath(dir, "tasks.kdl");
+    saveTasksKdl(tf, [CliTask("t1", "Ship Vibrato CLI", "open", "agent", "Add --json verbs")]);
+    auto loaded = loadTasksKdl(tf);
     assert(loaded.length == 1);
     assert(loaded[0].id == "t1");
     assert(loaded[0].title == "Ship Vibrato CLI");
     assert(loaded[0].status == "open");
+
+    auto legacyDir = buildPath(dir, "legacy");
+    mkdirRecurse(legacyDir);
+    auto legacySdl = buildPath(legacyDir, "tasks.sdl");
+    write(legacySdl, `tasks {
+    task "t2" {
+        title "Legacy SDL task"
+        status "open"
+    }
+}
+`);
+    auto fallbackLoaded = loadTasksKdl(buildPath(legacyDir, "tasks.kdl"));
+    assert(fallbackLoaded.length == 1);
+    assert(fallbackLoaded[0].id == "t2");
 }

@@ -1,180 +1,147 @@
 module modules.toolchain_advisor.sdl_parser;
 
-import sdlang;
+import modules.infra.kdl_util;
 import modules.toolchain_advisor.model;
-import std.file : readText, exists;
 import std.json;
-import std.algorithm : canFind;
 
-private string tagStr(Tag t, string name)
-{
-    auto x = t.getTag(name);
-    if (x is null || x.values.length == 0)
-        return "";
-    return x.values[0].get!string;
-}
-
-private string[] tagStrList(Tag t, string name)
-{
-    string[] result;
-    auto x = t.getTag(name);
-    if (x is null)
-        return result;
-    foreach (v; x.values)
-        result ~= v.get!string;
-    foreach (child; x.tags)
-        if (child.values.length > 0)
-            result ~= child.values[0].get!string;
-    return result;
-}
-
-private AdvisorTimelineEntry[] parseTimeline(Tag optionTag)
+private AdvisorTimelineEntry[] parseTimeline(const(KdlNode)* optionNode)
 {
     AdvisorTimelineEntry[] entries;
-    auto tl = optionTag.getTag("timeline");
+    auto tl = kdlChild(optionNode, "timeline");
     if (tl is null)
         return entries;
-    foreach (m; tl.tags)
+    foreach (ref m; tl.children)
     {
         if (m.name != "milestone")
             continue;
         AdvisorTimelineEntry e;
-        e.period = tagStr(m, "period");
-        e.title = tagStr(m, "title");
-        e.summary = tagStr(m, "summary");
+        e.period = kdlStr(&m, "period");
+        e.title = kdlStr(&m, "title");
+        e.summary = kdlStr(&m, "summary");
         entries ~= e;
     }
     return entries;
 }
 
-private AdvisorAlternate[] parseAlternates(Tag optionTag)
+private AdvisorAlternate[] parseAlternates(const(KdlNode)* optionNode)
 {
     AdvisorAlternate[] alts;
-    foreach (altTag; optionTag.tags)
+    foreach (ref altNode; optionNode.children)
     {
-        if (altTag.name != "alternate")
+        if (altNode.name != "alternate")
             continue;
         AdvisorAlternate a;
-        a.versus = tagStr(altTag, "versus");
-        a.title = tagStr(altTag, "title");
-        a.summary = tagStr(altTag, "summary");
-        a.preferWhen = tagStr(altTag, "preferWhen");
-        a.problemsSolved = tagStr(altTag, "problemsSolved");
+        a.versus = kdlStr(&altNode, "versus");
+        a.title = kdlStr(&altNode, "title");
+        a.summary = kdlStr(&altNode, "summary");
+        a.preferWhen = kdlStr(&altNode, "preferWhen");
+        a.problemsSolved = kdlStr(&altNode, "problemsSolved");
         alts ~= a;
     }
     return alts;
 }
 
-private AdvisorOption parseOption(Tag optionTag)
+private AdvisorOption parseOption(const(KdlNode)* optionNode)
 {
     AdvisorOption opt;
-    opt.id = tagStr(optionTag, "id");
-    opt.label = tagStr(optionTag, "label");
-    opt.era = tagStr(optionTag, "era");
-    opt.overview = tagStr(optionTag, "overview");
-    opt.timeline = parseTimeline(optionTag);
-    opt.alternates = parseAlternates(optionTag);
+    opt.id = kdlStr(optionNode, "id");
+    opt.label = kdlStr(optionNode, "label");
+    opt.era = kdlStr(optionNode, "era");
+    opt.overview = kdlStr(optionNode, "overview");
+    opt.timeline = parseTimeline(optionNode);
+    opt.alternates = parseAlternates(optionNode);
     return opt;
 }
 
-private AdvisorStep parseStep(Tag stepTag)
+private AdvisorStep parseStep(const(KdlNode)* stepNode)
 {
     AdvisorStep step;
-    step.id = tagStr(stepTag, "id");
-    step.title = tagStr(stepTag, "title");
-    step.hint = tagStr(stepTag, "hint");
-    auto optionsTag = stepTag.getTag("options");
-    if (optionsTag !is null)
+    step.id = kdlStr(stepNode, "id");
+    step.title = kdlStr(stepNode, "title");
+    step.hint = kdlStr(stepNode, "hint");
+    auto optionsNode = kdlChild(stepNode, "options");
+    if (optionsNode !is null)
     {
-        foreach (optTag; optionsTag.tags)
+        foreach (ref optNode; optionsNode.children)
         {
-            if (optTag.name == "option")
-                step.options ~= parseOption(optTag);
+            if (optNode.name == "option")
+                step.options ~= parseOption(&optNode);
         }
     }
-    foreach (optTag; stepTag.tags)
+    foreach (ref optNode; stepNode.children)
     {
-        if (optTag.name == "option")
-            step.options ~= parseOption(optTag);
+        if (optNode.name == "option")
+            step.options ~= parseOption(&optNode);
     }
     return step;
 }
 
-private string[][string] parseMatch(Tag recTag)
+private string[][string] parseMatch(const(KdlNode)* recNode)
 {
     string[][string] rules;
-    auto matchTag = recTag.getTag("match");
-    if (matchTag is null)
+    auto matchNode = kdlChild(recNode, "match");
+    if (matchNode is null)
         return rules;
-    foreach (dimTag; matchTag.tags)
+    foreach (ref dimNode; matchNode.children)
     {
         string[] allowed;
-        foreach (v; dimTag.values)
-            allowed ~= v.get!string;
-        rules[dimTag.name] = allowed;
+        foreach (ref v; dimNode.arguments)
+            allowed ~= kdlValueStr(v);
+        rules[dimNode.name] = allowed;
     }
     return rules;
 }
 
-private AdvisorRecommendation parseRecommendation(Tag recTag)
+private AdvisorRecommendation parseRecommendation(const(KdlNode)* recNode)
 {
     AdvisorRecommendation rec;
-    rec.id = tagStr(recTag, "id");
-    rec.title = tagStr(recTag, "title");
-    rec.summary = tagStr(recTag, "summary");
-    rec.docs = tagStr(recTag, "docs");
-    rec.tooling = tagStrList(recTag, "tooling");
-    rec.caveats = tagStrList(recTag, "caveats");
-    rec.matchRules = parseMatch(recTag);
+    rec.id = kdlStr(recNode, "id");
+    rec.title = kdlStr(recNode, "title");
+    rec.summary = kdlStr(recNode, "summary");
+    rec.docs = kdlStr(recNode, "docs");
+    rec.tooling = kdlStrList(recNode, "tooling");
+    rec.caveats = kdlStrList(recNode, "caveats");
+    rec.matchRules = parseMatch(recNode);
     return rec;
 }
 
-AdvisorCatalog loadAdvisorCatalogFromSdl(string sdlPath)
+AdvisorCatalog loadAdvisorCatalogFromKdl(string kdlPath)
 {
     auto catalog = AdvisorCatalog();
-    if (!exists(sdlPath))
+    KdlDocument doc;
+    if (!tryParseKdlFile(kdlPath, doc))
         return catalog;
 
-    Tag root;
-    try
-    {
-        root = parseSource(readText(sdlPath), sdlPath);
-    }
-    catch (Exception)
-    {
-        return catalog;
-    }
-
-    auto ta = root.getTag("toolchainAdvisor");
+    auto ta = doc.node("toolchainAdvisor");
     if (ta is null)
-        ta = root;
+        return catalog;
 
-    auto versionTag = ta.getTag("version");
-    if (versionTag !is null && versionTag.values.length > 0)
-        catalog.version_ = cast(int)versionTag.values[0].get!long;
+    catalog.version_ = kdlInt(ta, "version", 0);
 
-    auto stepsRoot = ta.getTag("steps");
+    auto stepsRoot = kdlChild(ta, "steps");
     if (stepsRoot !is null)
     {
-        foreach (stepTag; stepsRoot.tags)
+        foreach (ref stepNode; stepsRoot.children)
         {
-            if (stepTag.name == "step")
-                catalog.steps ~= parseStep(stepTag);
+            if (stepNode.name == "step")
+                catalog.steps ~= parseStep(&stepNode);
         }
     }
 
-    auto recRoot = ta.getTag("recommendations");
+    auto recRoot = kdlChild(ta, "recommendations");
     if (recRoot !is null)
     {
-        foreach (recTag; recRoot.tags)
+        foreach (ref recNode; recRoot.children)
         {
-            if (recTag.name == "recommendation")
-                catalog.recommendations ~= parseRecommendation(recTag);
+            if (recNode.name == "recommendation")
+                catalog.recommendations ~= parseRecommendation(&recNode);
         }
     }
 
     return catalog;
 }
+
+alias loadAdvisorCatalogFromSdl = loadAdvisorCatalogFromKdl;
 
 /// Serialize catalog to JSON for web bundle / compile step.
 string advisorCatalogToJson(const AdvisorCatalog catalog)

@@ -3,19 +3,19 @@ module modules.control_plane.tasks_panel;
 import dui;
 import ui.kit;
 import ui.context;
-import sdlang;
+import modules.infra.kdl_util;
 import std.conv : to;
 import std.datetime.systime : SysTime;
 import std.file : exists, readText, timeLastModified;
-import std.path : buildPath;
+import std.path : buildPath, stripExtension;
 import std.process : environment;
 
 /++
 Live task list for the `devcentr` dropin session.
 
-Agents write `tasks.sdl`. This panel reloads when the file's modification
-time changes (polled from the host tick while the page is visible). The path
-matches `dropin.session.tasksPath("devcentr")`.
+Agents write `tasks.kdl` (falling back to legacy `tasks.sdl`). This panel reloads
+when the file's modification time changes (polled from the host tick while the
+page is visible). The path matches `dropin.session.tasksPath("devcentr")`.
 +/
 class TasksPanel
 {
@@ -47,7 +47,8 @@ class TasksPanel
     /// Returns true when the visible state changed.
     bool reload()
     {
-        if (!exists(path))
+        string activePath = resolveReadableTasksPath(path);
+        if (!exists(activePath))
         {
             if (loaded && rows.length == 0 && seen == SysTime.init)
                 return false;
@@ -55,13 +56,13 @@ class TasksPanel
             seen = SysTime.init;
             loaded = true;
             error = null;
-            message = "Write a tasks { } document to this path. dropin tasks write sends it.";
+            message = "Write a tasks { } KDL document to " ~ path ~ ". dropin tasks write sends it.";
             return true;
         }
 
         SysTime stamp;
         try
-            stamp = timeLastModified(path);
+            stamp = timeLastModified(activePath);
         catch (Exception)
             return false;
         if (loaded && stamp == seen)
@@ -72,7 +73,7 @@ class TasksPanel
         TaskRow[] parsed;
         error = null;
         try
-            parsed = readTaskFile(path);
+            parsed = readTaskFile(activePath);
         catch (Exception e)
             error = e.msg;
         rows = error.length ? null : parsed;
@@ -141,39 +142,39 @@ string devcentrTasksPath()
             home = ".";
         home = buildPath(home, ".dropin");
     }
-    return buildPath(home, "sessions", "devcentr", "tasks.sdl");
+    return buildPath(home, "sessions", "devcentr", "tasks.kdl");
+}
+
+string resolveReadableTasksPath(string kdlPath)
+{
+    if (exists(kdlPath))
+        return kdlPath;
+    auto legacySdl = stripExtension(kdlPath) ~ ".sdl";
+    if (exists(legacySdl))
+        return legacySdl;
+    return kdlPath;
 }
 
 private TaskRow[] readTaskFile(string path)
 {
     auto text = readText(path);
-    if (text.length && text[0] == '\uFEFF')
-        text = text[1 .. $];
-    auto root = parseSource(text, path);
-    auto bucket = root.getTag("tasks");
+    auto doc = parseKdlText(text);
+    auto bucket = doc.node("tasks");
     TaskRow[] rows;
     if (bucket is null)
         return rows;
-    foreach (child; bucket.tags)
+    foreach (ref child; bucket.children)
     {
         if (child.name != "task")
             continue;
         TaskRow row;
-        if (child.values.length)
-            row.id = child.values[0].get!string;
-        row.title = childText(child, "title");
-        row.status = childText(child, "status");
-        row.owner = childText(child, "owner");
-        row.detail = childText(child, "detail");
+        if (child.arguments.length)
+            row.id = kdlValueStr(child.arguments[0]);
+        row.title = kdlStr(&child, "title");
+        row.status = kdlStr(&child, "status");
+        row.owner = kdlStr(&child, "owner");
+        row.detail = kdlStr(&child, "detail");
         rows ~= row;
     }
     return rows;
-}
-
-private string childText(Tag parent, string name)
-{
-    auto tag = parent.getTag(name);
-    if (tag is null || tag.values.length == 0)
-        return "";
-    return tag.values[0].get!string;
 }

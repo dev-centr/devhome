@@ -1,50 +1,10 @@
 module modules.ecosystems.loader;
 
 import modules.ecosystems.model;
-import sdlang;
+import modules.infra.kdl_util;
 import std.file : exists, getcwd, thisExePath;
 import std.path : buildPath, dirName;
 import std.string : strip;
-
-private string tagStr(Tag t, string name)
-{
-    auto x = t.getTag(name);
-    if (x is null || x.values.length == 0)
-        return "";
-    return x.values[0].get!string;
-}
-
-private string[] tagStrList(Tag t, string name)
-{
-    string[] result;
-    auto x = t.getTag(name);
-    if (x is null)
-        return result;
-    foreach (v; x.values)
-        result ~= v.get!string;
-    foreach (child; x.tags)
-        if (child.values.length > 0)
-            result ~= child.values[0].get!string;
-    return result;
-}
-
-private bool tagBool(Tag t, string name, bool defaultValue)
-{
-    auto x = t.getTag(name);
-    if (x is null || x.values.length == 0)
-        return defaultValue;
-    try
-        return x.values[0].get!bool;
-    catch (Exception)
-    {
-        auto s = x.values[0].get!string.strip();
-        if (s == "true" || s == "1")
-            return true;
-        if (s == "false" || s == "0")
-            return false;
-        return defaultValue;
-    }
-}
 
 private ControlPlaneStatus parseStatus(string s)
 {
@@ -60,19 +20,19 @@ private ControlPlaneStatus parseStatus(string s)
     }
 }
 
-/// Load ecosystem definition from an SDL file. Root tag name should match `ecosystemId`.
-EcosystemDefinition loadEcosystemFromSdl(string path, string ecosystemId)
+/// Load ecosystem definition from a KDL file. Root node name should match `ecosystemId`.
+EcosystemDefinition loadEcosystemFromKdl(string path, string ecosystemId)
 {
     EcosystemDefinition def;
     def.id = ecosystemId;
     def.displayName = ecosystemId;
     def.controlPlane.advisory = true;
 
-    if (!exists(path))
+    KdlDocument doc;
+    if (!tryParseKdlFile(path, doc))
         return fallbackDefinition(ecosystemId);
 
-    auto root = parseFile(path);
-    auto eco = root.getTag(ecosystemId);
+    auto eco = doc.node(ecosystemId);
     if (eco is null)
         return fallbackDefinition(ecosystemId);
 
@@ -81,45 +41,47 @@ EcosystemDefinition loadEcosystemFromSdl(string path, string ecosystemId)
     else if (ecosystemId == "node")
         def.displayName = "Node.js";
 
-    auto ucp = eco.getTag("unifiedControlPlane");
+    auto ucp = kdlChild(eco, "unifiedControlPlane");
     if (ucp !is null)
     {
-        def.controlPlane.status = parseStatus(tagStr(ucp, "status"));
-        def.controlPlane.entrypoint = tagStr(ucp, "entrypoint");
-        def.controlPlane.communityTools = tagStrList(ucp, "communityTools");
-        def.controlPlane.advisory = tagBool(ucp, "advisory", true);
+        def.controlPlane.status = parseStatus(kdlStr(ucp, "status"));
+        def.controlPlane.entrypoint = kdlStr(ucp, "entrypoint");
+        def.controlPlane.communityTools = kdlStrList(ucp, "communityTools");
+        def.controlPlane.advisory = kdlBool(ucp, "advisory", true);
     }
 
-    foreach (rt; eco.tags)
+    foreach (ref rt; eco.children)
     {
         if (rt.name == "runtime")
         {
             EcosystemRuntime r;
-            r.id = tagStr(rt, "id");
-            r.name = tagStr(rt, "name");
+            r.id = kdlStr(&rt, "id");
+            r.name = kdlStr(&rt, "name");
             def.runtimes ~= r;
         }
         else if (rt.name == "packageManager")
         {
             EcosystemPackageManager p;
-            p.id = tagStr(rt, "id");
-            p.name = tagStr(rt, "name");
-            p.status = tagStr(rt, "status");
-            p.notes = tagStr(rt, "notes");
-            p.homepage = tagStr(rt, "homepage");
+            p.id = kdlStr(&rt, "id");
+            p.name = kdlStr(&rt, "name");
+            p.status = kdlStr(&rt, "status");
+            p.notes = kdlStr(&rt, "notes");
+            p.homepage = kdlStr(&rt, "homepage");
             def.packageManagers ~= p;
         }
         else if (rt.name == "framework")
         {
             EcosystemFramework f;
-            f.id = tagStr(rt, "id");
-            f.name = tagStr(rt, "name");
+            f.id = kdlStr(&rt, "id");
+            f.name = kdlStr(&rt, "name");
             def.frameworks ~= f;
         }
     }
 
     return def;
 }
+
+alias loadEcosystemFromSdl = loadEcosystemFromKdl;
 
 EcosystemDefinition fallbackDefinition(string ecosystemId)
 {
@@ -141,10 +103,12 @@ EcosystemDefinition fallbackDefinition(string ecosystemId)
     return def;
 }
 
-string bundledLanguageSdlPath(string ecosystemId)
+string bundledLanguageKdlPath(string ecosystemId)
 {
-    string p = buildPath(getcwd(), "src", "modules", "languages", ecosystemId ~ ".sdl");
+    string p = buildPath(getcwd(), "src", "modules", "languages", ecosystemId ~ ".kdl");
     if (exists(p))
         return p;
-    return buildPath(dirName(thisExePath()), "languages", ecosystemId ~ ".sdl");
+    return buildPath(dirName(thisExePath()), "languages", ecosystemId ~ ".kdl");
 }
+
+alias bundledLanguageSdlPath = bundledLanguageKdlPath;

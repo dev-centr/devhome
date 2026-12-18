@@ -27,7 +27,7 @@ bool looksLikeConfigFile(string path)
     auto ext = extension(path).toLower;
     switch (ext)
     {
-    case ".json", ".json5", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".sdl", ".tfvars", ".hcl":
+    case ".json", ".json5", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".kdl", ".sdl", ".tfvars", ".hcl":
         return true;
     default:
         auto b = baseName(path).toLower;

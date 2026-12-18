@@ -1,50 +1,38 @@
 module modules.wsl_manager.guide_loader;
 
-import sdlang;
+import modules.infra.kdl_util;
 import modules.wsl_manager.model;
 import std.file : exists, thisExePath, getcwd;
 import std.path : buildPath, dirName;
 
-private string tagStr(Tag t, string name)
-{
-    auto x = t.getTag(name);
-    if (x is null || x.values.length == 0)
-        return "";
-    return x.values[0].get!string;
-}
-
-DistroGuide loadDistroGuideFromSdl(string path)
+DistroGuide loadDistroGuideFromKdl(string path)
 {
     DistroGuide g;
-    if (!exists(path))
+    KdlDocument doc;
+    if (!tryParseKdlFile(path, doc))
         return builtinGuide();
-    auto root = parseFile(path);
-    auto guideTag = root.getTag("guide");
-    if (guideTag is null)
+    auto guideNode = doc.node("guide");
+    if (guideNode is null)
         return builtinGuide();
 
-    g.docsComparisonUrl = tagStr(guideTag, "docsComparisonUrl");
-    g.docsSetupUrl = tagStr(guideTag, "docsSetupUrl");
-    g.wslSettingsDocsUrl = tagStr(guideTag, "wslSettingsDocsUrl");
-    g.microsoftWslDocsUrl = tagStr(guideTag, "microsoftWslDocsUrl");
-    g.intro = tagStr(guideTag, "intro");
+    g.docsComparisonUrl = kdlStr(guideNode, "docsComparisonUrl");
+    g.docsSetupUrl = kdlStr(guideNode, "docsSetupUrl");
+    g.wslSettingsDocsUrl = kdlStr(guideNode, "wslSettingsDocsUrl");
+    g.microsoftWslDocsUrl = kdlStr(guideNode, "microsoftWslDocsUrl");
+    g.intro = kdlStr(guideNode, "intro");
 
-    foreach (dtag; guideTag.tags)
+    foreach (ref dnode; guideNode.children)
     {
-        if (dtag.name != "distro")
+        if (dnode.name != "distro")
             continue;
         DistroGuideEntry e;
-        e.id = tagStr(dtag, "id");
-        e.title = tagStr(dtag, "title");
-        e.role = tagStr(dtag, "role");
-        e.summary = tagStr(dtag, "summary");
-        e.preferWhen = tagStr(dtag, "preferWhen");
-        e.avoidWhen = tagStr(dtag, "avoidWhen");
-        foreach (m; dtag.tags)
-        {
-            if (m.name == "match" && m.values.length > 0)
-                e.matchTokens ~= m.values[0].get!string;
-        }
+        e.id = kdlStr(&dnode, "id");
+        e.title = kdlStr(&dnode, "title");
+        e.role = kdlStr(&dnode, "role");
+        e.summary = kdlStr(&dnode, "summary");
+        e.preferWhen = kdlStr(&dnode, "preferWhen");
+        e.avoidWhen = kdlStr(&dnode, "avoidWhen");
+        e.matchTokens = kdlStrList(&dnode, "match");
         g.distros ~= e;
     }
     if (g.distros.length == 0)
@@ -52,15 +40,19 @@ DistroGuide loadDistroGuideFromSdl(string path)
     return g;
 }
 
-string bundledGuideSdlPath()
+alias loadDistroGuideFromSdl = loadDistroGuideFromKdl;
+
+string bundledGuideKdlPath()
 {
-    string p = buildPath(getcwd(), "src", "modules", "wsl_manager", "distro-guide.sdl");
+    string p = buildPath(getcwd(), "src", "modules", "wsl_manager", "distro-guide.kdl");
     if (exists(p))
         return p;
-    return buildPath(dirName(thisExePath()), "distro-guide.sdl");
+    return buildPath(dirName(thisExePath()), "distro-guide.kdl");
 }
 
-/// Fallback if SDL missing (keeps UI usable).
+alias bundledGuideSdlPath = bundledGuideKdlPath;
+
+/// Fallback if KDL missing (keeps UI usable).
 DistroGuide builtinGuide()
 {
     DistroGuide g;

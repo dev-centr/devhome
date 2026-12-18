@@ -1,4 +1,4 @@
-/// Compile Stack Advisor SDL catalog to JSON (for web bundle / validation).
+/// Compile Stack Advisor KDL catalog to JSON (for web bundle / validation).
 module compile_catalog;
 
 import std.file : write, exists;
@@ -9,19 +9,21 @@ import modules.toolchain_advisor.model;
 
 int main(string[] args)
 {
-    string sdlPath = args.length > 1 ? args[1] : buildPath("..", "..", "stack-advisor", "catalog", "advisor.sdl");
-    string outPath = args.length > 2 ? args[2] : buildPath(dirName(sdlPath), "advisor.json");
+    string defaultKdl = buildPath("..", "..", "stack-advisor", "catalog", "advisor.kdl");
+    string defaultSdl = buildPath("..", "..", "stack-advisor", "catalog", "advisor.sdl");
+    string catalogPath = args.length > 1 ? args[1] : (exists(defaultKdl) ? defaultKdl : defaultSdl);
+    string outPath = args.length > 2 ? args[2] : buildPath(dirName(catalogPath), "advisor.json");
 
-    if (!exists(sdlPath))
+    if (!exists(catalogPath))
     {
-        stderr.writeln("SDL not found: ", sdlPath);
+        stderr.writeln("Catalog not found: ", catalogPath);
         return 1;
     }
 
-    auto catalog = loadAdvisorCatalogFromSdl(sdlPath);
+    auto catalog = loadAdvisorCatalogFromKdl(catalogPath);
     if (catalog.steps.length == 0)
     {
-        stderr.writeln("No steps parsed from ", sdlPath);
+        stderr.writeln("No steps parsed from ", catalogPath);
         return 1;
     }
 

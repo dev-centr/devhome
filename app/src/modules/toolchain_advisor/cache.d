@@ -14,6 +14,7 @@ class ToolchainAdvisorCache
 
     enum defaults {
         repoUrl = "https://github.com/dev-centr/stack-advisor.git",
+        catalogKdlPath = "catalog/advisor.kdl",
         catalogSdlPath = "catalog/advisor.sdl",
         catalogJsonPath = "catalog/advisor.json",
     }
@@ -29,6 +30,11 @@ class ToolchainAdvisorCache
     @property string repoPath() const
     {
         return buildPath(cacheRoot, "repo");
+    }
+
+    @property string cachedCatalogKdlPath() const
+    {
+        return buildPath(repoPath, defaults.catalogKdlPath);
     }
 
     @property string cachedCatalogSdlPath() const
@@ -70,7 +76,7 @@ class ToolchainAdvisorCache
         if (needsUpdate)
             performSync();
 
-        return exists(cachedCatalogSdlPath) || exists(cachedCatalogJsonPath);
+        return exists(cachedCatalogKdlPath) || exists(cachedCatalogSdlPath) || exists(cachedCatalogJsonPath);
     }
 
     private bool performSync()
@@ -98,18 +104,22 @@ class ToolchainAdvisorCache
         metadata["lastUpdated"] = JSONValue(Clock.currTime().toISOExtString());
         metadata["remoteUrl"] = JSONValue(definitionsRepoUrl);
         write(buildPath(cacheRoot, "metadata.json"), metadata.toString());
-        return exists(cachedCatalogSdlPath) || exists(cachedCatalogJsonPath);
+        return exists(cachedCatalogKdlPath) || exists(cachedCatalogSdlPath) || exists(cachedCatalogJsonPath);
     }
 
-    /// Prefer SDL from git; else compiled JSON in repo; else bundled fallback SDL/JSON.
-    string resolveCatalogSdlPath(string fallbackSdlPath)
+    /// Prefer KDL from git (falling back to legacy SDL); else bundled fallback KDL.
+    string resolveCatalogKdlPath(string fallbackKdlPath)
     {
+        if (exists(cachedCatalogKdlPath))
+            return cachedCatalogKdlPath;
         if (exists(cachedCatalogSdlPath))
             return cachedCatalogSdlPath;
-        if (exists(fallbackSdlPath))
-            return fallbackSdlPath;
-        return cachedCatalogSdlPath;
+        if (exists(fallbackKdlPath))
+            return fallbackKdlPath;
+        return cachedCatalogKdlPath;
     }
+
+    alias resolveCatalogSdlPath = resolveCatalogKdlPath;
 
     string resolveCatalogJsonPath(string fallbackJsonPath)
     {

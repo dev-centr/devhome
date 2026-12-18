@@ -1,0 +1,13 @@
+name FastAPI
+parent Python
+description "Python web framework for building APIs with type hints."
+anyOfFiles "**/requirements.txt" "**/pyproject.toml"
+keywords "from fastapi import" "import fastapi"
+manifests {
+    manifest format=text pathPattern="**/requirements.txt" {
+        anyOf fastapi
+    }
+    manifest format=text pathPattern="**/pyproject.toml" {
+        anyOf fastapi
+    }
+}

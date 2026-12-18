@@ -3,7 +3,7 @@
 
 DevCentr Vibrato’s consumer download is the **NSIS setup EXE** (also distributed through WinGet as `DevCentr.Vibrato`). The zip is **portable only**. `msi-generator` also emits an MSI when that step succeeds.
 
-Generic `ibex emit-ci` only runs `ibex build` — it does not compile this D app — so packaging lives in `.github/workflows/release.yml` plus `scripts/package-windows.ps1`. `installer.kdl` and `ci-runner.sdl` remain the Ibex product pins.
+Generic `ibex emit-ci` only runs `ibex build` — it does not compile this D app — so packaging lives in `.github/workflows/release.yml` plus `scripts/package-windows.ps1`. `installer.kdl` and `ci-runner.kdl` remain the Ibex product pins.
 
 == Files
 
@@ -14,7 +14,7 @@ Generic `ibex emit-ci` only runs `ibex build` — it does not compile this D app
 * `packaging/winget/DevCentr.Vibrato*.yaml`
 * `app/src/modules/infra/vibrato-version.txt` (release CI stamps the tag version here before `dub build`)
 * `installer.kdl`
-* `ci-runner.sdl`
+* `ci-runner.kdl`
 
 == Enable the runner
 
@@ -50,7 +50,7 @@ Commit the workflow. GitHub Actions is on by default for this repo. `GITHUB_TOKE
 == Pins
 
 * NSIS via Chocolatey on `windows-latest`
-* msi-generator git tag `v0.2.0` (see `ci-runner.sdl`)
+* msi-generator git tag `v0.2.0` (see `ci-runner.kdl`)
 * Ibex `0.2.0` documented for local experiments (`ibex build` is not the CI compile path)
 
 == Local smoke test

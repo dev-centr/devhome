@@ -1,0 +1,7 @@
+name Python
+description "General Python project footprint detected through dependency manifests."
+anyOfFiles "**/pyproject.toml" "**/requirements.txt"
+manifests {
+    manifest format=text pathPattern="**/pyproject.toml"
+    manifest format=text pathPattern="**/requirements.txt"
+}

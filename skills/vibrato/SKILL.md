@@ -3,7 +3,7 @@ name: vibrato
 description: >-
   Use when inspecting or driving DevCentr Vibrato from an agent: querying repos,
   detected developer tools, helpersd status/verification, managing the DevCentr
-  Tasks list (`tasks.sdl` / dropin), or opening a repository in Vibrato GUI.
+  Tasks list (`tasks.kdl` / dropin), or opening a repository in Vibrato GUI.
 ---
 
 # DevCentr Vibrato CLI

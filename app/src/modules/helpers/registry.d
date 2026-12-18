@@ -324,37 +324,38 @@ private HelperEntry probeHiveWatchHelper()
     return h;
 }
 
-/// Probe 4: Rules Manager daemon (`workspace/rules` | `daemon` | `sync`).
+/// Probe 4: Agent Rules Manager daemon (`workspace/rules` | `daemon` | `sync`).
 private HelperEntry probeRulesDaemonHelper()
 {
     HelperEntry h;
-    h.id = "rulesd";
-    h.title = "Rules Manager (rulesd)";
+    h.id = "agent-rules";
+    h.title = "Agent Rules Manager (agent-rules)";
     h.taxonomy = HelperTaxonomy(
         ["workspace/rules"],
         [HelperRuntime.daemon],
         [HelperRole.sync]
     );
-    h.shortDescription = "Composes and syncs shared agent rules and skill links across harnesses when canonical rule repos change.";
-    h.docsUrl = "https://github.com/dev-centr/rules-manager";
-    h.issueRepoUrl = "https://github.com/dev-centr/rules-manager";
+    h.shortDescription = "Guards, catalogs, composes, and syncs layered agent rules, skills, and AgentWorkspace across harnesses.";
+    h.docsUrl = "https://github.com/dev-centr/agent-rules-manager";
+    h.issueRepoUrl = "https://github.com/dev-centr/agent-rules-manager";
 
-    bool running = isProcessRunning("rulesd");
-    if (running)
+    bool modernRunning = isProcessRunning("agent-rules");
+    bool legacyRunning = isProcessRunning("rulesd");
+    if (modernRunning || legacyRunning)
     {
         h.installed = true;
         h.enabled = true;
         h.health = HelperHealth.healthy;
         h.statusBadge = "RUNNING";
-        h.auditDetails ~= "rulesd process detected.";
+        h.auditDetails ~= modernRunning ? "agent-rules engine process detected." : "Legacy rulesd process detected (upgrade to agent-rules).";
     }
     else
     {
-        bool installed = isCliAvailable("rulesd");
+        bool installed = isCliAvailable("agent-rules") || isCliAvailable("rulesd");
         h.installed = installed;
         h.health = installed ? HelperHealth.inactive : HelperHealth.available;
         h.statusBadge = installed ? "STOPPED" : "AVAILABLE";
-        h.auditDetails ~= installed ? "rulesd binary found on PATH, but daemon is not currently running." : "rulesd not installed on PATH.";
+        h.auditDetails ~= installed ? "agent-rules binary found on PATH, but engine is not currently running." : "agent-rules not installed on PATH.";
     }
     return h;
 }

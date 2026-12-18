@@ -1,7 +1,7 @@
 module modules.infra.discovery;
 
 import modules.iac.discovery : IacDiscoveryResult, IacBase, IacDependency, IacTool, discoverIacInRepo, resolveModuleSourceToPath, ResolvedModulePath;
-import sdlang;
+import modules.infra.kdl_util;
 import std.algorithm : canFind;
 import std.array : array;
 import std.file : exists, readText;
@@ -139,69 +139,38 @@ InfraDiscoverySummary discoverInfra(string rootPath, InfraDiscoveryMode mode, st
     return summary;
 }
 
-/// Load service descriptions from an SDL definition file.
+/// Load service descriptions from a KDL definition file.
 InfraService[] loadInfraServices()
 {
     InfraService[] result;
 
-    auto path = buildPath("src", "modules", "services", "descriptions.sdl");
-    if (!exists(path))
+    auto path = buildPath("src", "modules", "services", "descriptions.kdl");
+    KdlDocument doc;
+    if (!tryParseKdlFile(path, doc))
     {
         return result;
     }
 
-    Tag root;
-    try
-    {
-        root = parseSource(readText(path), path);
-    }
-    catch (Exception)
+    auto servicesNode = doc.node("services");
+    if (servicesNode is null)
     {
         return result;
     }
 
-    auto servicesTag = root.getTag("services");
-    if (servicesTag is null)
+    foreach (ref serviceNode; servicesNode.children)
     {
-        return result;
-    }
-
-    foreach (serviceTag; servicesTag.all.tags)
-    {
-        if (serviceTag.name != "service")
+        if (serviceNode.name != "service")
         {
             continue;
         }
 
         InfraService svc;
-        svc.id = serviceTag.getTag("id") !is null && serviceTag.getTag("id").values.length > 0
-            ? serviceTag.getTag("id").values[0].get!string
-            : "";
-        auto nameTag = serviceTag.getTag("name");
-        if (nameTag !is null && nameTag.values.length > 0)
-        {
-            svc.name = nameTag.values[0].get!string;
-        }
-        auto descTag = serviceTag.getTag("shortDescription");
-        if (descTag !is null && descTag.values.length > 0)
-        {
-            svc.shortDescription = descTag.values[0].get!string;
-        }
-        auto homepageTag = serviceTag.getTag("homepage");
-        if (homepageTag !is null && homepageTag.values.length > 0)
-        {
-            svc.homepage = homepageTag.values[0].get!string;
-        }
-        auto docsTag = serviceTag.getTag("docs");
-        if (docsTag !is null && docsTag.values.length > 0)
-        {
-            svc.docs = docsTag.values[0].get!string;
-        }
-        auto devcentrDocTag = serviceTag.getTag("devcentrDoc");
-        if (devcentrDocTag !is null && devcentrDocTag.values.length > 0)
-        {
-            svc.devcentrDoc = devcentrDocTag.values[0].get!string;
-        }
+        svc.id = kdlStr(&serviceNode, "id");
+        svc.name = kdlStr(&serviceNode, "name");
+        svc.shortDescription = kdlStr(&serviceNode, "shortDescription");
+        svc.homepage = kdlStr(&serviceNode, "homepage");
+        svc.docs = kdlStr(&serviceNode, "docs");
+        svc.devcentrDoc = kdlStr(&serviceNode, "devcentrDoc");
 
         // For now, CLI installation is unknown; UI should treat this as "not installed".
         svc.cliInstalled = false;

@@ -1999,28 +1999,28 @@
       ]
     },
     {
-      "id": "rules-manager",
-      "name": "Rules Manager",
-      "description": "Compose and watch agent-rules (rulesd daemon + tray). Pairs with hive-watch for remotes vs rules layers.",
+      "id": "agent-rules-manager",
+      "name": "Agent Rules Manager",
+      "description": "Catalog, guard, compose, and sync layered agent rules, skills, and AgentWorkspace via `agent-rules`. Pairs with hive-watch for remotes vs rules layers.",
       "categories": [
         "devcentr",
         "agent",
         "daemon"
       ],
-      "homepage": "https://github.com/dev-centr/rules-manager",
-      "docs": "https://github.com/dev-centr/rules-manager#readme",
-      "verifyCommand": "rulesd --version",
-      "launchCommand": "rules-manager-ui",
+      "homepage": "https://github.com/dev-centr/agent-rules-manager",
+      "docs": "https://github.com/dev-centr/agent-rules-manager#readme",
+      "verifyCommand": "agent-rules version",
+      "launchCommand": "AgentRulesManager",
       "install": [
         {
           "context": "default/git-clone",
           "command": [
             "git",
             "clone",
-            "https://github.com/dev-centr/rules-manager.git",
-            "{code_root}/github.com/dev-centr/rules-manager"
+            "https://github.com/dev-centr/agent-rules-manager.git",
+            "{code_root}/github.com/dev-centr/agent-rules-manager"
           ],
-          "auditNote": "Build rulesd (dub) and ui (pnpm) locally until release installers ship."
+          "auditNote": "Build `agent-rules` (`dub`) and `desktop` (`pnpm build`) or install from GitHub Releases."
         }
       ]
     }

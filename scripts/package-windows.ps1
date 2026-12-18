@@ -92,12 +92,12 @@ Copy-Item -LiteralPath $LicensePath -Destination (Join-Path $payload "LICENSE")
 $assetCopies = @(
     @{ Src = "app\assets\icons\vibrato.ico"; Dest = "vibrato.ico" },
     @{ Src = "app\src\modules\cli_tools\fallback-tools.json"; Dest = "fallback-tools.json" },
-    @{ Src = "app\src\modules\toolchain_advisor\fallback-advisor.sdl"; Dest = "fallback-advisor.sdl" },
+    @{ Src = "app\src\modules\toolchain_advisor\fallback-advisor.kdl"; Dest = "fallback-advisor.kdl" },
     @{ Src = "app\src\modules\toolchain_advisor\fallback-advisor.json"; Dest = "fallback-advisor.json" },
-    @{ Src = "app\src\modules\wsl_manager\distro-guide.sdl"; Dest = "distro-guide.sdl" },
-    @{ Src = "app\src\modules\content_create\content-types.sdl"; Dest = "content-types.sdl" },
-    @{ Src = "app\src\modules\services\ai_stack_domain_pack.sdl"; Dest = "ai_stack_domain_pack.sdl" },
-    @{ Src = "app\src\modules\services\agent_shell_registry.sdl"; Dest = "agent_shell_registry.sdl" }
+    @{ Src = "app\src\modules\wsl_manager\distro-guide.kdl"; Dest = "distro-guide.kdl" },
+    @{ Src = "app\src\modules\content_create\content-types.kdl"; Dest = "content-types.kdl" },
+    @{ Src = "app\src\modules\services\ai_stack_domain_pack.kdl"; Dest = "ai_stack_domain_pack.kdl" },
+    @{ Src = "app\src\modules\services\agent_shell_registry.kdl"; Dest = "agent_shell_registry.kdl" }
 )
 foreach ($a in $assetCopies) {
     $src = Join-Path $root $a.Src
@@ -110,7 +110,7 @@ foreach ($a in $assetCopies) {
 $langSrc = Join-Path $root "app\src\modules\languages"
 $langDest = Join-Path $payload "languages"
 New-Item -ItemType Directory -Force -Path $langDest | Out-Null
-Get-ChildItem -LiteralPath $langSrc -Filter *.sdl -File | ForEach-Object {
+Get-ChildItem -LiteralPath $langSrc -Filter *.kdl -File | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $langDest $_.Name)
 }
 $fontsSrc = Join-Path $root "app\assets\fonts"

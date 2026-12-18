@@ -1,0 +1,8 @@
+name Node.js
+description "Runtime profile for JavaScript and TypeScript projects managed with Node.js."
+anyOfFiles "**/package.json" "**/pnpm-lock.yaml"
+manifests {
+    manifest format=json pathPattern="**/package.json" {
+        dependencyFields dependencies devDependencies optionalDependencies
+    }
+}

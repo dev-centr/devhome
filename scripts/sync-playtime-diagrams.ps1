@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$provenancePath = Join-Path $repoRoot "docs/modules/specifications/images/playtime-diagrams.provenance.sdl"
+$provenancePath = Join-Path $repoRoot "docs/modules/specifications/images/playtime-diagrams.provenance.kdl"
 
 function Read-ProvenanceValue {
     param(
@@ -39,7 +39,7 @@ $destinationRoot = Read-ProvenanceValue $provenanceLines "destinationRoot"
 
 $artifacts = @(
     foreach ($line in $provenanceLines) {
-        if ($line -match '^\s*artifact\s+"([^"]+)"(?:\s+source\s+"([^"]+)")?\s+gitBlob\s+"([0-9a-f]{40})"\s*$') {
+        if ($line -match '^\s*artifact\s+"([^"]+)"(?:\s+source(?:=|\s+)"([^"]+)")?\s+gitBlob(?:=|\s+)"([0-9a-f]{40})"\s*$') {
             [pscustomobject]@{
                 File = $Matches[1]
                 Source = $Matches[2]

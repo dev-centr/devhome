@@ -37,7 +37,7 @@ struct EcosystemFramework
     string name;
 }
 
-/// Parsed language ecosystem definition (`languages/<id>.sdl`).
+/// Parsed language ecosystem definition (`languages/<id>.kdl`).
 struct EcosystemDefinition
 {
     string id;

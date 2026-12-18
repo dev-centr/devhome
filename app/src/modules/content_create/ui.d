@@ -327,7 +327,7 @@ private bool prepare(ref ContentTypesCatalog catalog, ref CreateContentOptions o
     catalog = loadContentTypesCatalog();
     if (catalog.classifications.length == 0)
     {
-        uiMessage("Create", "Could not load content-types.sdl.");
+        uiMessage("Create", "Could not load content-types.kdl.");
         return false;
     }
     if (opts.initialTags.length == 0)

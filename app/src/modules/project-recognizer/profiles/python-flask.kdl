@@ -1,0 +1,13 @@
+name Flask
+parent Python
+description "Lightweight Python web microframework based on Werkzeug and Jinja2."
+anyOfFiles "**/requirements.txt" "**/pyproject.toml"
+keywords "from flask import" "import flask"
+manifests {
+    manifest format=text pathPattern="**/requirements.txt" {
+        anyOf flask
+    }
+    manifest format=text pathPattern="**/pyproject.toml" {
+        anyOf flask
+    }
+}

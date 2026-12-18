@@ -43,4 +43,4 @@ link:https://hci-nerdz.github.io/shell-context-demo/[shell-context-demo]):
 
 * link:https://hci-nerdz.github.io/shell-context-demo/#/manager[Project manager] — Open Terminal vertical groups beside the DevCentr grid (highlight + dull). When you focus a session, the owning project lights up so you always know which project the terminal belongs to.
 * link:https://hci-nerdz.github.io/shell-context-demo/#/zones[Nested zones] — contained tiling zones for multi-monitor-style desks *inside* the app (not an OS WM).
-* Suite catalog: link:https://docs.freecli.org/shell-architecture/layout-demos/[FreeCLI layout demos] · link:https://hci-nerdz.github.io/demos/[HCI-Nerdz demos index]
+* Suite catalog: link:https://docs.freecli.org/shell-architecture/layout-demos.html[FreeCLI layout demos] · link:https://hci-nerdz.github.io/demos/[HCI-Nerdz demos index]

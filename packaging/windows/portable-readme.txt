@@ -1,7 +1,7 @@
 DevCentr Vibrato — portable Windows x64
 
 This zip is the portable build (no installer). Unzip and run Vibrato.exe.
-Keep helpersd.exe and the bundled data files (*.sdl, *.json, languages\)
+Keep helpersd.exe and the bundled data files (*.kdl, *.json, languages\)
 beside the executable.
 
 To install this copy for the current user, click "Install Vibrato" in the
