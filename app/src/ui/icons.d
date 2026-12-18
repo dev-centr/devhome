@@ -281,6 +281,31 @@ Widget themedIconButton(ChromeIcon icon, ClickHandler onClick,
     return VectorIconButton(chromeGlyphPtr(icon), onClick, variant, disabled, 30, 16);
 }
 
+string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
+{
+    static immutable string[18] keys = [
+        "nav:home",
+        "nav:browse",
+        "nav:project",
+        "nav:tools",
+        "nav:workflows",
+        "nav:infra",
+        "nav:install",
+        "nav:advisor",
+        "nav:wsl",
+        "nav:flutter",
+        "nav:tasks",
+        "nav:rules",
+        "nav:extensions",
+        "nav:helpers",
+        "nav:fonts",
+        "nav:chatSearch",
+        "nav:scripting",
+        "nav:settings",
+    ];
+    return pageIndex < keys.length ? keys[pageIndex] : "nav:unknown";
+}
+
 /// Sidebar row: crisp multi-slot vector icon + label + optional external-link glyph.
 Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, ClickHandler onClick,
     bool isExternal = false) @trusted
@@ -292,6 +317,21 @@ Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, Click
     if (isExternal)
         children ~= VectorIcon(lucideExternalLink(), 13);
     auto row = HStack(children).spacing(8).paddingXY(8, 6).alignItems(AlignItems.Center)
-        .width(Length.percent(100)).focusable().onClick(onClick);
+        .width(Length.percent(100)).focusable().focusKey(sidebarFocusKey(pageIndex)).onClick(onClick);
     return hintSurface(row, selected ? SurfaceRole.listRowSelected : SurfaceRole.listRow, false, 6);
+}
+
+unittest
+{
+    bool[string] seen;
+    foreach (idx; 0 .. 18)
+    {
+        const k = sidebarFocusKey(idx);
+        assert(k.length > 4 && k[0 .. 4] == "nav:");
+        assert((k in seen) is null, "Duplicate sidebarFocusKey");
+        seen[k] = true;
+    }
+    assert(sidebarFocusKey(5) == "nav:infra");
+    assert(sidebarFocusKey(3) == "nav:tools");
+    assert(sidebarFocusKey(99) == "nav:unknown");
 }

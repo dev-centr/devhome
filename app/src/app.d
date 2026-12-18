@@ -46,8 +46,8 @@ import modules.toolchain_advisor.cache : ToolchainAdvisorCache;
 import modules.toolchain_advisor.settings : loadAdvisorSettings;
 import modules.toolchain_advisor.settings_dialog : showAdvisorSettingsDialog;
 import modules.wsl_manager.ui : WslManagerPanel;
-import modules.wsl_manager.guide_loader : loadDistroGuideFromSdl, bundledGuideSdlPath;
-import modules.ecosystems.loader : loadEcosystemFromSdl, bundledLanguageSdlPath;
+import modules.wsl_manager.guide_loader : loadDistroGuideFromKdl, bundledGuideKdlPath;
+import modules.ecosystems.loader : loadEcosystemFromKdl, bundledLanguageKdlPath;
 import modules.ecosystems.ui : EcosystemManagerPanel, controlPlaneAdvisory;
 import modules.ecosystems.model : defaultTcpDocsUrl, EcosystemDefinition;
 import modules.cli_tools.ui : CliToolsCatalogPanel;
@@ -78,13 +78,13 @@ import modules.vcs.vcs_profiles : loadProfilesJson, getProviderForHost, hasOrgPr
     orgProfileMemberUrl, orgProfilePublicRepoUrl, orgProfilePrivateRepoUrl, VCSProviderProfile;
 
 import std.json : JSONValue;
-import std.math : abs;
+import std.math : abs, cos, sin, PI;
 import std.path;
 import std.file;
 import std.conv;
 import std.format : format;
 import std.process : environment, Pid, wait;
-import std.algorithm : endsWith, canFind, min;
+import std.algorithm : clamp, endsWith, canFind, min;
 import std.array : empty, array;
 import std.string : toLower, strip;
 
@@ -232,7 +232,7 @@ class DevCenterApp
         auto advisorSettings = loadAdvisorSettings(dataRootPath);
         toolchainCache = new ToolchainAdvisorCache(buildPath(dataRootPath, "toolchain-advisor"),
             advisorSettings.definitionsRepoUrl);
-        toolchainFallbackPath = ToolchainAdvisorPanel.bundledFallbackSdlPath();
+        toolchainFallbackPath = ToolchainAdvisorPanel.bundledFallbackKdlPath();
         cliToolsSettings = loadCliToolsSettings(dataRootPath);
         cliToolsCache = new CliToolsCatalogCache(buildPath(dataRootPath, "equivalence-rules-cli"),
             cliToolsSettings.definitionsRepoUrl);
@@ -395,9 +395,9 @@ class DevCenterApp
         typeof(ToolchainAdvisorPanel.loadCatalog("", "")) catalog;
         runAsync("advisor-definitions", () {
             ok = cache.updateCache(forceful);
-            string sdlPath = cache.resolveCatalogSdlPath(toolchainFallbackPath);
+            string kdlPath = cache.resolveCatalogKdlPath(toolchainFallbackPath);
             string jsonPath = cache.resolveCatalogJsonPath(ToolchainAdvisorPanel.bundledFallbackJsonPath());
-            catalog = ToolchainAdvisorPanel.loadCatalog(sdlPath, jsonPath);
+            catalog = ToolchainAdvisorPanel.loadCatalog(kdlPath, jsonPath);
         }, (string err) {
             if (err.length)
             {
@@ -720,7 +720,7 @@ class DevCenterApp
             break;
         case Page.wsl:
             if (wslPanel is null)
-                wslPanel = new WslManagerPanel(loadDistroGuideFromSdl(bundledGuideSdlPath()));
+                wslPanel = new WslManagerPanel(loadDistroGuideFromKdl(bundledGuideKdlPath()));
             wslPanel.refresh();
             break;
         case Page.flutter:
@@ -783,7 +783,7 @@ class DevCenterApp
         string loadedErr;
         runAsync("flutter-mount", () {
             try
-                loadedDef = loadEcosystemFromSdl(bundledLanguageSdlPath("flutter"), "flutter");
+                loadedDef = loadEcosystemFromKdl(bundledLanguageKdlPath("flutter"), "flutter");
             catch (Exception e)
                 loadedErr = e.msg;
         }, (string asyncErr) {
@@ -806,7 +806,7 @@ class DevCenterApp
     {
         try
         {
-            flutterDef = loadEcosystemFromSdl(bundledLanguageSdlPath("flutter"), "flutter");
+            flutterDef = loadEcosystemFromKdl(bundledLanguageKdlPath("flutter"), "flutter");
             flutterPanel = new EcosystemManagerPanel(flutterDef, defaultTcpDocsUrl,
                 "https://docs.devcentr.org/general-knowledge/latest/how-to/flutter-setup.html");
             flutterError = null;
@@ -984,11 +984,12 @@ class DevCenterApp
                 Btn("Release notes", () @trusted { openUrlInBrowser(update.releaseUrl); })
             ).spacing(8).padding(10).alignItems(AlignItems.Center).width(Length.percent(100)),
                 SurfaceRole.alertInfo, true);
+        auto sidebar = buildSidebar(sidebarW);
         main ~= ScrollArea_("page", VStack(buildPage()).padding(pagePaddingPx).spacing(16)
-            .alignItems(AlignItems.Stretch).width(Length.percent(100)));
+            .alignItems(AlignItems.Stretch).width(Length.percent(100)), true);
 
         auto content = VStack(main).spacing(0).flexGrow(1).alignItems(AlignItems.Stretch);
-        Widget body = HStack(buildSidebar(sidebarW), Separator(true), content)
+        Widget body = HStack(sidebar, Separator(true), content)
             .flexGrow(1).alignItems(AlignItems.Stretch).width(Length.percent(100));
 
         return VStack(buildTopBar(), Separator(), body, Separator(), buildStatusBar())
@@ -1025,6 +1026,17 @@ class DevCenterApp
 
     private void chromeState(out WindowChromeMode mode, out WindowControlActions winActs)
     {
+        if (testForceRimlessChrome)
+        {
+            mode = WindowChromeMode.rimless;
+            winActs = WindowControlActions(
+                () @trusted {},
+                () @trusted {},
+                () @trusted {},
+                false
+            );
+            return;
+        }
         mode = WindowChromeMode.native_;
         version (Windows)
         {
@@ -1040,6 +1052,8 @@ class DevCenterApp
             }
         }
     }
+
+    private bool testForceRimlessChrome;
 
     private ClickHandler makeSidebarClickHandler(size_t idx) @trusted
     {
@@ -1100,7 +1114,7 @@ class DevCenterApp
         auto header = WindowTitleBar(mode, leftBar, rightBar, winActs, topBarHeightPx);
         return VStack(header, Separator(),
             ScrollArea_("modal:" ~ m.title, VStack(m.build()).padding(pagePaddingPx).spacing(12)
-                .alignItems(AlignItems.Stretch).width(Length.percent(100))))
+                .alignItems(AlignItems.Stretch).width(Length.percent(100)), true))
             .width(Length.percent(100)).height(Length.percent(100)).alignItems(AlignItems.Stretch);
     }
 
@@ -1205,26 +1219,35 @@ class DevCenterApp
         const key = (cast(ulong) target << 1) | (dark ? 1UL : 0UL);
         if (auto p = key in _homeBackdropCache)
             return *p;
-        enum uint bw = 160;
-        enum uint bh = 96;
+        // Seamless 256x128 periodic pattern (integer 2*PI harmonics in both X & Y so ImageFit.tile has zero seams).
+        enum uint bw = 256;
+        enum uint bh = 128;
+        enum float tau = 2.0f * cast(float) PI;
         auto buf = new ubyte[bw * bh * 4];
         const accent = kitTokens().colors.accent;
-        const seed = cast(float)((target * 37) % 100) / 100.0f;
+        const float phaseA = cast(float)((target * 53) % 100) / 100.0f * tau;
+        const float phaseB = cast(float)((target * 29 + 17) % 100) / 100.0f * tau;
+        const int freqX1 = 1 + cast(int)(target % 2);
+        const int freqY1 = 1 + cast(int)((target + 1) % 2);
+        const int diagFreq = 2 + cast(int)(target % 3);
+
         for (uint y = 0; y < bh; y++)
         {
-            const fy = cast(float) y / bh;
+            const float fy = cast(float) y / bh;
+            const float wy1 = sin(tau * freqY1 * fy + phaseB);
+            const float wy2 = cos(tau * 2.0f * fy - phaseA * 0.5f);
             for (uint x = 0; x < bw; x++)
             {
-                const fx = cast(float) x / bw;
-                const dx = fx - (0.78f - 0.12f * seed);
-                const dy = fy - (0.58f + 0.18f * (seed - 0.5f));
-                const d2 = dx * dx + dy * dy;
-                float intensity = 0.0f;
-                if (d2 < 0.14f)
-                    intensity = 0.55f * (1.0f - d2 / 0.14f);
-                const diag = fx * 0.65f + fy * 0.35f + seed * 0.4f;
-                const stripe = ((cast(int)(diag * 18.0f)) % 4 == 0) ? 0.25f : 0.0f;
-                intensity = min(1.0f, intensity + stripe * fx);
+                const float fx = cast(float) x / bw;
+                const float wx1 = sin(tau * freqX1 * fx + phaseA);
+                const float wx2 = cos(tau * 2.0f * fx + phaseB);
+
+                // Smooth interference field + subtle periodic diagonal wave ribbon
+                const float field = 0.5f + 0.25f * wx1 * wy1 + 0.15f * (wx2 + wy2) * 0.5f;
+                const float diag = sin(tau * (diagFreq * fx + fy) + phaseA);
+                const float ribbon = diag > 0.72f ? ((diag - 0.72f) / 0.28f) * 0.32f : 0.0f;
+                const float intensity = clamp(field * 0.65f + ribbon, 0.0f, 1.0f);
+
                 const idx = (y * bw + x) * 4;
                 buf[idx + 0] = accent.r;
                 buf[idx + 1] = accent.g;
@@ -1239,6 +1262,11 @@ class DevCenterApp
     private ClickHandler makeHomeCardClick(size_t target) @trusted
     {
         return () @trusted { showPage(target); };
+    }
+
+    private static string homeCardFocusKey(size_t target) @safe
+    {
+        return "home:card:" ~ to!string(target);
     }
 
     private Widget homeCard(string title, string body, size_t target, float wrapW, bool external = false)
@@ -1261,8 +1289,9 @@ class DevCenterApp
             .padding(18)
             .alignItems(AlignItems.Center)
             .width(Length.percent(100))
-            .backgroundImage(homeCardBackdrop(target, isDark), 160, 96, 0.20f)
+            .backgroundImage(homeCardBackdrop(target, isDark), 256, 128, 0.22f, ImageFit.tile, 0.5f, 0.5f, 1.0f)
             .focusable()
+            .focusKey(homeCardFocusKey(target))
             .cursor(CursorShape.Pointer)
             .onClick(makeHomeCardClick(target))
         );
@@ -2133,6 +2162,13 @@ private int runApp(string[] args)
     foreach (a; args)
         if (a.length > 13 && a[0 .. 13] == "--dump-shots=")
             return dumpVisualShotsCli(dc, a[13 .. $]);
+    if (args.canFind("--bench"))
+        return benchmarkCli(dc);
+    if (args.canFind("--test-interactions"))
+    {
+        runInteractionRegressionChecks();
+        return 0;
+    }
     if (args.canFind("--dump-tree"))
         return dumpTreeCli(dc);
 
@@ -2336,6 +2372,8 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
         dc.app.dew.contentScale = ScaleFactor(scale, scale);
         version (Windows)
             setGdiMeasureScale(dc.app.dew.effectiveScale().x);
+        host.width = logW;
+        host.height = logH;
         dc.app.dew.resize(logW, logH);
         dc.app.rebuild();
         fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
@@ -2362,11 +2400,164 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
 
     snap("vibrato_home_light_100.png", Page.home, false, 1.0f);
     snap("vibrato_home_dark_100.png", Page.home, true, 1.0f);
+    snap("vibrato_home_wide_100.png", Page.home, true, 1.0f, 1600f, 820f);
+    snap("vibrato_home_narrow_100.png", Page.home, true, 1.0f, 860f, 820f);
     snap("vibrato_home_light_150.png", Page.home, false, 1.5f);
+
+    // Home scrolled state (verifies smooth card backdrops while scrolling)
+    dc.page = Page.home;
+    dc.isDark = true;
+    dc.app.theme.reset(ThemeMode.dark);
+    dc.app.dew.contentScale = ScaleFactor(1.0f, 1.0f);
+    version (Windows)
+        setGdiMeasureScale(1.0f);
+    dc.app.dew.resize(1280f, 820f);
+    dc.app.rebuild();
+    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280f, 820f);
+    dc.app.wheel(wheelEvent(640f, 400f, 0f, -5.0f));
+    dc.app.markLayoutValid();
+    version (Windows)
+        backend.clearColor = dc.app.theme.current.colors.windowBackground;
+    dc.app.frame(0);
+    version (Windows)
+    {
+        ubyte[] sRgba;
+        uint spw, sph;
+        if (backend.captureRgba(sRgba, spw, sph))
+        {
+            write(buildPath(outDir, "vibrato_home_scrolled_100.png"), encodeRgbaToPng(sRgba, spw, sph));
+            writeln("shot: ", buildPath(outDir, "vibrato_home_scrolled_100.png"), " (", spw, "x", sph, ")");
+        }
+    }
+
+    // Infra focused state (verifies sidebar focus ring strictly tracks Infra across page switch)
+    dc.page = Page.infra;
+    dc.isDark = false;
+    dc.app.theme.reset(ThemeMode.light);
+    dc.app.dew.focus(NodeId.init);
+    dc.app.rebuild();
+    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280f, 820f);
+    foreach (i, ref n; dc.app.dew.ui.store.nodes)
+        if (n.focusKey == "nav:infra")
+        {
+            dc.app.dew.focus(NodeId(cast(uint) i));
+            break;
+        }
+    dc.app.rebuild();
+    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280f, 820f);
+    dc.app.markLayoutValid();
+    version (Windows)
+        backend.clearColor = dc.app.theme.current.colors.windowBackground;
+    dc.app.frame(0);
+    version (Windows)
+    {
+        ubyte[] iRgba;
+        uint ipw, iph;
+        if (backend.captureRgba(iRgba, ipw, iph))
+        {
+            write(buildPath(outDir, "vibrato_infra_focused_100.png"), encodeRgbaToPng(iRgba, ipw, iph));
+            writeln("shot: ", buildPath(outDir, "vibrato_infra_focused_100.png"), " (", ipw, "x", iph, ")");
+        }
+    }
+
     snap("vibrato_tools_loading_dark_100.png", Page.tools, true, 1.0f);
     snap("vibrato_fonts_light_100.png", Page.fonts, false, 1.0f);
     snap("vibrato_settings_light_100.png", Page.settings, false, 1.0f);
     snap("vibrato_scripting_dark_100.png", Page.scripting, true, 1.0f);
+    return 0;
+}
+
+private int benchmarkCli(DevCenterApp dc) @trusted
+{
+    import core.time : MonoTime;
+    import std.stdio : writeln;
+    import ui.host.headless : HeadlessHost;
+
+    auto host = new HeadlessHost();
+    setUiHost(host);
+    version (Windows)
+    {
+        loadBundledFonts();
+        setDefaultUiFont(dc.uiSettings.uiFontFamily);
+        installGdiTextMeasure();
+        auto cpu = new GdiBackend();
+        dc.app.dew.backend = cpu;
+    }
+    else
+    {
+        setTextMeasure(&defaultTextMeasure);
+    }
+
+    dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.initNavigation();
+    dc.page = Page.home;
+    dc.isDark = true;
+    dc.app.theme.reset(ThemeMode.dark);
+    dc.app.dew.resize(1280, 820);
+    dc.app.rebuild();
+    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280, 820);
+    dc.app.markLayoutValid();
+    version (Windows)
+        cpu.clearColor = dc.app.theme.current.colors.windowBackground;
+    dc.app.frame(0); // Warm caches (steady-state benchmark)
+
+    const s0 = MonoTime.currTime;
+    foreach (f; 0 .. 60)
+    {
+        dc.app.wheel(wheelEvent(640f, 400f, 0f, (f % 2 == 0) ? -1.0f : 1.0f));
+        dc.app.frame(0);
+    }
+    const scrollMs = cast(double)(MonoTime.currTime - s0).total!"usecs" / 1000.0 / 60.0;
+
+    const r0 = MonoTime.currTime;
+    foreach (f; 0 .. 30)
+    {
+        const float w = 1100.0f + (f % 15) * 32.0f;
+        dc.app.dew.resize(w, 820.0f);
+        dc.app.rebuild();
+        fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        layoutTree(dc.app.dew.ui.store, dc.app.dew.root, w, 820.0f);
+        dc.app.markLayoutValid();
+        dc.app.frame(0);
+    }
+    const resizeMs = cast(double)(MonoTime.currTime - r0).total!"usecs" / 1000.0 / 30.0;
+    writeln("VIBRATO_BENCH cpu_scroll_ms_per_frame=", scrollMs, " cpu_resize_ms_per_frame=", resizeMs);
+
+    version (Windows)
+    {
+        auto winHost = new Win32Host(&dc.app);
+        setUiHost(winHost);
+        if (winHost.create("Vibrato Bench", 1280, 820, WindowChromeMode.rimless))
+        {
+            const g0 = MonoTime.currTime;
+            foreach (f; 0 .. 60)
+            {
+                dc.app.wheel(wheelEvent(640f, 400f, 0f, (f % 2 == 0) ? -1.0f : 1.0f));
+                dc.app.frame(0);
+            }
+            const gpuScrollMs = cast(double)(MonoTime.currTime - g0).total!"usecs" / 1000.0 / 60.0;
+
+            const gr0 = MonoTime.currTime;
+            foreach (f; 0 .. 30)
+            {
+                const float w = 1100.0f + (f % 15) * 32.0f;
+                dc.app.dew.resize(w, 820.0f);
+                dc.app.rebuild();
+                fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+                layoutTree(dc.app.dew.ui.store, dc.app.dew.root, w, 820.0f);
+                dc.app.markLayoutValid();
+                dc.app.frame(0);
+            }
+            const gpuResizeMs = cast(double)(MonoTime.currTime - gr0).total!"usecs" / 1000.0 / 30.0;
+            writeln("VIBRATO_BENCH active_renderer=", winHost.rendererKind(),
+                " active_scroll_ms_per_frame=", gpuScrollMs,
+                " active_resize_ms_per_frame=", gpuResizeMs);
+        }
+    }
     return 0;
 }
 
@@ -2538,6 +2729,7 @@ import modules.feedback.dialog : showFeedbackModal;
             closeModal();
     }
     pump(5.seconds);
+    runInteractionRegressionChecks();
     const totalFails = failures + layoutIssueCount;
     writeln(totalFails ? "SELF-TEST FAILED: " : "SELF-TEST PASSED: ", failures, " failing screen(s), ",
         layoutIssueCount, " layout issue(s); ", host.messages.length, " message box(es) shown");
@@ -2548,4 +2740,97 @@ import modules.feedback.dialog : showFeedbackModal;
     import core.stdc.stdlib : _Exit;
     _Exit(totalFails ? 2 : 0);
     return totalFails ? 2 : 0;
+}
+
+private void runInteractionRegressionChecks() @trusted
+{
+    import ui.host.headless : HeadlessHost;
+
+    auto host = new HeadlessHost();
+    host.width = 1280;
+    host.height = 620;
+    setUiHost(host);
+    setTextMeasure(&defaultTextMeasure);
+    auto dc = new DevCenterApp();
+    dc.testForceRimlessChrome = true;
+    dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.initNavigation();
+    dc.app.dew.resize(1280, 620);
+    dc.app.rebuild();
+    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280, 620);
+    dc.app.frame(0);
+
+    // 1. Close button ('X') has NO red fill at rest, and shows red (#E81123) only when hovered
+    bool hasCloseRed()
+    {
+        foreach (ref cmd; dc.app.dew.list.cmds)
+            if ((cmd.op == DrawOp.FillRect || cmd.op == DrawOp.FillRoundedRect)
+                && cmd.x >= 1220.0f && cmd.y <= 36.0f
+                && cmd.color.r == 0xE8 && cmd.color.g == 0x11 && cmd.color.b == 0x23)
+                return true;
+        return false;
+    }
+    assert(!hasCloseRed(), "Close button must not show red background at rest");
+    dc.app.pointer(mouseMove(1264, 14, false));
+    dc.app.frame(0);
+    assert(hasCloseRed(), "Close button must show #E81123 red background when hovered");
+    dc.app.pointer(mouseMove(200, 200, false));
+    dc.app.frame(0);
+    assert(!hasCloseRed(), "Close button red background must clear on hover exit");
+
+    // 2. Clicking Infra tab keeps focus strictly on "nav:infra" across page switch (never shifts to Tool status)
+    float infraX = 0, infraY = 0;
+    bool foundInfra;
+    foreach (ref n; dc.app.dew.ui.store.nodes)
+        if (n.focusKey == "nav:infra")
+        {
+            infraX = n.x + n.w * 0.5f;
+            infraY = n.y + n.h * 0.5f;
+            foundInfra = true;
+            break;
+        }
+    assert(foundInfra);
+    assert(dc.app.pointer(mouseDown(infraX, infraY)));
+    assert(dc.app.pointer(mouseUp(infraX, infraY)));
+    dc.app.rebuild();
+    assert(dc.page == Page.infra);
+    assert(dc.app.dew.focused.valid);
+    assert(dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "nav:infra");
+
+    // 3. Live scrollbar thumb drag & middle-click autoscroll work on Homepage scroll area
+    dc.showPage(Page.home);
+    host.width = 1280;
+    host.height = 460;
+    dc.app.dew.resize(1280, 460); // ensure Homepage overflows vertically
+    dc.app.rebuild();
+    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280, 460);
+    dc.app.frame(0);
+
+    const svId = scrollAreaNodeId("page");
+    assert(svId.valid && dc.app.dew.ui.store[svId].middleClickScroll);
+    const sv = dc.app.dew.ui.store[svId];
+    const barX = sv.x + sv.w - dc.app.scrollbars.edgeInset - 3.0f;
+    assert(dc.app.pointer(mouseDown(barX, sv.y + 18)));
+    assert(dc.app.scrollbars.isDragging());
+    assert(dc.app.pointer(mouseMove(barX, sv.y + 120, true)));
+    assert(dc.app.dew.ui.store[svId].scrollY > 0);
+    assert(dc.app.pointer(mouseUp(barX, sv.y + 120)));
+    assert(!dc.app.scrollbars.isDragging());
+
+    // Middle-click autoscroll activates and ticks on Homepage content area
+    assert(dc.app.pointer(mouseDown(sv.x + 200, sv.y + 120, PointerButton.Middle)));
+    assert(dc.app.scrollbars.isAutoScrolling());
+    assert(dc.app.pointer(mouseUp(sv.x + 200, sv.y + 120, PointerButton.Middle)));
+    assert(dc.app.scrollbars.isAutoScrolling());
+    assert(dc.app.pointer(mouseMove(sv.x + 200, sv.y + 220, false)));
+    assert(dc.app.scrollbars.tickAutoScroll(dc.app.dew.ui.store, 16.0f));
+    assert(dc.app.pointer(mouseDown(sv.x + 200, sv.y + 220, PointerButton.Left)));
+    assert(!dc.app.scrollbars.isAutoScrolling());
+}
+
+unittest
+{
+    runInteractionRegressionChecks();
 }

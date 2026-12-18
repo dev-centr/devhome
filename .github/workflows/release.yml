@@ -30,6 +30,9 @@ jobs:
           ref: v0.2.0
           path: msi-generator
 
+      - name: Install Rust toolchain (for vello-d)
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install D compiler
         uses: dlang-community/setup-dlang@v2
         with:

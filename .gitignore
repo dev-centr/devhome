@@ -39,3 +39,5 @@ docs/_local-library-docs/
 
 # Local agent notes
 MEMORIES.md
+.project-map/
+unit-threaded/

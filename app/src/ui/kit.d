@@ -415,11 +415,12 @@ Widget CodeBlock(const(char)[] text, size_t maxLines = 400) @trusted
 }
 
 /// Wheel-scrollable region that fills the remaining height of its parent.
-Widget ScrollArea_(string key, Widget content) @trusted
+Widget ScrollArea_(string key, Widget content, bool enableMiddleClickScroll = false) @trusted
 {
     auto sv = ScrollView(content)
         .scrollOffset(0, scrollOffset(key))
         .clipContent(true)
+        .middleClickScroll(enableMiddleClickScroll)
         .flexGrow(1)
         .width(Length.percent(100))
         .alignItems(AlignItems.Stretch);

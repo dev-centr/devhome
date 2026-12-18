@@ -9,12 +9,17 @@ version (Windows):
 import core.sys.windows.windows;
 import core.sync.mutex : Mutex;
 import std.algorithm : max, min;
-import std.file : exists, thisExePath;
+import std.file : exists, read, thisExePath;
 import std.math : ceil, sqrt;
 import std.path : buildPath, dirName;
 import std.utf : toUTF16, toUTF16z;
 
 import dui;
+import dew.cache : ResampledImageCache;
+import dew.raster;
+import dew.resample : ImageFit, ResampleContext;
+import dew.backend.font : registerUiFontFamily, setUiFont;
+import dew.backend.vello_backend : VelloRenderBackend;
 import dew.screenshot : ScreenshotBackend, encodeRgbaToPng;
 import ui.context;
 import ui.kit;
@@ -30,11 +35,16 @@ private enum WPARAM ICON_BIG_ = 1;
 private enum UINT WM_NCCALCSIZE_ = 0x0083;
 private enum UINT WM_NCHITTEST_ = 0x0084;
 private enum UINT WM_NCACTIVATE_ = 0x0086;
+private enum UINT WM_KILLFOCUS_ = 0x0008;
+private enum UINT WM_RBUTTONDOWN_ = 0x0204;
+private enum UINT WM_MBUTTONDOWN_ = 0x0207;
+private enum UINT WM_MBUTTONUP_ = 0x0208;
 private enum UINT WM_XBUTTONDOWN_ = 0x020B;
 private enum UINT WM_XBUTTONUP_ = 0x020C;
 private enum UINT WM_DPICHANGED_ = 0x02E0;
 private enum UINT WM_APPCOMMAND_ = 0x0319;
 private enum UINT WM_COPYDATA_ = 0x004A;
+private enum LPCWSTR IDC_SIZEALL_ = cast(LPCWSTR) 32646;
 private enum UINT WM_APP_RUNQUEUE = WM_APP + 1;
 private enum UINT WM_APP_ACTIVATE = WM_APP + 2;
 private enum ULONG_PTR COPYDATA_VIBRATO_LAUNCH = 0x56494252;
@@ -333,7 +343,25 @@ void loadBundledFonts() @trusted nothrow
             {
                 const p = buildPath(base, fname);
                 if (exists(p))
+                {
                     AddFontResourceExW(p.toUTF16z, FR_PRIVATE_, null);
+                    if (fname == "GoogleSans.ttf")
+                    {
+                        try
+                        {
+                            auto raw = cast(const(ubyte)[]) read(p);
+                            if (raw.length)
+                            {
+                                registerUiFontFamily("Google Sans", raw);
+                                registerUiFontFamily("GoogleSans", raw);
+                                setUiFont(raw);
+                            }
+                        }
+                        catch (Exception)
+                        {
+                        }
+                    }
+                }
             }
         }
     }
@@ -644,15 +672,14 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
 
     private Clip[64] clips;
     private size_t clipDepth;
-    private int savedDcs;
+    private size_t clipGen;
+    private size_t appliedClipGen = size_t.max;
+    private HRGN clipRgn;
     private bool gdiPending;
+    private int gdiDirtyX0, gdiDirtyY0, gdiDirtyX1, gdiDirtyY1;
     private float rrX = float.nan, rrY, rrW, rrH, rrR;
-    private POINT[2048] pathPts;
-    private float[2048] pathFltX;
-    private float[2048] pathFltY;
-    private size_t pathLen;
-    private float pathCurX = 0, pathCurY = 0;
-    private bool isScrollingHint;
+    private RasterPath path;
+    private ResampledImageCache imageCache;
 
     this() @trusted
     {
@@ -690,6 +717,12 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
 
     override void shutdown() @trusted
     {
+        if (clipRgn !is null)
+        {
+            SelectClipRgn(memDc, null);
+            DeleteObject(clipRgn);
+            clipRgn = null;
+        }
         if (dib !is null)
         {
             SelectObject(memDc, oldBmp);
@@ -701,6 +734,7 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
             DeleteDC(memDc);
             memDc = null;
         }
+        imageCache.clear();
     }
 
     override bool captureRgba(out ubyte[] rgba, out uint w, out uint h) @safe
@@ -736,24 +770,50 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
             return;
         clipDepth = 0;
         clips[clipDepth++] = Clip(0, 0, cast(int) width, cast(int) height);
-        const bg = pack(clearColor);
-        bits[0 .. cast(size_t) width * height] = bg;
+        clipGen++;
+        appliedClipGen = 0;
+        SelectClipRgn(memDc, null);
+
+        const effClear = list.hasClearColor ? list.clearColor : clearColor;
+        auto surf = PixelSurface(cast(ubyte*) bits, width, height, width * 4, true,
+            RasterClip(0, 0, cast(int) width, cast(int) height));
+        clearSurface(surf, effClear.r, effClear.g, effClear.b, 255);
         SetBkMode(memDc, TRANSPARENT);
         SetTextAlign(memDc, TA_BASELINE | TA_LEFT | TA_NOUPDATECP);
         rrX = float.nan;
 
+        ResampleContext rctx;
+        rctx.recentFrameMs = gResampleProfiler.ewmaFrameMs;
+        rctx.isScrollingOrAnimating = false;
+        rctx.preferCrispEdges = true;
+
+        RasterClip curClip() @safe @nogc nothrow
+        {
+            const cl = clips[clipDepth - 1];
+            return RasterClip(cl.x0, cl.y0, cl.x1, cl.y1);
+        }
+
         foreach (ref cmd; list.cmds)
         {
+            surf.clip = curClip();
             final switch (cmd.op)
             {
             case DrawOp.FillRect:
-                flushGdi();
-                coverRect(cmd.x, cmd.y, cmd.w, cmd.h, 0, 0, cmd.color, cmd.hasGradient, cmd.color2, cmd.gradAngleDeg);
+                flushGdiIfOverlaps(cmd.x, cmd.y, cmd.w, cmd.h);
+                if (cmd.hasGradient)
+                    fillRoundedRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, 0,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a,
+                        true, cmd.color2.r, cmd.color2.g, cmd.color2.b, cmd.color2.a, cmd.gradAngleDeg);
+                else
+                    fillRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a);
                 rrX = float.nan;
                 break;
             case DrawOp.FillRoundedRect:
-                flushGdi();
-                coverRect(cmd.x, cmd.y, cmd.w, cmd.h, cmd.param, 0, cmd.color, cmd.hasGradient, cmd.color2, cmd.gradAngleDeg);
+                flushGdiIfOverlaps(cmd.x, cmd.y, cmd.w, cmd.h);
+                fillRoundedRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.param,
+                    cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a,
+                    cmd.hasGradient, cmd.color2.r, cmd.color2.g, cmd.color2.b, cmd.color2.a, cmd.gradAngleDeg);
                 rrX = cmd.x;
                 rrY = cmd.y;
                 rrW = cmd.w;
@@ -762,25 +822,41 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
                 break;
             case DrawOp.StrokeRect:
                 {
-                    flushGdi();
+                    flushGdiIfOverlaps(cmd.x - 2, cmd.y - 2, cmd.w + 4, cmd.h + 4);
                     float r = cmd.cornerRadius;
                     if (r <= 0 && rrX == rrX && near(rrX, cmd.x) && near(rrY, cmd.y) && near(rrW, cmd.w) && near(rrH, cmd.h))
                         r = rrR;
                     const sw = cmd.param > 0 ? cmd.param : 1;
-                    coverRect(cmd.x, cmd.y, cmd.w, cmd.h, r, sw, cmd.color, cmd.hasGradient, cmd.color2, cmd.gradAngleDeg);
+                    strokeRoundedRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, r, sw,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a,
+                        cmd.hasGradient, cmd.color2.r, cmd.color2.g, cmd.color2.b, cmd.color2.a, cmd.gradAngleDeg);
                 }
                 break;
             case DrawOp.FillCircle:
-                flushGdi();
-                coverRect(cmd.x - cmd.param, cmd.y - cmd.param, cmd.param * 2, cmd.param * 2, cmd.param, 0, cmd.color);
+                flushGdiIfOverlaps(cmd.x - cmd.param - 2, cmd.y - cmd.param - 2,
+                    cmd.param * 2 + 4, cmd.param * 2 + 4);
+                fillCircleRaster(surf, cmd.x, cmd.y, cmd.param,
+                    cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a);
                 break;
             case DrawOp.StrokeCircle:
-                flushGdi();
-                drawCircleStrokeAA(cmd.x, cmd.y, cmd.w, cmd.param > 0 ? cmd.param : 1.5f, cmd.color);
+                {
+                    const rad = cmd.w + (cmd.param > 0 ? cmd.param : 1.5f) + 2;
+                    flushGdiIfOverlaps(cmd.x - rad, cmd.y - rad, rad * 2, rad * 2);
+                    strokeCircleRaster(surf, cmd.x, cmd.y, cmd.w, cmd.param > 0 ? cmd.param : 1.5f,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a);
+                }
                 break;
             case DrawOp.Line:
-                flushGdi();
-                drawLineAA(cmd.x, cmd.y, cmd.w, cmd.h, cmd.param > 0 ? cmd.param : 1.5f, cmd.color);
+                {
+                    const lx0 = min(cmd.x, cmd.w);
+                    const ly0 = min(cmd.y, cmd.h);
+                    const lx1 = max(cmd.x, cmd.w);
+                    const ly1 = max(cmd.y, cmd.h);
+                    const pad = (cmd.param > 0 ? cmd.param : 1.5f) + 2;
+                    flushGdiIfOverlaps(lx0 - pad, ly0 - pad, (lx1 - lx0) + pad * 2, (ly1 - ly0) + pad * 2);
+                    strokeLineRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.param > 0 ? cmd.param : 1.5f,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a, cmd.roundCap);
+                }
                 break;
             case DrawOp.TextRun:
                 drawText(cmd);
@@ -793,84 +869,37 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
                 popClip();
                 break;
             case DrawOp.PathBegin:
-                pathLen = 0;
-                pathCurX = 0;
-                pathCurY = 0;
+                path.begin();
                 break;
             case DrawOp.PathMoveTo:
+                path.moveTo(cmd.x, cmd.y);
+                break;
             case DrawOp.PathLineTo:
-                if (pathLen < pathPts.length)
-                {
-                    pathFltX[pathLen] = cmd.x;
-                    pathFltY[pathLen] = cmd.y;
-                    pathPts[pathLen++] = POINT(cast(int)(cmd.x + 0.5f), cast(int)(cmd.y + 0.5f));
-                }
-                pathCurX = cmd.x;
-                pathCurY = cmd.y;
+                path.lineTo(cmd.x, cmd.y);
                 break;
             case DrawOp.PathQuadTo:
-                {
-                    const x0 = pathCurX, y0 = pathCurY;
-                    enum segs = 24;
-                    foreach (s; 1 .. segs + 1)
-                    {
-                        const t = cast(float) s / segs;
-                        const it = 1.0f - t;
-                        const px = it * it * x0 + 2 * it * t * cmd.c1x + t * t * cmd.x;
-                        const py = it * it * y0 + 2 * it * t * cmd.c1y + t * t * cmd.y;
-                        if (pathLen < pathPts.length)
-                        {
-                            pathFltX[pathLen] = px;
-                            pathFltY[pathLen] = py;
-                            pathPts[pathLen++] = POINT(cast(int)(px + 0.5f), cast(int)(py + 0.5f));
-                        }
-                    }
-                    pathCurX = cmd.x;
-                    pathCurY = cmd.y;
-                }
+                path.quadTo(cmd.c1x, cmd.c1y, cmd.x, cmd.y);
                 break;
             case DrawOp.PathCubicTo:
-                {
-                    const x0 = pathCurX, y0 = pathCurY;
-                    enum segs = 28;
-                    foreach (s; 1 .. segs + 1)
-                    {
-                        const t = cast(float) s / segs;
-                        const it = 1.0f - t;
-                        const px = it * it * it * x0 + 3 * it * it * t * cmd.c1x + 3 * it * t * t * cmd.c2x + t * t * t * cmd.x;
-                        const py = it * it * it * y0 + 3 * it * it * t * cmd.c1y + 3 * it * t * t * cmd.c2y + t * t * t * cmd.y;
-                        if (pathLen < pathPts.length)
-                        {
-                            pathFltX[pathLen] = px;
-                            pathFltY[pathLen] = py;
-                            pathPts[pathLen++] = POINT(cast(int)(px + 0.5f), cast(int)(py + 0.5f));
-                        }
-                    }
-                    pathCurX = cmd.x;
-                    pathCurY = cmd.y;
-                }
+                path.cubicTo(cmd.c1x, cmd.c1y, cmd.c2x, cmd.c2y, cmd.x, cmd.y);
                 break;
             case DrawOp.PathClose:
-                if (pathLen > 1 && pathLen < pathPts.length)
-                {
-                    pathFltX[pathLen] = pathFltX[0];
-                    pathFltY[pathLen] = pathFltY[0];
-                    pathPts[pathLen++] = pathPts[0];
-                    pathCurX = pathFltX[0];
-                    pathCurY = pathFltY[0];
-                }
+                path.close();
                 break;
             case DrawOp.PathFill:
                 flushGdi();
-                fillPolygonAA(cmd.color);
+                path.fill(surf, cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a);
                 break;
             case DrawOp.PathStroke:
                 flushGdi();
-                drawPathStrokeAA(cmd.param > 0 ? cmd.param : 1.5f, cmd.color);
+                path.stroke(surf, cmd.param > 0 ? cmd.param : 1.5f,
+                    cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a, cmd.roundCap);
                 break;
             case DrawOp.ImageBlit:
-                flushGdi();
-                blit(cmd);
+                flushGdiIfOverlaps(cmd.x, cmd.y, cmd.w, cmd.h);
+                blitImageSurface(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.srcW, cmd.srcH,
+                    cmd.pixels, cmd.alpha, cmd.imageFit, cmd.imageAlignX, cmd.imageAlignY,
+                    cmd.imageTileScale, cmd.cornerRadius, &imageCache, rctx);
                 break;
             }
         }
@@ -879,11 +908,14 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
         if (overlays !is null)
         {
             flushGdi();
+            surf.clip = RasterClip(0, 0, cast(int) width, cast(int) height);
             foreach (t; overlays())
-                coverRect(t.x * overlayScale, t.y * overlayScale, t.w * overlayScale,
-                    t.h * overlayScale, t.w * overlayScale * 0.5f, 0, overlayColor);
+                fillRoundedRectRaster(surf, t.x * overlayScale, t.y * overlayScale, t.w * overlayScale,
+                    t.h * overlayScale, t.w * overlayScale * 0.5f,
+                    overlayColor.r, overlayColor.g, overlayColor.b, overlayColor.a);
         }
         GdiFlush();
+        gdiPending = false;
         if (target !is null)
             BitBlt(target, 0, 0, cast(int) width, cast(int) height, memDc, 0, 0, SRCCOPY);
     }
@@ -908,411 +940,92 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
         }
     }
 
+    private void flushGdiIfOverlaps(float rx, float ry, float rw, float rh) @trusted @nogc nothrow
+    {
+        if (!gdiPending)
+            return;
+        const int x0 = cast(int) rx - 3;
+        const int y0 = cast(int) ry - 3;
+        const int x1 = cast(int)(rx + rw) + 3;
+        const int y1 = cast(int)(ry + rh) + 3;
+        if (x1 > gdiDirtyX0 && x0 < gdiDirtyX1 && y1 > gdiDirtyY0 && y0 < gdiDirtyY1)
+            flushGdi();
+    }
+
     private void pushClip(int x0, int y0, int x1, int y1) @trusted @nogc nothrow
     {
         if (clipDepth >= clips.length)
             return;
         auto p = clips[clipDepth - 1];
         clips[clipDepth++] = Clip(max(p.x0, x0), max(p.y0, y0), min(p.x1, x1), min(p.y1, y1));
-        SaveDC(memDc);
-        savedDcs++;
-        IntersectClipRect(memDc, x0, y0, x1, y1);
+        clipGen++;
     }
 
     private void popClip() @trusted @nogc nothrow
     {
         if (clipDepth > 1)
+        {
             clipDepth--;
-        if (savedDcs > 0)
-        {
-            RestoreDC(memDc, -1);
-            savedDcs--;
-            SetBkMode(memDc, TRANSPARENT);
-            SetTextAlign(memDc, TA_BASELINE | TA_LEFT | TA_NOUPDATECP);
+            clipGen++;
         }
     }
 
-    private void blend(size_t idx, ColorRgba c, float cov) @trusted @nogc nothrow
+    private void syncGdiClip() @trusted @nogc nothrow
     {
-        float effCov = cov;
-        if (activeVectorMode == VectorSmoothingMode.crisp)
-            effCov = cov >= 0.5f ? 1.0f : 0.0f;
-        const a = cast(int)(c.a * effCov + 0.5f);
-        if (a <= 0)
+        if (appliedClipGen == clipGen)
             return;
-        if (a >= 255)
+        appliedClipGen = clipGen;
+        if (clipDepth <= 1)
         {
-            bits[idx] = pack(c);
+            SelectClipRgn(memDc, null);
             return;
         }
-        const d = bits[idx];
-        const dr = (d >> 16) & 0xFF, dg = (d >> 8) & 0xFF, db = d & 0xFF;
-        if (activeVectorMode == VectorSmoothingMode.srgbAA)
-        {
-            const r = (c.r * a + dr * (255 - a)) / 255;
-            const g = (c.g * a + dg * (255 - a)) / 255;
-            const b = (c.b * a + db * (255 - a)) / 255;
-            bits[idx] = (r << 16) | (g << 8) | b;
-            return;
-        }
-        const fa = a / 255.0f;
-        const ia = 1.0f - fa;
-        const uint r = cast(uint)(sqrt((cast(float)(c.r * c.r) * fa + cast(float)(dr * dr) * ia)) + 0.5f);
-        const uint g = cast(uint)(sqrt((cast(float)(c.g * c.g) * fa + cast(float)(dg * dg) * ia)) + 0.5f);
-        const uint b = cast(uint)(sqrt((cast(float)(c.b * c.b) * fa + cast(float)(db * db) * ia)) + 0.5f);
-        bits[idx] = ((r > 255 ? 255 : r) << 16) | ((g > 255 ? 255 : g) << 8) | (b > 255 ? 255 : b);
-    }
-
-    private static ColorRgba sampleGrad(float t, ColorRgba c1, ColorRgba c2) @safe @nogc pure nothrow
-    {
-        const u = clamp01(t);
-        const iu = 1.0f - u;
-        return ColorRgba(
-            cast(ubyte)(c1.r * iu + c2.r * u + 0.5f),
-            cast(ubyte)(c1.g * iu + c2.g * u + 0.5f),
-            cast(ubyte)(c1.b * iu + c2.b * u + 0.5f),
-            cast(ubyte)(c1.a * iu + c2.a * u + 0.5f));
-    }
-
-    /// Rounded-rect coverage with scanline fast paths for opaque fills, rings, and gradient borders.
-    private void coverRect(float x, float y, float w, float h, float r, float ring, ColorRgba c,
-        bool hasGrad = false, ColorRgba c2 = ColorRgba.init, float angleDeg = 90f) @trusted @nogc nothrow
-    {
-        if (w <= 0 || h <= 0 || (!hasGrad && c.a == 0) || (hasGrad && c.a == 0 && c2.a == 0))
-            return;
-        r = max(0f, min(r, min(w, h) * 0.5f));
         const cl = clips[clipDepth - 1];
-        const x0 = max(cl.x0, cast(int) x);
-        const y0 = max(cl.y0, cast(int) y);
-        const x1 = min(cl.x1, cast(int)(x + w + 0.999f));
-        const y1 = min(cl.y1, cast(int)(y + h + 0.999f));
-        if (x0 >= x1 || y0 >= y1)
-            return;
-
-        if (!hasGrad && ring <= 0 && r <= 0.5f && c.a == 255)
-        {
-            const fx0 = max(x0, cast(int)(x + 0.5f));
-            const fx1 = min(x1, cast(int)(x + w + 0.5f));
-            const fy0 = max(y0, cast(int)(y + 0.5f));
-            const fy1 = min(y1, cast(int)(y + h + 0.5f));
-            if (fx0 < fx1 && fy0 < fy1)
-            {
-                const packed = pack(c);
-                foreach (py; fy0 .. fy1)
-                {
-                    const size_t row = cast(size_t) py * width;
-                    bits[row + fx0 .. row + fx1] = packed;
-                }
-                return;
-            }
-        }
-
-        const ir = max(0f, r - ring);
-        const int skipX0 = max(x0, cast(int)(x + max(r, ring) + 1.5f));
-        const int skipX1 = min(x1, cast(int)(x + w - max(r, ring) - 1.5f));
-        const int skipY0 = max(y0, cast(int)(y + max(r, ring) + 1.5f));
-        const int skipY1 = min(y1, cast(int)(y + h - max(r, ring) - 1.5f));
-        const bool canSkipInterior = skipX0 < skipX1 && skipY0 < skipY1;
-        const bool opaque = !hasGrad && c.a == 255;
-        const uint packed = pack(c);
-
-        import std.math : cos, sin;
-        float gxDir = 0, gyDir = 1;
-        if (hasGrad)
-        {
-            const rad = angleDeg * (3.14159265f / 180.0f);
-            gxDir = cos(rad);
-            gyDir = sin(rad);
-        }
-
-        ColorRgba colAt(float fx, float fy) @safe @nogc pure nothrow
-        {
-            if (!hasGrad)
-                return c;
-            const nx = w > 0 ? (fx - x) / w - 0.5f : 0f;
-            const ny = h > 0 ? (fy - y) / h - 0.5f : 0f;
-            const t = (nx * gxDir + ny * gyDir) + 0.5f;
-            return sampleGrad(t, c, c2);
-        }
-
-        foreach (py; y0 .. y1)
-        {
-            const fy = py + 0.5f;
-            const size_t row = cast(size_t) py * width;
-            if (!hasGrad && ring <= 0 && opaque && canSkipInterior && py >= skipY0 && py < skipY1)
-            {
-                foreach (px; x0 .. skipX0)
-                {
-                    const cov = rrCoverage(px + 0.5f, fy, x, y, w, h, r);
-                    if (cov > 0.002f)
-                        blend(row + px, c, cov > 1 ? 1 : cov);
-                }
-                bits[row + skipX0 .. row + skipX1] = packed;
-                foreach (px; skipX1 .. x1)
-                {
-                    const cov = rrCoverage(px + 0.5f, fy, x, y, w, h, r);
-                    if (cov > 0.002f)
-                        blend(row + px, c, cov > 1 ? 1 : cov);
-                }
-                continue;
-            }
-            if (ring > 0 && canSkipInterior && py >= skipY0 && py < skipY1)
-            {
-                foreach (px; x0 .. skipX0)
-                {
-                    const fx = px + 0.5f;
-                    float cov = rrCoverage(fx, fy, x, y, w, h, r)
-                        - rrCoverage(fx, fy, x + ring, y + ring, w - ring * 2, h - ring * 2, ir);
-                    if (cov > 0.002f)
-                        blend(row + px, colAt(fx, fy), cov > 1 ? 1 : cov);
-                }
-                foreach (px; skipX1 .. x1)
-                {
-                    const fx = px + 0.5f;
-                    float cov = rrCoverage(fx, fy, x, y, w, h, r)
-                        - rrCoverage(fx, fy, x + ring, y + ring, w - ring * 2, h - ring * 2, ir);
-                    if (cov > 0.002f)
-                        blend(row + px, colAt(fx, fy), cov > 1 ? 1 : cov);
-                }
-                continue;
-            }
-            foreach (px; x0 .. x1)
-            {
-                const fx = px + 0.5f;
-                float cov = rrCoverage(fx, fy, x, y, w, h, r);
-                if (ring > 0)
-                    cov -= rrCoverage(fx, fy, x + ring, y + ring, w - ring * 2, h - ring * 2, ir);
-                if (cov > 0.002f)
-                    blend(row + px, colAt(fx, fy), cov > 1 ? 1 : cov);
-            }
-        }
-    }
-
-    private static float rrCoverage(float fx, float fy, float x, float y, float w, float h, float r) @safe @nogc pure nothrow
-    {
-        if (w <= 0 || h <= 0)
-            return 0;
-        float cx = clamp01(fx - x + 0.5f) * clamp01(x + w - fx + 0.5f);
-        float cy = clamp01(fy - y + 0.5f) * clamp01(y + h - fy + 0.5f);
-        float cov = cx * cy;
-        if (r <= 0.5f || cov <= 0)
-            return cov;
-        const ccx = fx < x + r ? x + r : (fx > x + w - r ? x + w - r : fx);
-        const ccy = fy < y + r ? y + r : (fy > y + h - r ? y + h - r : fy);
-        if (ccx == fx || ccy == fy)
-            return cov;
-        const dx = fx - ccx, dy = fy - ccy;
-        const d = sqrt(dx * dx + dy * dy);
-        return min(cov, clamp01(r - d + 0.5f));
-    }
-
-    /// Anti-aliased round-capped line segment using signed distance to segment.
-    private void drawLineAA(float x0, float y0, float x1, float y1, float strokeW, ColorRgba c) @trusted @nogc nothrow
-    {
-        if (c.a == 0)
-            return;
-        const halfW = max(0.5f, strokeW * 0.5f);
-        const pad = halfW + 1.5f;
-        const cl = clips[clipDepth - 1];
-        const bx0 = max(cl.x0, cast(int)(min(x0, x1) - pad));
-        const by0 = max(cl.y0, cast(int)(min(y0, y1) - pad));
-        const bx1 = min(cl.x1, cast(int)(max(x0, x1) + pad + 1f));
-        const by1 = min(cl.y1, cast(int)(max(y0, y1) + pad + 1f));
-        if (bx0 >= bx1 || by0 >= by1)
-            return;
-
-        const vx = x1 - x0;
-        const vy = y1 - y0;
-        const len2 = vx * vx + vy * vy;
-
-        foreach (py; by0 .. by1)
-        {
-            const fy = py + 0.5f;
-            const size_t row = cast(size_t) py * width;
-            foreach (px; bx0 .. bx1)
-            {
-                const fx = px + 0.5f;
-                float t = len2 > 1e-5f ? ((fx - x0) * vx + (fy - y0) * vy) / len2 : 0f;
-                if (t < 0f)
-                    t = 0f;
-                else if (t > 1f)
-                    t = 1f;
-                const cx = x0 + vx * t;
-                const cy = y0 + vy * t;
-                const dx = fx - cx;
-                const dy = fy - cy;
-                const dist = sqrt(dx * dx + dy * dy);
-                const cov = clamp01(halfW - dist + 0.5f);
-                if (cov > 0.002f)
-                    blend(row + px, c, cov);
-            }
-        }
-    }
-
-    /// Anti-aliased stroked circle ring.
-    private void drawCircleStrokeAA(float cx, float cy, float r, float strokeW, ColorRgba c) @trusted @nogc nothrow
-    {
-        if (c.a == 0 || r <= 0)
-            return;
-        const halfW = max(0.5f, strokeW * 0.5f);
-        const pad = r + halfW + 1.5f;
-        const cl = clips[clipDepth - 1];
-        const bx0 = max(cl.x0, cast(int)(cx - pad));
-        const by0 = max(cl.y0, cast(int)(cy - pad));
-        const bx1 = min(cl.x1, cast(int)(cx + pad + 1f));
-        const by1 = min(cl.y1, cast(int)(cy + pad + 1f));
-        if (bx0 >= bx1 || by0 >= by1)
-            return;
-
-        foreach (py; by0 .. by1)
-        {
-            const fy = py + 0.5f;
-            const size_t row = cast(size_t) py * width;
-            foreach (px; bx0 .. bx1)
-            {
-                const fx = px + 0.5f;
-                const dx = fx - cx;
-                const dy = fy - cy;
-                const d = sqrt(dx * dx + dy * dy);
-                const ringDist = d > r ? d - r : r - d;
-                const cov = clamp01(halfW - ringDist + 0.5f);
-                if (cov > 0.002f)
-                    blend(row + px, c, cov);
-            }
-        }
-    }
-
-    private void drawPathStrokeAA(float strokeW, ColorRgba c) @trusted @nogc nothrow
-    {
-        if (pathLen < 2)
-            return;
-        foreach (i; 1 .. pathLen)
-            drawLineAA(pathFltX[i - 1], pathFltY[i - 1], pathFltX[i], pathFltY[i], strokeW, c);
-    }
-
-    private static float clamp01(float v) @safe @nogc pure nothrow
-    {
-        return v < 0 ? 0 : (v > 1 ? 1 : v);
+        if (clipRgn is null)
+            clipRgn = CreateRectRgn(cl.x0, cl.y0, cl.x1, cl.y1);
+        else
+            SetRectRgn(clipRgn, cl.x0, cl.y0, cl.x1, cl.y1);
+        SelectClipRgn(memDc, clipRgn);
     }
 
     private void drawText(ref DrawCmd cmd) @trusted nothrow
     {
         if (!cmd.text.length)
             return;
+        const cl = clipDepth > 0 ? clips[clipDepth - 1] : Clip(0, 0, cast(int) width, cast(int) height);
+        const bx = cast(int) cmd.x;
+        const baseline = cast(int)(cmd.y + 0.5f);
+        const approxAscent = max(8, cast(int)(cmd.fontSize * 1.4f + 2));
+        const approxDescent = max(4, cast(int)(cmd.fontSize * 0.5f + 2));
         if (clipDepth > 0)
         {
-            const cl = clips[clipDepth - 1];
-            const bx = cast(int) cmd.x;
-            const baseline = cast(int)(cmd.y + 0.5f);
-            const approxAscent = max(8, cast(int)(cmd.fontSize * 1.4f + 2));
-            const approxDescent = max(4, cast(int)(cmd.fontSize * 0.5f + 2));
             if (bx >= cl.x1 || baseline + approxDescent < cl.y0 || baseline - approxAscent > cl.y1)
                 return;
         }
+        syncGdiClip();
         wchar[4096] buf = void;
         const n = utf8ToUtf16(cmd.text, buf[]);
         SelectObject(memDc, fontFor(cast(int)(cmd.fontSize + 0.5f), cmd.bold, cmd.fontFamily));
         SetTextColor(memDc, RGB(cmd.color.r, cmd.color.g, cmd.color.b));
         TextOutW(memDc, cast(int)(cmd.x + 0.5f), cast(int)(cmd.y + 0.5f), buf.ptr, cast(int) n);
-        gdiPending = true;
-    }
-
-    /// 4x4 supersampled even-odd analytical polygon fill for razor-sharp SVG/icon curves.
-    private void fillPolygonAA(ColorRgba c) @trusted @nogc nothrow
-    {
-        if (pathLen < 3 || c.a == 0)
-            return;
-        float minX = pathFltX[0], maxX = pathFltX[0];
-        float minY = pathFltY[0], maxY = pathFltY[0];
-        foreach (i; 1 .. pathLen)
+        const int tx0 = max(cl.x0, bx - 4);
+        const int ty0 = max(cl.y0, baseline - approxAscent);
+        const int tx1 = min(cl.x1, bx + cast(int)(cmd.text.length * cmd.fontSize * 2.0f + 16));
+        const int ty1 = min(cl.y1, baseline + approxDescent);
+        if (!gdiPending)
         {
-            if (pathFltX[i] < minX) minX = pathFltX[i];
-            if (pathFltX[i] > maxX) maxX = pathFltX[i];
-            if (pathFltY[i] < minY) minY = pathFltY[i];
-            if (pathFltY[i] > maxY) maxY = pathFltY[i];
+            gdiDirtyX0 = tx0;
+            gdiDirtyY0 = ty0;
+            gdiDirtyX1 = tx1;
+            gdiDirtyY1 = ty1;
+            gdiPending = true;
         }
-        const cl = clips[clipDepth - 1];
-        const bx0 = max(cl.x0, cast(int)(minX - 1));
-        const by0 = max(cl.y0, cast(int)(minY - 1));
-        const bx1 = min(cl.x1, cast(int)(maxX + 2));
-        const by1 = min(cl.y1, cast(int)(maxY + 2));
-        if (bx0 >= bx1 || by0 >= by1)
-            return;
-
-        enum float[4] sub = [0.125f, 0.375f, 0.625f, 0.875f];
-        foreach (py; by0 .. by1)
+        else
         {
-            const size_t row = cast(size_t) py * width;
-            foreach (px; bx0 .. bx1)
-            {
-                int hits = 0;
-                foreach (sy; sub)
-                {
-                    const fy = py + sy;
-                    foreach (sx; sub)
-                    {
-                        const fx = px + sx;
-                        bool inside = false;
-                        size_t j = pathLen - 1;
-                        foreach (i; 0 .. pathLen)
-                        {
-                            const yi = pathFltY[i], yj = pathFltY[j];
-                            if ((yi > fy) != (yj > fy))
-                            {
-                                const xInt = pathFltX[j] + (fy - yj) * (pathFltX[i] - pathFltX[j]) / (yi - yj);
-                                if (fx < xInt)
-                                    inside = !inside;
-                            }
-                            j = i;
-                        }
-                        if (inside)
-                            hits++;
-                    }
-                }
-                if (hits > 0)
-                    blend(row + px, c, hits / 16.0f);
-            }
-        }
-    }
-
-    private void blit(ref DrawCmd cmd) @trusted nothrow
-    {
-        const src = cmd.pixels;
-        if (!src.length || !cmd.srcW || !cmd.srcH || src.length < cast(size_t) cmd.srcW * cmd.srcH * 4)
-            return;
-        const dstW = cast(uint) max(1.0f, cmd.w + 0.5f);
-        const dstH = cast(uint) max(1.0f, cmd.h + 0.5f);
-        ubyte[] resampled;
-        try
-        {
-            ResampleContext ctx;
-            ctx.recentFrameMs = gResampleProfiler.ewmaFrameMs;
-            ctx.isScrollingOrAnimating = isScrollingHint;
-            resampleAuto(src, cmd.srcW, cmd.srcH, resampled, dstW, dstH, ctx);
-        }
-        catch (Exception)
-        {
-            return;
-        }
-        if (resampled.length < cast(size_t) dstW * dstH * 4)
-            return;
-        const aMul = cmd.alpha < 0 ? 0.0f : (cmd.alpha > 1.0f ? 1.0f : cmd.alpha);
-        const cl = clips[clipDepth - 1];
-        const x0 = max(cl.x0, cast(int) cmd.x), y0 = max(cl.y0, cast(int) cmd.y);
-        const x1 = min(cl.x1, cast(int) cmd.x + cast(int) dstW), y1 = min(cl.y1, cast(int) cmd.y + cast(int) dstH);
-        const ox = cast(int) cmd.x, oy = cast(int) cmd.y;
-        foreach (py; y0 .. y1)
-        {
-            const sy = cast(uint)(py - oy);
-            if (sy >= dstH) continue;
-            foreach (px; x0 .. x1)
-            {
-                const sx = cast(uint)(px - ox);
-                if (sx >= dstW) continue;
-                const si = (cast(size_t) sy * dstW + sx) * 4;
-                blend(cast(size_t) py * width + px,
-                    ColorRgba(resampled[si], resampled[si + 1], resampled[si + 2], resampled[si + 3]), aMul);
-            }
+            if (tx0 < gdiDirtyX0) gdiDirtyX0 = tx0;
+            if (ty0 < gdiDirtyY0) gdiDirtyY0 = ty0;
+            if (tx1 > gdiDirtyX1) gdiDirtyX1 = tx1;
+            if (ty1 > gdiDirtyY1) gdiDirtyY1 = ty1;
         }
     }
 }
@@ -1473,10 +1186,14 @@ final class Win32Host : UiHost
     DuiApp* app;
     HWND hwnd;
     GdiBackend backend;
+    VelloRenderBackend velloBackend;
+    RenderBackend activeBackend;
+    bool usingGpuBackend;
     WindowChromeMode chromeMode = WindowChromeMode.rimless;
     float scale = 1;
     float lastX = -1, lastY = -1;
     bool buttonHeld;
+    bool middleHeld;
     wchar pendingHigh;
     HBRUSH bgBrush;
     ColorRgba syncedBg = ColorRgba.rgb(0, 0, 0);
@@ -1573,7 +1290,52 @@ final class Win32Host : UiHost
         gMeasureScale = effectiveScale();
         backend.overlayScale = effectiveScale();
         backend.overlays = null;
-        app.dew.backend = backend;
+        activeBackend = backend;
+        usingGpuBackend = false;
+
+        string prefRenderer = "auto";
+        try
+        {
+            import std.process : environment;
+            prefRenderer = environment.get("VIBRATO_RENDERER", "auto");
+        }
+        catch (Exception)
+        {
+        }
+
+        version (Have_vello_d)
+        {
+            if (prefRenderer != "cpu")
+            {
+                try
+                {
+                    RECT rcInit;
+                    GetClientRect(hwnd, &rcInit);
+                    const uint initW = cast(uint) max(1, rcInit.right - rcInit.left);
+                    const uint initH = cast(uint) max(1, rcInit.bottom - rcInit.top);
+                    velloBackend = new VelloRenderBackend();
+                    velloBackend.attach(hwnd, hInst, initW, initH);
+                    if (velloBackend.attached)
+                    {
+                        activeBackend = velloBackend;
+                        usingGpuBackend = true;
+                        logInfo("Win32Host using GPU Vello renderer (vello-d).");
+                    }
+                    else
+                    {
+                        velloBackend = null;
+                        logWarning("GPU Vello renderer unavailable; falling back to fast CPU raster backend.");
+                    }
+                }
+                catch (Throwable e)
+                {
+                    velloBackend = null;
+                    logWarning("GPU Vello initialization failed (" ~ e.msg ~ "); using CPU raster backend.");
+                }
+            }
+        }
+
+        app.dew.backend = activeBackend;
         if (app !is null)
             syncWindowBackground(app.theme.current.colors.windowBackground);
         syncSize();
@@ -1581,11 +1343,20 @@ final class Win32Host : UiHost
         return true;
     }
 
+    string rendererKind() const @safe @nogc pure nothrow
+    {
+        return usingGpuBackend ? "gpu-vello" : "cpu-gdi";
+    }
+
     void syncWindowBackground(ColorRgba col) @trusted nothrow
     {
-        syncedBg = col;
         if (backend !is null)
             backend.clearColor = col;
+        if (velloBackend !is null)
+            velloBackend.clearColor = col;
+        if (bgBrush !is null && syncedBg.r == col.r && syncedBg.g == col.g && syncedBg.b == col.b && syncedBg.a == col.a)
+            return;
+        syncedBg = col;
         if (bgBrush !is null)
         {
             DeleteObject(bgBrush);
@@ -1680,10 +1451,12 @@ final class Win32Host : UiHost
 
     bool captureScreenshotPng(out ubyte[] pngBytes, out ubyte[] rgba, out uint w, out uint h) @trusted
     {
-        if (backend is null)
-            return false;
-        if (!backend.captureRgba(rgba, w, h))
-            return false;
+        auto shotBackend = cast(ScreenshotBackend) activeBackend;
+        if (shotBackend is null || !shotBackend.captureRgba(rgba, w, h))
+        {
+            if (backend is null || !backend.captureRgba(rgba, w, h))
+                return false;
+        }
         pngBytes = encodeRgbaToPng(rgba, w, h);
         return pngBytes.length > 0;
     }
@@ -1965,7 +1738,7 @@ final class Win32Host : UiHost
             EndPaint(hwnd, &ps);
         if (dispatchDepth > 0)
         {
-            if (backend.bits !is null)
+            if (!usingGpuBackend && backend !is null && backend.bits !is null)
                 BitBlt(dc, 0, 0, cast(int) backend.width, cast(int) backend.height, backend.memDc, 0, 0, SRCCOPY);
             return;
         }
@@ -1980,11 +1753,12 @@ final class Win32Host : UiHost
             syncWindowBackground(app.theme.current.colors.windowBackground);
             backend.overlayColor = app.theme.current.colors.tertiaryLabel;
             backend.overlayScale = effectiveScale();
-            backend.target = dc;
+            if (!usingGpuBackend)
+                backend.target = dc;
             app.frame(0);
             hasPaintedOnce = true;
-            backend.target = null;
-            backend.isScrollingHint = false;
+            if (!usingGpuBackend)
+                backend.target = null;
             gResampleProfiler.recordFrameMs(cast(float)(MonoTime.currTime - t0).total!"usecs" / 1000.0f);
             syncAnimTimer();
             if (gPerfLogState == 1)
@@ -2008,20 +1782,41 @@ final class Win32Host : UiHost
         lastX = ev.x;
         lastY = ev.y;
         const prevHover = app.hoveredNode;
+        const bool wasDraggingScrollbar = app.scrollbars.isDragging();
+        const bool wasAutoScrolling = app.scrollbars.isAutoScrolling();
         dispatchDepth++;
-        scope (exit)
-            dispatchDepth--;
-        app.pointer(ev);
+        bool handled;
+        {
+            scope (exit)
+                dispatchDepth--;
+            handled = app.pointer(ev);
+        }
+        const bool sbHoverChanged = !handled && ev.phase == PointerPhase.Move
+            && app.scrollbars.hoverProximityChanged(ev.x, ev.y);
+
         if (ev.phase == PointerPhase.Up)
         {
-            app.requestRebuild();
+            if (!wasDraggingScrollbar && !wasAutoScrolling)
+                app.requestRebuild();
+            else if (wasDraggingScrollbar)
+                syncScrollOffsetsFromStore(app.dew.ui.store);
             invalidate();
             syncAnimTimer();
         }
-        else if (ev.phase == PointerPhase.Down || app.hoveredNode != prevHover)
+        else if (ev.phase == PointerPhase.Down || handled || app.hoveredNode != prevHover || sbHoverChanged)
         {
             invalidate();
+            if (handled && ev.phase == PointerPhase.Move && hwnd !is null
+                && GetTickCount64() - lastFrameTick >= 8)
+            {
+                UpdateWindow(hwnd);
+            }
             syncAnimTimer();
+        }
+        if (app.scrollbars.isAutoScrolling() != wasAutoScrolling
+            || (app.scrollbars.isAutoScrolling() && ev.phase == PointerPhase.Move))
+        {
+            setCursorForHover();
         }
     }
 
@@ -2128,7 +1923,13 @@ final class Win32Host : UiHost
                 cur = IDC_SIZEWE;
                 break;
             case CursorShape.ResizeNS:
+            case CursorShape.ScrollNS:
+            case CursorShape.ScrollN:
+            case CursorShape.ScrollS:
                 cur = IDC_SIZENS;
+                break;
+            case CursorShape.ScrollAll:
+                cur = IDC_SIZEALL_;
                 break;
             }
         }
@@ -2221,7 +2022,9 @@ final class Win32Host : UiHost
             if (app !is null && wp != SIZE_MINIMIZED)
             {
                 syncSize();
-                RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
+                invalidate();
+                if (GetTickCount64() - lastFrameTick >= 8)
+                    UpdateWindow(hwnd);
             }
             return 0;
         case WM_DPICHANGED_:
@@ -2247,7 +2050,8 @@ final class Win32Host : UiHost
                 const eff = effectiveScale();
                 const x = cast(short) LOWORD(lp) / eff;
                 const y = cast(short) HIWORD(lp) / eff;
-                onPointer(mouseMove(x, y, buttonHeld));
+                const btn = (middleHeld && !buttonHeld) ? PointerButton.Middle : PointerButton.Left;
+                onPointer(mouseMove(x, y, buttonHeld || middleHeld, btn));
             }
             return 0;
         case WM_MOUSELEAVE:
@@ -2265,13 +2069,49 @@ final class Win32Host : UiHost
             }
             return 0;
         case WM_LBUTTONUP:
-            ReleaseCapture();
+            if (!middleHeld)
+                ReleaseCapture();
             buttonHeld = false;
             {
                 const eff = effectiveScale();
                 onPointer(mouseUp(cast(short) LOWORD(lp) / eff, cast(short) HIWORD(lp) / eff));
             }
             return 0;
+        case WM_MBUTTONDOWN_:
+            SetCapture(hwnd);
+            middleHeld = true;
+            {
+                const eff = effectiveScale();
+                onPointer(mouseDown(cast(short) LOWORD(lp) / eff, cast(short) HIWORD(lp) / eff, PointerButton.Middle));
+            }
+            return 0;
+        case WM_MBUTTONUP_:
+            if (!buttonHeld)
+                ReleaseCapture();
+            middleHeld = false;
+            {
+                const eff = effectiveScale();
+                onPointer(mouseUp(cast(short) LOWORD(lp) / eff, cast(short) HIWORD(lp) / eff, PointerButton.Middle));
+            }
+            return 0;
+        case WM_RBUTTONDOWN_:
+            if (app !is null && app.scrollbars.isAutoScrolling())
+            {
+                const eff = effectiveScale();
+                onPointer(mouseDown(cast(short) LOWORD(lp) / eff, cast(short) HIWORD(lp) / eff, PointerButton.Right));
+                return 0;
+            }
+            break;
+        case WM_KILLFOCUS_:
+            buttonHeld = false;
+            middleHeld = false;
+            if (app !is null && app.scrollbars.isAutoScrolling())
+            {
+                app.scrollbars.cancelAutoScroll();
+                invalidate();
+                syncAnimTimer();
+            }
+            break;
         case WM_XBUTTONDOWN_:
             return TRUE;
         case WM_XBUTTONUP_:
@@ -2337,7 +2177,6 @@ final class Win32Host : UiHost
                 auto we = wheelEvent(pt.x / eff, pt.y / eff, 0, delta / 120.0f, ctrl, shift, alt);
                 if (app.wheel(we))
                 {
-                    backend.isScrollingHint = true;
                     invalidate();
                     syncAnimTimer();
                 }
@@ -2507,6 +2346,13 @@ final class Win32Host : UiHost
             return 0;
         case WM_DESTROY:
             KillTimer(hwnd, TIMER_TICK);
+            if (velloBackend !is null)
+            {
+                velloBackend.shutdown();
+                velloBackend = null;
+            }
+            if (backend !is null)
+                backend.shutdown();
             if (bgBrush !is null)
             {
                 DeleteObject(bgBrush);
