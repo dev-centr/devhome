@@ -208,6 +208,7 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
     & $MsiGenerator --type=msi --spec="$specPath" --output="$msiOut"
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "msi-generator failed with exit code $LASTEXITCODE (setup.exe and zip still produced)"
+        $global:LASTEXITCODE = 0
         if (Test-Path -LiteralPath $msiPath) { Remove-Item -LiteralPath $msiPath -Force }
     }
 } else {
