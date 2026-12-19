@@ -582,6 +582,12 @@ Widget Field(State!string* text, const(char)[] placeholder = "", void delegate()
     return boundTextField(*text, placeholder, onEnter);
 }
 
+/// Single-line search field with a leading search icon inside the text box.
+Widget SearchField_(State!string* text, const(char)[] placeholder = "Search…", void delegate() @safe onEnter = null) @trusted
+{
+    return SearchField(*text, placeholder, onEnter);
+}
+
 /// Multi-line text editor bound to a `State!string`.
 Widget MultiField(State!string* text, float height = 160, const(char)[] placeholder = "") @trusted
 {

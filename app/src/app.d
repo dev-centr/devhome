@@ -66,6 +66,7 @@ import modules.appearance.settings;
 import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
+import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
 import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
@@ -162,6 +163,7 @@ class DevCenterApp
 
     // Settings window state
     SettingsWindowController settingsWin;
+    FontBrowserWindowController fontBrowserWin;
     bool settingsFontsChecked;
     bool[string] settingsFontInstalled;
     bool settingsScriptbook;
@@ -286,6 +288,8 @@ class DevCenterApp
                     host.requestRebuild();
             if (settingsWin !is null)
                 settingsWin.requestRebuild();
+            if (fontBrowserWin !is null)
+                fontBrowserWin.requestRebuild();
         }
         catch (Exception)
         {
@@ -556,6 +560,37 @@ class DevCenterApp
         settingsWin.open(deepLinkId, owner);
     }
 
+    void ensureFontBrowserController() @trusted
+    {
+        if (fontBrowserWin is null)
+        {
+            FontBrowserBindings fb;
+            fb.dataRoot = dataRootPath;
+            fb.getIsDark = () @trusted => isDark;
+            fb.onToggleTheme = (bool dark) @trusted {
+                setThemePrefValue(dark ? "dark" : "light");
+            };
+            fb.getUserZoom = () @trusted => app.dew.userZoom;
+            fb.getRenderPolicy = () @trusted => app.dew.renderPolicy;
+            fb.getSelectedProjectPath = () @trusted => selectedRepoPath;
+            fb.onUiFontChanged = (string face) @trusted {
+                uiSettings.uiFontFamily = face;
+                rebuildAllWindows();
+            };
+            fontBrowserWin = new FontBrowserWindowController(fb);
+        }
+    }
+
+    void openFontBrowserWindow() @trusted
+    {
+        ensureFontBrowserController();
+        void* owner = null;
+        version (Windows)
+            if (host !is null)
+                owner = host.hwnd;
+        fontBrowserWin.open(owner);
+    }
+
     void deepLinkToSetting(string settingId) @trusted
     {
         openSettingsWindow(settingId);
@@ -568,6 +603,8 @@ class DevCenterApp
         saveAppearanceSettings(dataRootPath, uiSettings);
         if (settingsWin !is null)
             settingsWin.app.dew.setUserZoom(uiSettings.uiZoom);
+        if (fontBrowserWin !is null)
+            fontBrowserWin.syncZoom(uiSettings.uiZoom);
         rebuildAllWindows();
     }
 
@@ -652,6 +689,8 @@ class DevCenterApp
             uiSettings.fontSmoothing = fontSmoothingString(next.fontSmoothing);
             uiSettings.vectorSmoothing = vectorSmoothingString(next.vectorSmoothing);
             app.dew.renderPolicy = next;
+            if (fontBrowserWin !is null)
+                fontBrowserWin.syncRenderPolicy(next);
             saveAppearanceSettings(dataRootPath, uiSettings);
             version (Windows)
                 setGdiFontSmoothing(next.fontSmoothing);
@@ -660,7 +699,6 @@ class DevCenterApp
         b.onSaveCodeFont = (string face) @trusted {
             uiSettings.codeFontFace = face;
             saveAppearanceSettings(dataRootPath, uiSettings);
-            uiMessage("Fonts", "Saved default code font: " ~ face);
         };
         b.onToggleLigatures = (bool on) @trusted {
             uiSettings.codeFontLigatures = on;
@@ -681,9 +719,7 @@ class DevCenterApp
             }
         };
         b.onOpenFontLab = () @trusted {
-            showPage(Page.fonts);
-            version (Windows)
-                if (host !is null) host.restoreAndFocus();
+            openFontBrowserWindow();
         };
         b.onOpenAppearanceModal = () @trusted {
             showAppearanceSettingsDialog(dataRootPath, (AppearanceSettings s) {
@@ -714,7 +750,6 @@ class DevCenterApp
         b.onSaveTerminalShell = (string shell) @trusted {
             uiSettings.terminalShell = shell;
             saveAppearanceSettings(dataRootPath, uiSettings);
-            uiMessage("Terminal", "Saved preferred shell: " ~ shell);
         };
         b.onToggleEnvRefreshAutoRun = (bool on) @trusted {
             uiSettings.envRefreshAutoRun = on;
@@ -1247,6 +1282,20 @@ class DevCenterApp
 
     private ClickHandler makeSidebarClickHandler(size_t idx) @trusted
     {
+        if (idx == Page.fonts)
+        {
+            return () @trusted {
+                version (Windows)
+                {
+                    if (host !is null && host.hwnd !is null)
+                    {
+                        openFontBrowserWindow();
+                        return;
+                    }
+                }
+                showPage(idx);
+            };
+        }
         return () @trusted { showPage(idx); };
     }
 
@@ -1442,6 +1491,8 @@ class DevCenterApp
                 host.themeChanged(dark);
         if (settingsWin !is null)
             settingsWin.syncTheme(dark, animate);
+        if (fontBrowserWin !is null)
+            fontBrowserWin.syncTheme(dark, animate);
         uiRebuild();
     }
 
@@ -1488,7 +1539,14 @@ class DevCenterApp
             return helpersPanel !is null ? helpersPanel.build() : Muted("Loading…");
         case Page.fonts:
             if (fontPreviewPanel is null)
+            {
                 fontPreviewPanel = new FontPreviewPanel(dataRootPath);
+                fontPreviewPanel.getSelectedProjectPath = () @trusted => selectedRepoPath;
+                fontPreviewPanel.onUiFontChanged = (string face) @trusted {
+                    uiSettings.uiFontFamily = face;
+                    rebuildAllWindows();
+                };
+            }
             return fontPreviewPanel.build();
         case Page.chatSearch:
             if (chatSearchPanel is null)
@@ -1519,20 +1577,34 @@ class DevCenterApp
 
     private const(ubyte)[] homeCardBackdrop(size_t target, bool dark) @trusted
     {
-        const key = (cast(ulong) target << 1) | (dark ? 1UL : 0UL);
+        import dew.raster : lin12ToSrgb, srgbToLin12;
+
+        const accent = kitTokens().colors.accent;
+        const cardBg = kitTokens().colors.cardBackground;
+        const ulong colorKey = (cast(ulong) accent.r << 40) | (cast(ulong) accent.g << 32)
+            | (cast(ulong) accent.b << 24) | (cast(ulong) cardBg.r << 16)
+            | (cast(ulong) cardBg.g << 8) | cast(ulong) cardBg.b;
+        const ulong key = colorKey ^ (cast(ulong) target * 0x9E3779B97F4A7C15UL) ^ (dark ? 1UL : 0UL);
         if (auto p = key in _homeBackdropCache)
             return *p;
-        // Seamless 256x128 periodic pattern (integer 2*PI harmonics in both X & Y so ImageFit.tile has zero seams).
+        // Seamless 256x128 periodic pattern pre-baked opaque onto `cardBackground` in linear sRGB
+        // so both GPU (no double overdraw / skip fillRoundedRect) and CPU (opaque memcpy fast path) win.
         enum uint bw = 256;
         enum uint bh = 128;
         enum float tau = 2.0f * cast(float) PI;
         auto buf = new ubyte[bw * bh * 4];
-        const accent = kitTokens().colors.accent;
         const float phaseA = cast(float)((target * 53) % 100) / 100.0f * tau;
         const float phaseB = cast(float)((target * 29 + 17) % 100) / 100.0f * tau;
         const int freqX1 = 1 + cast(int)(target % 2);
         const int freqY1 = 1 + cast(int)((target + 1) % 2);
         const int diagFreq = 2 + cast(int)(target % 3);
+
+        const uint bgLr = srgbToLin12[cardBg.r];
+        const uint bgLg = srgbToLin12[cardBg.g];
+        const uint bgLb = srgbToLin12[cardBg.b];
+        const uint acLr = srgbToLin12[accent.r];
+        const uint acLg = srgbToLin12[accent.g];
+        const uint acLb = srgbToLin12[accent.b];
 
         for (uint y = 0; y < bh; y++)
         {
@@ -1545,17 +1617,19 @@ class DevCenterApp
                 const float wx1 = sin(tau * freqX1 * fx + phaseA);
                 const float wx2 = cos(tau * 2.0f * fx + phaseB);
 
-                // Smooth interference field + subtle periodic diagonal wave ribbon
                 const float field = 0.5f + 0.25f * wx1 * wy1 + 0.15f * (wx2 + wy2) * 0.5f;
                 const float diag = sin(tau * (diagFreq * fx + fy) + phaseA);
                 const float ribbon = diag > 0.72f ? ((diag - 0.72f) / 0.28f) * 0.32f : 0.0f;
                 const float intensity = clamp(field * 0.65f + ribbon, 0.0f, 1.0f);
+                const float effA = 0.22f * intensity;
+                const uint sa = cast(uint)(effA * 255.0f + 0.5f);
+                const uint invA = 255u - sa;
 
                 const idx = (y * bw + x) * 4;
-                buf[idx + 0] = accent.r;
-                buf[idx + 1] = accent.g;
-                buf[idx + 2] = accent.b;
-                buf[idx + 3] = cast(ubyte)(intensity * 255.0f);
+                buf[idx + 0] = lin12ToSrgb[(acLr * sa + bgLr * invA + 127u) / 255u];
+                buf[idx + 1] = lin12ToSrgb[(acLg * sa + bgLg * invA + 127u) / 255u];
+                buf[idx + 2] = lin12ToSrgb[(acLb * sa + bgLb * invA + 127u) / 255u];
+                buf[idx + 3] = 255;
             }
         }
         _homeBackdropCache[key] = buf;
@@ -1574,7 +1648,6 @@ class DevCenterApp
 
     private Widget homeCard(string title, string body, size_t target, float wrapW, bool external = false)
     {
-        const textWrap = wrapW > 70f ? wrapW - 58f : wrapW;
         Widget[] titleKids = [Label(title, LabelStyle.headline)];
         if (external)
             titleKids ~= Badge("External ↗", BadgeVariant.outline);
@@ -1585,20 +1658,40 @@ class DevCenterApp
                     .width(50).alignItems(AlignItems.Center).paddingXY(2, 4),
                 VStack(
                     HStack(titleKids).spacing(8).alignItems(AlignItems.Center).width(Length.percent(100)),
-                    Para(body, LabelStyle.secondary, textWrap)
+                    Para(body, LabelStyle.secondary).width(Length.percent(100))
                 ).spacing(6).flexGrow(1).alignItems(AlignItems.Stretch)
             )
             .spacing(14)
             .padding(18)
             .alignItems(AlignItems.Center)
             .width(Length.percent(100))
-            .backgroundImage(homeCardBackdrop(target, isDark), 256, 128, 0.22f, ImageFit.tile, 0.5f, 0.5f, 1.0f)
+            .backgroundImage(homeCardBackdrop(target, isDark), 256, 128, 1.0f, ImageFit.tile, 0.5f, 0.5f, 1.0f)
             .focusable()
             .focusKey(homeCardFocusKey(target))
             .cursor(CursorShape.Pointer)
             .onClick(makeHomeCardClick(target))
         );
         return hintSurface(inner, SurfaceRole.card, true);
+    }
+
+    private bool shouldRebuildForResize(float prevW, float prevH, float newW, float newH) @trusted
+    {
+        if (topModal() !is null || app.overlays.isOpen())
+            return true;
+        if (page != Page.home)
+            return true;
+        static bool crossed(float a, float b, float bp) @safe @nogc pure nothrow
+        {
+            return (a >= bp) != (b >= bp);
+        }
+        const float prevContent = prevW - sidebarWidthPx - 1f - 2f * pagePaddingPx;
+        const float newContent = newW - sidebarWidthPx - 1f - 2f * pagePaddingPx;
+        if (crossed(prevContent, newContent, 760f))
+            return true;
+        foreach (bp; [780f, 820f, 860f, 980f])
+            if (crossed(prevW, newW, bp))
+                return true;
+        return false;
     }
 
     private Widget buildHome()
@@ -1685,6 +1778,8 @@ class DevCenterApp
             selectedOwner = r.owner;
             selectedRepoPath = r.fullPath;
             repoTab = 0;
+            if (fontBrowserWin !is null)
+                fontBrowserWin.syncSelectedProject();
             nav.updateCrumbs(crumbsForPage(Page.browse));
             uiRebuild();
         };
@@ -2408,6 +2503,9 @@ private int runApp(string[] args)
             }
             return false;
         };
+        dc.host.shouldRebuildOnResize = (float pw, float ph, float nw, float nh) @trusted {
+            return dc.shouldRebuildForResize(pw, ph, nw, nh);
+        };
         dc.host.onKeyPre = (KeyEvent ev) {
             if (ev.key == "Escape" && topModal() !is null && !dc.standalone)
             {
@@ -2434,6 +2532,8 @@ private int runApp(string[] args)
             }
             if (dc.settingsWin !is null)
                 dc.settingsWin.close();
+            if (dc.fontBrowserWin !is null)
+                dc.fontBrowserWin.close();
         };
         const title = specialized ? specializedModeTitle(la) : "DevCentr Vibrato";
         if (!dc.host.create(title, specialized ? 760 : 1280, specialized ? 620 : 820, WindowChromeMode.rimless))
@@ -2787,18 +2887,45 @@ private int benchmarkCli(DevCenterApp dc) @trusted
     const scrollMs = cast(double)(MonoTime.currTime - s0).total!"usecs" / 1000.0 / 60.0;
 
     const r0 = MonoTime.currTime;
+    float prevW = 1280.0f;
+    float prevH = 820.0f;
     foreach (f; 0 .. 30)
     {
         const float w = 1100.0f + (f % 15) * 32.0f;
         dc.app.dew.resize(w, 820.0f);
-        dc.app.rebuild();
-        fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        if (dc.shouldRebuildForResize(prevW, prevH, w, 820.0f))
+        {
+            dc.app.rebuild();
+            fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        }
+        prevW = w;
         layoutTree(dc.app.dew.ui.store, dc.app.dew.root, w, 820.0f);
         dc.app.markLayoutValid();
         dc.app.frame(0);
     }
     const resizeMs = cast(double)(MonoTime.currTime - r0).total!"usecs" / 1000.0 / 30.0;
-    writeln("VIBRATO_BENCH cpu_scroll_ms_per_frame=", scrollMs, " cpu_resize_ms_per_frame=", resizeMs);
+
+    const r2_0 = MonoTime.currTime;
+    foreach (f; 0 .. 30)
+    {
+        const float w = 1020.0f + (f % 15) * 30.0f;
+        const float h = 680.0f + (f % 10) * 26.0f;
+        dc.app.dew.resize(w, h);
+        if (dc.shouldRebuildForResize(prevW, prevH, w, h))
+        {
+            dc.app.rebuild();
+            fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        }
+        prevW = w;
+        prevH = h;
+        layoutTree(dc.app.dew.ui.store, dc.app.dew.root, w, h);
+        dc.app.markLayoutValid();
+        dc.app.frame(0);
+    }
+    const resize2Ms = cast(double)(MonoTime.currTime - r2_0).total!"usecs" / 1000.0 / 30.0;
+    writeln("VIBRATO_BENCH cpu_scroll_ms_per_frame=", scrollMs,
+        " cpu_resize_ms_per_frame=", resizeMs,
+        " cpu_resize_2axis_ms_per_frame=", resize2Ms);
 
     version (Windows)
     {
@@ -2806,6 +2933,14 @@ private int benchmarkCli(DevCenterApp dc) @trusted
         setUiHost(winHost);
         if (winHost.create("Vibrato Bench", 1280, 820, WindowChromeMode.rimless))
         {
+            dc.app.scrollbars.smoothWheelEnabled = false;
+            dc.app.dew.resize(1280, 820);
+            dc.app.rebuild();
+            fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+            layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280, 820);
+            dc.app.markLayoutValid();
+            dc.app.frame(0); // Warm GPU caches
+
             const g0 = MonoTime.currTime;
             foreach (f; 0 .. 60)
             {
@@ -2815,20 +2950,46 @@ private int benchmarkCli(DevCenterApp dc) @trusted
             const gpuScrollMs = cast(double)(MonoTime.currTime - g0).total!"usecs" / 1000.0 / 60.0;
 
             const gr0 = MonoTime.currTime;
+            float gPrevW = 1280.0f;
+            float gPrevH = 820.0f;
             foreach (f; 0 .. 30)
             {
                 const float w = 1100.0f + (f % 15) * 32.0f;
                 dc.app.dew.resize(w, 820.0f);
-                dc.app.rebuild();
-                fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+                if (dc.shouldRebuildForResize(gPrevW, gPrevH, w, 820.0f))
+                {
+                    dc.app.rebuild();
+                    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+                }
+                gPrevW = w;
                 layoutTree(dc.app.dew.ui.store, dc.app.dew.root, w, 820.0f);
                 dc.app.markLayoutValid();
                 dc.app.frame(0);
             }
             const gpuResizeMs = cast(double)(MonoTime.currTime - gr0).total!"usecs" / 1000.0 / 30.0;
+
+            const gr2_0 = MonoTime.currTime;
+            foreach (f; 0 .. 30)
+            {
+                const float w = 1020.0f + (f % 15) * 30.0f;
+                const float h = 680.0f + (f % 10) * 26.0f;
+                dc.app.dew.resize(w, h);
+                if (dc.shouldRebuildForResize(gPrevW, gPrevH, w, h))
+                {
+                    dc.app.rebuild();
+                    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+                }
+                gPrevW = w;
+                gPrevH = h;
+                layoutTree(dc.app.dew.ui.store, dc.app.dew.root, w, h);
+                dc.app.markLayoutValid();
+                dc.app.frame(0);
+            }
+            const gpuResize2Ms = cast(double)(MonoTime.currTime - gr2_0).total!"usecs" / 1000.0 / 30.0;
             writeln("VIBRATO_BENCH active_renderer=", winHost.rendererKind(),
                 " active_scroll_ms_per_frame=", gpuScrollMs,
-                " active_resize_ms_per_frame=", gpuResizeMs);
+                " active_resize_ms_per_frame=", gpuResizeMs,
+                " active_resize_2axis_ms_per_frame=", gpuResize2Ms);
         }
     }
     return 0;
@@ -3006,6 +3167,7 @@ private int selfTest(DevCenterApp dc)
 import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
+import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
 import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;

@@ -14,8 +14,8 @@
             "repository": "git+https://github.com/dev-centr/app-essentials.git",
             "version": "ea359818b357652d000018c0b19161c1534e892d"
         },
-        "dui": "~>0.1.16",
-        "dew": "~>0.1.18",
+        "dui": "~>0.1.18",
+        "dew": "~>0.1.19",
         "script-runtime-d": {
             "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",
             "version": "275258cd338351df9d858f32b6bcb3a337925387"

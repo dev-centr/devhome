@@ -1,5 +1,14 @@
 = Changelog
 
+== 2026-12-19 (0.3.5)
+
+=== Zero-stretch DX12 resize, Settings polish, Font Browser window & smooth wheel scroll
+
+* Adopted `vello-d 0.1.7`, `dew 0.1.19`, and `dui 0.1.18`: native Windows DX12 `IDXGISwapChain3` (`DXGI_SCALING_NONE`, synced background color, 256px-bucketed swapchain/target textures, GPU image cache override), O(1) subtree layout & text-wrap interval caching, lazy OS font loading with variable-font bold weight, and opaque pre-baked Home card backdrops with resize-rebuild short-circuiting for fast zero-stretch 2-axis resizes.
+* Polished the Settings window: enabled GPU Vello rendering and 2D grayscale anti-aliasing for 18px+ display titles, removed the redundant `Done` button, made code font and terminal shell changes instant-apply without manual Save buttons, moved search icons inside search/filter inputs, and updated placeholders to `"Find <Topic> settings…"`.
+* Moved the **Font Browser** into a separate window (`DevCentrVibratoFontBrowserWindow`) with real OS typeface rendering, `"Install to Machine"`, and active-project-gated `"Install to Project"` stack-tailored setup instructions.
+* Enabled 0.1s (100ms) linear smooth wheel-scroll transitions across interactive windows.
+
 == 2026-12-17 (0.3.1)
 
 === Host ClearType rendering policy, Lucide chrome icons, double-click fix & zero resize FOUC

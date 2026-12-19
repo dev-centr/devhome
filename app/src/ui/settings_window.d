@@ -51,25 +51,25 @@ struct SettingsTopicMeta
 static immutable SettingsTopicMeta[settingsTopicCount] settingsTopics = [
     SettingsTopicMeta(SettingsTopic.workspace, "Workspace",
         "Repository root directory and catalog source repositories.",
-        "Filter Workspace settings…"),
+        "Find Workspace settings…"),
     SettingsTopicMeta(SettingsTopic.appearance, "Appearance",
         "Color theme, UI zoom scaling, scrollbar behavior, and layout inspector.",
-        "Filter Appearance settings…"),
+        "Find Appearance settings…"),
     SettingsTopicMeta(SettingsTopic.rendering, "Rendering",
         "Font smoothing and 2D vector anti-aliasing policies with live preview.",
-        "Filter Rendering settings…"),
+        "Find Rendering settings…"),
     SettingsTopicMeta(SettingsTopic.fonts, "Fonts",
-        "Terminal and code monospace typeface, installation status, and Font Lab.",
-        "Filter Fonts settings…"),
+        "Terminal and code monospace typeface, installation status, and Font Browser.",
+        "Find Fonts settings…"),
     SettingsTopicMeta(SettingsTopic.terminal, "Terminal",
         "Preferred repository shell and environment-refresh execution behavior.",
-        "Filter Terminal settings…"),
+        "Find Terminal settings…"),
     SettingsTopicMeta(SettingsTopic.system, "System Integration",
         "File manager context menu entries and per-user desktop installation.",
-        "Filter System Integration settings…"),
+        "Find System Integration settings…"),
     SettingsTopicMeta(SettingsTopic.updates, "Updates & Diagnostics",
         "Application version, update feeds, probe logs, debug bundle, and log files.",
-        "Filter Updates & Diagnostics…"),
+        "Find Updates & Diagnostics settings…"),
 ];
 
 const(IconGlyph)* settingsTopicIcon(SettingsTopic topic) @trusted
@@ -325,6 +325,8 @@ final class SettingsWindowController
     bool testForceRimlessChrome;
 
     private string _prevGlobalQuery;
+    private size_t _appliedFontIndex;
+    private size_t _appliedShellIndex;
     private string _lastFeedbackSeen;
 
     private static immutable string[] fontFaces = [
@@ -363,6 +365,7 @@ final class SettingsWindowController
                 if (f == face)
                     fi = i;
             fontIndex = fi;
+            _appliedFontIndex = fi;
         }
         if (bindings.getTerminalShell !is null)
         {
@@ -372,6 +375,7 @@ final class SettingsWindowController
                 if (s == sh)
                     si = i;
             shellIndex = si;
+            _appliedShellIndex = si;
         }
         if (bindings.getAutoCheckUpdates !is null)
             autoCheckState = bindings.getAutoCheckUpdates();
@@ -524,9 +528,9 @@ final class SettingsWindowController
                 }
                 return false;
             };
-            // Use CPU GDI backend on the secondary Settings window so multi-window swapchains never contend on GPU.
+            // Use GPU Vello backend on Settings for smooth variable-weight display titles & fast resize.
             if (host.create("DevCentr Vibrato — Settings", 1040, 720, WindowChromeMode.rimless,
-                    "DevCentrVibratoSettingsWindow", cast(HWND) ownerHwnd, false))
+                    "DevCentrVibratoSettingsWindow", cast(HWND) ownerHwnd, true))
             {
                 if (bindings.getIsDark !is null)
                     host.themeChanged(bindings.getIsDark());
@@ -594,6 +598,22 @@ final class SettingsWindowController
             }
         }
 
+        // Instant-apply font choice & terminal shell changes (no manual Save button required).
+        if (fontIndex.value != _appliedFontIndex)
+        {
+            _appliedFontIndex = fontIndex.value;
+            const face = fontFaces[fontIndex.value < fontFaces.length ? fontIndex.value : 0];
+            if (bindings.onSaveCodeFont !is null)
+                bindings.onSaveCodeFont(face);
+        }
+        if (shellIndex.value != _appliedShellIndex)
+        {
+            _appliedShellIndex = shellIndex.value;
+            const picked = shellIndex.value < shellItems.length ? shellItems[shellIndex.value] : "auto";
+            if (bindings.onSaveTerminalShell !is null)
+                bindings.onSaveTerminalShell(picked);
+        }
+
         const gq = globalSearch.value.strip;
         if (gq != _prevGlobalQuery)
         {
@@ -644,7 +664,6 @@ final class SettingsWindowController
                 if (bindings.onSetThemePref !is null && bindings.getIsDark !is null)
                     bindings.onSetThemePref(bindings.getIsDark() ? "light" : "dark");
             }),
-            Btn("Done", () @trusted { close(); }, ButtonVariant.secondary),
         ];
 
         WindowChromeMode mode = WindowChromeMode.native_;
@@ -694,11 +713,8 @@ final class SettingsWindowController
     private Widget buildTopicPanel(float w, string gq, const size_t[settingsTopicCount] topicCounts,
         size_t totalMatches) @trusted
     {
-        Widget searchBox = HStack(
-            VectorIcon(lucideSearch(), 14),
-            VStack(Field(&globalSearch, "Search all settings…").focusKey("settings:global-search"))
-                .flexGrow(1).alignItems(AlignItems.Stretch),
-        ).spacing(6).alignItems(AlignItems.Center).width(Length.percent(100));
+        Widget searchBox = SearchField_(&globalSearch, "Find all settings…")
+            .focusKey("settings:global-search").width(Length.percent(100));
 
         Widget[] searchKids = [searchBox];
         if (gq.length)
@@ -759,7 +775,7 @@ final class SettingsWindowController
         string desc = allMode
             ? ("Showing settings across all topics matching \"" ~ gq ~ "\".")
             : settingsTopics[tIdx].description;
-        string placeholder = allMode ? "Refine results…" : settingsTopics[tIdx].searchPlaceholder;
+        string placeholder = allMode ? "Find matching settings…" : settingsTopics[tIdx].searchPlaceholder;
 
         auto filtered = filterSettingsMeta(gq, allMode, activeTopic, sq);
         size_t poolCount = 0;
@@ -768,8 +784,7 @@ final class SettingsWindowController
                 poolCount++;
 
         Widget[] filterRowKids = [
-            VectorIcon(lucideSearch(), 14),
-            VStack(Field(&subpageSearch[tIdx], placeholder).focusKey("settings:subpage-search"))
+            VStack(SearchField_(&subpageSearch[tIdx], placeholder).focusKey("settings:subpage-search"))
                 .flexGrow(1).alignItems(AlignItems.Stretch),
         ];
         if (sq.length)
@@ -979,9 +994,6 @@ final class SettingsWindowController
                         if (bindings.onToggleLigatures !is null) bindings.onToggleLigatures(on);
                     }),
                     Actions(
-                        Act("Save Font Choice", () @trusted {
-                            if (bindings.onSaveCodeFont !is null) bindings.onSaveCodeFont(selectedFace);
-                        }, ButtonVariant.accent),
                         Act(installing ? "Installing…" : "Install Selected Font", () @trusted {
                             if (bindings.onInstallFont !is null) bindings.onInstallFont(selectedFace);
                         }, ButtonVariant.secondary, installing || !hasSb || hint.length > 0),
@@ -1001,11 +1013,7 @@ final class SettingsWindowController
                     ComboBox(cast(const(char)[][]) shellItems, shellIndex, shellOpen, "Shell"),
                     Toggle("Env refresh: inject and run (skip Enter)", autoRun, (bool on) @trusted {
                         if (bindings.onToggleEnvRefreshAutoRun !is null) bindings.onToggleEnvRefreshAutoRun(on);
-                    }),
-                    Row(PrimaryBtn("Save Terminal Settings", () @trusted {
-                        auto picked = shellIndex.value < shellItems.length ? shellItems[shellIndex.value] : "auto";
-                        if (bindings.onSaveTerminalShell !is null) bindings.onSaveTerminalShell(picked);
-                    }))
+                    })
                 ));
             }
 

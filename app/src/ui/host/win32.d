@@ -18,7 +18,7 @@ import dui;
 import dew.cache : ResampledImageCache;
 import dew.raster;
 import dew.resample : ImageFit, ResampleContext;
-import dew.backend.font : registerUiFontFamily, setUiFont;
+import dew.backend.font : registerUiFontFamily, setDefaultUiFontFamily, setUiFont;
 import dew.backend.vello_backend : VelloRenderBackend;
 import dew.screenshot : ScreenshotBackend, encodeRgbaToPng;
 import ui.context;
@@ -41,6 +41,7 @@ private enum UINT WM_MBUTTONDOWN_ = 0x0207;
 private enum UINT WM_MBUTTONUP_ = 0x0208;
 private enum UINT WM_XBUTTONDOWN_ = 0x020B;
 private enum UINT WM_XBUTTONUP_ = 0x020C;
+private enum UINT WM_EXITSIZEMOVE_ = 0x0232;
 private enum UINT WM_DPICHANGED_ = 0x02E0;
 private enum UINT WM_APPCOMMAND_ = 0x0319;
 private enum UINT WM_COPYDATA_ = 0x004A;
@@ -375,6 +376,14 @@ void setDefaultUiFont(string family) @trusted nothrow
 {
     gUserUiFontOverride = family;
     gDefaultUiFont = family.length ? family : null;
+    try
+    {
+        if (family.length)
+            setDefaultUiFontFamily(family);
+    }
+    catch (Exception)
+    {
+    }
     foreach (ref pair; gDefaultFontCache)
     {
         foreach (ref f; pair)
@@ -447,7 +456,12 @@ private HFONT fontFor(int px, bool bold, const(char)[] family = null) @trusted @
         px = 512;
     if (gResolvedFontQuality < 0)
         gResolvedFontQuality = resolveWin32FontQuality(gFontSmoothingMode);
-    const qual = gResolvedFontQuality;
+    // GDI ClearType applies horizontal-only subpixel smoothing (zero vertical AA), which looks jagged
+    // on 18px+ display titles (e.g. Settings headers). Use 2D grayscale AA for large headings.
+    int qual = gResolvedFontQuality;
+    if (px >= 18 && (gFontSmoothingMode == FontSmoothingMode.osDefault
+            || gFontSmoothingMode == FontSmoothingMode.subpixel))
+        qual = ANTIALIASED_QUALITY_;
     if (!family.length && px <= 256)
     {
         auto cached = gDefaultFontCache[px][bold ? 1 : 0];
@@ -1218,6 +1232,8 @@ final class Win32Host : UiHost
     bool delegate(float dtMs) onAnimTick;
     /// Optional hook run right after layoutTree (e.g. deep-link scroll-to-anchor); return true to re-layout.
     bool delegate() onPostLayout;
+    /// Optional predicate controlling whether resize between `(prevW, prevH)` and `(newW, newH)` requires a tree rebuild.
+    bool delegate(float prevW, float prevH, float newW, float newH) @trusted shouldRebuildOnResize;
     /// Called when a second instance activates this main window (with optional `launchPayload`).
     void delegate(string payload) @trusted onActivateFromSecondInstance;
     /// Called after this window has been destroyed.
@@ -1383,6 +1399,8 @@ final class Win32Host : UiHost
         }
 
         app.dew.backend = activeBackend;
+        app.scrollbars.smoothWheelEnabled = true;
+        app.scrollbars.smoothWheelDurationMs = 100.0f;
         if (app !is null)
             syncWindowBackground(app.theme.current.colors.windowBackground);
         syncSize();
@@ -1400,7 +1418,13 @@ final class Win32Host : UiHost
         if (backend !is null)
             backend.clearColor = col;
         if (velloBackend !is null)
-            velloBackend.clearColor = col;
+        {
+            try
+                velloBackend.setBackgroundColor(col);
+            catch (Exception)
+            {
+            }
+        }
         if (bgBrush !is null && syncedBg.r == col.r && syncedBg.g == col.g && syncedBg.b == col.b && syncedBg.a == col.a)
             return;
         syncedBg = col;
@@ -1644,7 +1668,7 @@ final class Win32Host : UiHost
         if (hwnd !is null && !animTimerActive)
         {
             lastFrameTick = GetTickCount64();
-            SetTimer(hwnd, TIMER_ANIM, 16, null);
+            SetTimer(hwnd, TIMER_ANIM, 8, null);
             animTimerActive = true;
         }
     }
@@ -1665,7 +1689,7 @@ final class Win32Host : UiHost
         if (need && !animTimerActive)
         {
             lastFrameTick = GetTickCount64();
-            SetTimer(hwnd, TIMER_ANIM, 16, null);
+            SetTimer(hwnd, TIMER_ANIM, 8, null);
             animTimerActive = true;
         }
         else if (!need && animTimerActive)
@@ -1724,10 +1748,15 @@ final class Win32Host : UiHost
         GetClientRect(hwnd, &rc);
         const pw = max(1, rc.right - rc.left);
         const ph = max(1, rc.bottom - rc.top);
+        const float prevW = app.dew.width;
+        const float prevH = app.dew.height;
         gMeasureScale = effectiveScale();
         backend.overlayScale = effectiveScale();
         app.dew.syncFromFramebuffer(pw, ph, ScaleFactor.uniform(scale));
-        app.requestRebuild();
+        const float newW = app.dew.width;
+        const float newH = app.dew.height;
+        if (shouldRebuildOnResize is null || shouldRebuildOnResize(prevW, prevH, newW, newH))
+            app.requestRebuild();
     }
 
     private void runQueue() @trusted
@@ -2123,10 +2152,12 @@ final class Win32Host : UiHost
             if (app !is null && wp != SIZE_MINIMIZED)
             {
                 syncSize();
-                invalidate();
-                if (GetTickCount64() - lastFrameTick >= 8)
-                    UpdateWindow(hwnd);
+                RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
             }
+            return 0;
+        case WM_EXITSIZEMOVE_:
+            if (usingGpuBackend && velloBackend !is null)
+                velloBackend.trimResizeBuffers();
             return 0;
         case WM_DPICHANGED_:
             {
@@ -2373,7 +2404,7 @@ final class Win32Host : UiHost
             if (wp == TIMER_ANIM)
             {
                 const bool moreApp = app.tickAnimations();
-                const bool moreExtra = onAnimTick !is null && onAnimTick(16f);
+                const bool moreExtra = onAnimTick !is null && onAnimTick(8f);
                 if (moreApp || app.hasActiveAnimations() || moreExtra)
                     invalidate();
                 else
