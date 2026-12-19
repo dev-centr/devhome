@@ -40,6 +40,7 @@ import modules.infra.ui : InfraDiscoveryPanel, openUrlInBrowser;
 import modules.infra.self_update;
 import modules.infra.os_open : launchDetached;
 import modules.infra.console_attach : attachParentConsoleIfAny;
+import modules.infra.ui_probe : VibratoProbeBridge, VibratoProbeHost, uiRemoteControlEnabled, uiTestProbeEnabled;
 import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
 import modules.toolchain_advisor.cache : ToolchainAdvisorCache;
 import modules.toolchain_advisor.settings : loadAdvisorSettings;
@@ -211,6 +212,7 @@ class DevCenterApp
     string pendingOpenPath;
     bool pendingOpenHelpers;
     string pendingHelperId;
+    VibratoProbeHost probeHost;
 
     this()
     {
@@ -2062,8 +2064,18 @@ private int runApp(string[] args)
         runInteractionRegressionChecks();
         return 0;
     }
+    if (args.canFind("--probe-test"))
+    {
+        runProbeRegressionChecks();
+        return 0;
+    }
     if (args.canFind("--dump-tree"))
         return dumpTreeCli(dc);
+
+    string probeUri = environment.get("VIBRATO_PROBE_URI");
+    foreach (a; args)
+        if (a.length > 8 && a[0 .. 8] == "--probe=")
+            probeUri = a[8 .. $];
 
     version (Windows)
     {
@@ -2178,6 +2190,11 @@ private int runApp(string[] args)
             return false;
         };
         dc.host.onClosed = () @trusted {
+            if (dc.probeHost !is null)
+            {
+                dc.probeHost.stop();
+                dc.probeHost = null;
+            }
             if (dc.settingsWin !is null)
                 dc.settingsWin.close();
         };
@@ -2196,6 +2213,33 @@ private int runApp(string[] args)
             dc.standalone = true;
         }
         dc.host.show();
+        if (probeUri.length)
+        {
+            static if (uiRemoteControlEnabled)
+            {
+                try
+                {
+                    auto bridge = makeVibratoProbeBridge(dc, true);
+                    dc.probeHost = new VibratoProbeHost(bridge.makeService());
+                    const bound = dc.probeHost.start(probeUri);
+                    logInfo("Vibrato UI probe listening on " ~ bound);
+                }
+                catch (Exception ex)
+                {
+                    logWarning("Failed to start Vibrato UI probe on " ~ probeUri ~ ": " ~ ex.msg);
+                }
+            }
+            else
+                logWarning("Ignoring --probe=" ~ probeUri ~ " (remote control disabled by DewNoRemote/ProtorpcNoNetwork)");
+        }
+        scope (exit)
+        {
+            if (dc.probeHost !is null)
+            {
+                dc.probeHost.stop();
+                dc.probeHost = null;
+            }
+        }
         if (!specialized)
             dc.startBackgroundWork();
         return dc.host.run();
@@ -2823,6 +2867,133 @@ private void runInteractionRegressionChecks() @trusted
     assert(dc.app.scrollbars.tickAutoScroll(dc.app.dew.ui.store, 16.0f));
     assert(dc.app.pointer(mouseDown(sv.x + 200, sv.y + 220, PointerButton.Left)));
     assert(!dc.app.scrollbars.isAutoScrolling());
+
+    runProbeRegressionChecks();
+}
+
+private VibratoProbeBridge* makeVibratoProbeBridge(DevCenterApp dc, bool marshalToUiThread) @trusted
+{
+    auto bridge = new VibratoProbeBridge();
+    bridge.app = &dc.app;
+    bridge.appTitle = "DevCentr Vibrato";
+    bridge.appVersion = vibratoVersion;
+    bridge.marshalToUiThread = marshalToUiThread;
+    bridge.getThemeMode = () @safe => dc.isDark ? "dark" : "light";
+    bridge.setDarkMode = (bool dark) @trusted { dc.applyTheme(dark, false); };
+    bridge.onNavigate = (string target) @trusted {
+        const key = target.toLower.strip;
+        foreach (i, label; pageLabels)
+        {
+            if (label.toLower == key || to!string(cast(Page) i).toLower == key
+                || ("nav." ~ to!string(cast(Page) i).toLower) == key
+                || ("nav:" ~ to!string(cast(Page) i).toLower) == key)
+            {
+                dc.showPage(i);
+                return true;
+            }
+        }
+        return false;
+    };
+    bridge.renderFrame = () @trusted {
+        dc.app.rebuild();
+        fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        layoutTree(dc.app.dew.ui.store, dc.app.dew.root, dc.app.dew.width, dc.app.dew.height);
+        dc.app.frame(0);
+    };
+    return bridge;
+}
+
+private void runProbeRegressionChecks() @trusted
+{
+    import protorpc.probe : AuditLayoutResponse, ProbePingResponse, UiCommand, UiCommandKind,
+        UiCommandResult, UiProbeClient, UiSnapshot;
+    import protorpc.router : connect;
+    import std.process : thisProcessID;
+    import ui.host.headless : HeadlessHost;
+
+    auto host = new HeadlessHost();
+    host.width = 1280;
+    host.height = 720;
+    setUiHost(host);
+    setTextMeasure(&defaultTextMeasure);
+    auto dc = new DevCenterApp();
+    dc.testForceRimlessChrome = true;
+    dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.initNavigation();
+    dc.app.dew.resize(1280, 720);
+    dc.app.rebuild();
+    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280, 720);
+    dc.app.frame(0);
+
+    auto bridge = makeVibratoProbeBridge(dc, false);
+    auto probeHost = new VibratoProbeHost(bridge.makeService());
+    enum memUri = "mem://vibrato-probe-regression";
+    probeHost.start(memUri);
+    scope (exit)
+        probeHost.stop();
+
+    auto client = new UiProbeClient(connect(memUri));
+
+    ProbePingResponse pingResp;
+    assert(client.ping(pingResp).isOk);
+    assert(pingResp.appTitle == "DevCentr Vibrato");
+    static if (uiTestProbeEnabled)
+        assert(pingResp.testProbeEnabled);
+
+    UiSnapshot snap;
+    assert(client.getSnapshot(snap).isOk);
+    assert(snap.root.children.length > 0);
+
+    UiCommandResult clickRes;
+    assert(client.clickAnchor("nav:infra", clickRes).isOk);
+    assert(clickRes.accepted);
+    assert(dc.page == Page.infra);
+
+    UiCommand navCmd;
+    navCmd.kind = UiCommandKind.navigate;
+    navCmd.text = "home";
+    UiCommandResult navRes;
+    assert(client.dispatch(navCmd, navRes).isOk);
+    assert(navRes.accepted);
+    assert(dc.page == Page.home);
+
+    UiCommand themeCmd;
+    themeCmd.kind = UiCommandKind.setTheme;
+    themeCmd.text = "dark";
+    UiCommandResult themeRes;
+    assert(client.dispatch(themeCmd, themeRes).isOk);
+    assert(themeRes.accepted);
+    assert(dc.isDark);
+
+    AuditLayoutResponse auditResp;
+    assert(client.auditLayout(auditResp).isOk);
+
+    static if (uiRemoteControlEnabled)
+    {
+        version (Windows)
+        {
+            import core.thread : Thread;
+            import core.time : msecs;
+
+            const pipeName = "vibrato-probe-regression-" ~ to!string(thisProcessID);
+            auto pipeHost = new VibratoProbeHost(bridge.makeService());
+            pipeHost.start("pipe://" ~ pipeName);
+            scope (exit)
+                pipeHost.stop();
+            Thread.sleep(50.msecs);
+
+            auto tr = connect("auto://" ~ pipeName);
+            scope (exit)
+                tr.close();
+            assert(tr.isLocal());
+            auto pipeClient = new UiProbeClient(tr);
+            ProbePingResponse pp;
+            auto ppRes = pipeClient.ping(pp);
+            assert(ppRes.isOk, "Vibrato pipe ping failed: " ~ ppRes.message);
+            assert(pp.appTitle == "DevCentr Vibrato");
+        }
+    }
 }
 
 unittest

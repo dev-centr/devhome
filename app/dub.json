@@ -23,6 +23,7 @@
         "tgc": "~>0.2.0",
         "kdl": "~>0.2.0",
         "project-map": "~>0.1.4",
+        "protorpc": "~>0.1.1",
         "context7-submit": {
             "repository": "git+https://github.com/dev-centr/context7-submit.git",
             "version": "52ca70473a0ab87c49d707f7e492425a866faac4"
@@ -60,6 +61,39 @@
                 "src/app.d",
                 "src/helpersd_main.d",
                 "src/ui/host/*.d"
+            ]
+        },
+        {
+            "name": "test-probe",
+            "targetType": "executable",
+            "targetName": "VibratoTestProbe",
+            "mainSourceFile": "src/app.d",
+            "versions": [
+                "Tgc_default",
+                "DewTestProbe",
+                "UiTestProbe"
+            ],
+            "excludedSourceFiles": [
+                "src/compile_catalog.d",
+                "src/helpersd_main.d"
+            ]
+        },
+        {
+            "name": "no-remote",
+            "targetType": "executable",
+            "targetName": "VibratoMinimal",
+            "mainSourceFile": "src/app.d",
+            "versions": [
+                "Tgc_default",
+                "DewNoRemote",
+                "ProtorpcNoNetwork"
+            ],
+            "subConfigurations": {
+                "protorpc": "minimal"
+            },
+            "excludedSourceFiles": [
+                "src/compile_catalog.d",
+                "src/helpersd_main.d"
             ]
         }
     ],
