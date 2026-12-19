@@ -626,7 +626,7 @@ final class SettingsWindowController
         auto rightPane = buildRightPane(gq, topicCounts, totalGlobalMatches);
 
         auto body = HStack(leftPanel, Separator(true), rightPane)
-            .flexGrow(1).alignItems(AlignItems.Stretch).width(Length.percent(100));
+            .flexGrow(1).clipContent(true).alignItems(AlignItems.Stretch).width(Length.percent(100));
 
         return VStack(buildTitleBar(), Separator(), body)
             .width(Length.percent(100)).height(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -743,7 +743,7 @@ final class SettingsWindowController
                 ScrollArea_("settings-topics", VStack(navRows).spacing(3).alignItems(AlignItems.Stretch)
                     .width(Length.percent(100)), false),
                 Label("Ctrl+K global · Ctrl+F page", LabelStyle.caption)
-            ).spacing(10).padding(12).width(w).alignItems(AlignItems.Stretch),
+            ).spacing(10).padding(12).width(w).height(Length.percent(100)).clipContent(true).alignItems(AlignItems.Stretch),
             SurfaceRole.sidebar
         );
     }
@@ -830,7 +830,7 @@ final class SettingsWindowController
             true);
 
         return VStack(header, Separator(), scrollBody)
-            .spacing(0).flexGrow(1).alignItems(AlignItems.Stretch);
+            .spacing(0).flexGrow(1).height(Length.percent(100)).clipContent(true).alignItems(AlignItems.Stretch);
     }
 
     private Widget buildEntryWidget(string id) @trusted

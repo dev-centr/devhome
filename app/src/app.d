@@ -1160,9 +1160,17 @@ class DevCenterApp
         main ~= ScrollArea_("page", VStack(buildPage()).padding(pagePaddingPx).spacing(16)
             .alignItems(AlignItems.Stretch).width(Length.percent(100)), true);
 
-        auto content = VStack(main).spacing(0).flexGrow(1).alignItems(AlignItems.Stretch);
+        auto content = VStack(main)
+            .spacing(0)
+            .flexGrow(1)
+            .height(Length.percent(100))
+            .clipContent(true)
+            .alignItems(AlignItems.Stretch);
         Widget body = HStack(sidebar, Separator(true), content)
-            .flexGrow(1).alignItems(AlignItems.Stretch).width(Length.percent(100));
+            .flexGrow(1)
+            .clipContent(true)
+            .alignItems(AlignItems.Stretch)
+            .width(Length.percent(100));
 
         return VStack(buildTopBar(), Separator(), body, Separator(), buildStatusBar())
             .width(Length.percent(100)).height(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -1170,9 +1178,10 @@ class DevCenterApp
 
     private Widget buildTopBar()
     {
+        const vw = uiViewportWidth();
         Widget[] leftKids = [
             VectorIcon(&iconVibratoMark, 18),
-            Label("DevCentr Vibrato", LabelStyle.title3),
+            Label(vw < 780f ? "Vibrato" : "DevCentr Vibrato", LabelStyle.title3),
         ];
         Widget[] rightKids;
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
@@ -1181,13 +1190,21 @@ class DevCenterApp
         version (Windows)
         {
             if (!installed)
-                rightKids ~= StyledButton("Install Vibrato", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
+                rightKids ~= StyledButton(vw < 820f ? "Install" : "Install Vibrato", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
         }
-        rightKids ~= Btn("Home", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
-        rightKids ~= Btn("AI Config", () @trusted { showAIConfigDialog(selectedRepoPath); }, ButtonVariant.plain);
-        rightKids ~= Btn("Tasks", () @trusted { showPage(Page.tasks); }, ButtonVariant.plain);
-        rightKids ~= Btn("Help", () @trusted { openHelp(); }, ButtonVariant.plain);
-        rightKids ~= IconLabelButton(&iconFeedback, "Feedback", () @trusted { reportIssue(); }, ButtonVariant.plain);
+        if (vw >= 980f)
+            rightKids ~= Btn("Home", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
+        if (vw >= 860f)
+            rightKids ~= Btn("AI Config", () @trusted { showAIConfigDialog(selectedRepoPath); }, ButtonVariant.plain);
+        if (vw >= 980f)
+        {
+            rightKids ~= Btn("Tasks", () @trusted { showPage(Page.tasks); }, ButtonVariant.plain);
+            rightKids ~= Btn("Help", () @trusted { openHelp(); }, ButtonVariant.plain);
+        }
+        if (vw >= 820f)
+            rightKids ~= IconLabelButton(&iconFeedback, "Feedback", () @trusted { reportIssue(); }, ButtonVariant.plain);
+        else
+            rightKids ~= themedIconButton(ChromeIcon.feedback, () @trusted { reportIssue(); });
         rightKids ~= themedIconButton(isDark ? ChromeIcon.sun : ChromeIcon.moon, () @trusted { toggleTheme(); });
         rightKids ~= themedIconButton(ChromeIcon.settings, () @trusted { openSettingsWindow(); });
 
@@ -1235,47 +1252,156 @@ class DevCenterApp
 
     private Widget buildSidebar(float w)
     {
-        Widget[] items;
+        Widget[] navItems;
         foreach (i, label; pageLabels)
         {
             string text = label;
             if (i == Page.helpers && helpersAttention > 0)
                 text = "Helpers (" ~ to!string(helpersAttention) ~ ")";
-            items ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), i == Page.chatSearch);
+            navItems ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), i == Page.chatSearch);
         }
-        items ~= Spacer();
-        items ~= Separator();
-        items ~= sidebarNavRow(17, "Settings", false, () @trusted { openSettingsWindow(); }, true);
-        return hintSurface(VStack(items).spacing(2).padding(8).width(w).alignItems(AlignItems.Stretch),
-            SurfaceRole.sidebar);
+        auto navList = VStack(navItems)
+            .spacing(2)
+            .paddingXY(10, 2)
+            .width(Length.percent(100))
+            .alignItems(AlignItems.Stretch);
+        auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
+        auto pinnedFooter = VStack(
+            Separator(),
+            sidebarNavRow(17, "Settings", false, () @trusted { openSettingsWindow(); }, true)
+        ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
+
+        return hintSurface(
+            VStack(navScroll, pinnedFooter)
+                .spacing(4)
+                .paddingXY(0, 8)
+                .width(w)
+                .height(Length.percent(100))
+                .clipContent(true)
+                .alignItems(AlignItems.Stretch),
+            SurfaceRole.sidebar
+        );
     }
 
     private Widget buildStatusBar()
     {
         import modules.infra.os_open : openPath;
+        import std.algorithm : max;
 
-        const cr = codeRoot;
-        const cw = getcwd();
-        Widget[] leftKids = [
-            Hyperlink("Code root:", () @trusted { deepLinkToSetting("workspace.code_root"); }),
-            Hyperlink(cr, () @trusted { openPath(cr); }),
-            Label("·   cwd:", LabelStyle.tertiary),
-            Hyperlink(cw, () @trusted { openPath(cw); }),
-        ];
-        Widget[] rightKids;
+        float linkW(string s) @trusted
+        {
+            return measureText(s, 11f, false) + 20f;
+        }
+
+        const float availW = max(120f, uiViewportWidth() - 20f);
+        enum float leftGap = 4f;
+        enum float rightGap = 10f;
+        enum float minCenterGap = 12f;
+        enum float minCwdTextW = 56f;
+        enum float minCrTextW = 48f;
+        enum float minRightTextW = 40f;
+
+        const crFull = codeRoot;
+        const cwFull = getcwd();
+        const crLabel = "Code root:";
+        const cwdLabel = "·   cwd:";
         const z = app.dew.userZoom;
-        if (abs(z - 1.0f) > 0.02f)
-            rightKids ~= Hyperlink(format("Zoom %.0f%%", z * 100f), () @trusted { setAppZoom(1.0f); }, LabelStyle.tertiary, true);
+        const bool showZoom = abs(z - 1.0f) > 0.02f;
+        const string zoomText = showZoom ? format("Zoom %.0f%%", z * 100f) : "";
+        const float zoomW = showZoom ? linkW(zoomText) + rightGap : 0f;
+
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
-        string right = snap.statusMessage.length ? snap.statusMessage : ("DevCentr Vibrato v" ~ vibratoVersion);
-        rightKids ~= Hyperlink(right, () @trusted { openSettingsWindow("settings.updates"); }, LabelStyle.tertiary);
+        const string rightFull = snap.statusMessage.length ? snap.statusMessage : ("DevCentr Vibrato v" ~ vibratoVersion);
+        const string rightShort = "v" ~ vibratoVersion;
+
+        const float crLabelW = linkW(crLabel);
+        const float crFullW = linkW(crFull);
+        const float cwdLabelW = measureText(cwdLabel, 11f, false);
+        const float cwFullW = linkW(cwFull);
+        const float rightFullW = linkW(rightFull);
+        const float rightShortW = linkW(rightShort);
+
+        const float leftFullW = crLabelW + leftGap + crFullW + leftGap + cwdLabelW + leftGap + cwFullW;
+        const float leftNoCwdW = crLabelW + leftGap + crFullW;
+
+        string crText = crFull;
+        string cwText = cwFull;
+        bool showCwd = true;
+        string rightText = rightFull;
+
+        if (leftFullW + minCenterGap + zoomW + rightFullW > availW)
+        {
+            // First try keeping full right status while middle-eliding cwd.
+            const float cwdBudgetFullRight = availW - (leftNoCwdW + leftGap + cwdLabelW + leftGap + minCenterGap + zoomW + rightFullW) - 20f;
+            if (cwdBudgetFullRight >= minCwdTextW)
+            {
+                cwText = elideMiddlePath(cwFull, cwdBudgetFullRight, 11f);
+            }
+            else
+            {
+                // Try shortening the right status label to recover room for cwd.
+                const string rCand = (rightShortW < rightFullW) ? rightShort : rightFull;
+                const float rCandW = linkW(rCand);
+                const float cwdBudgetShortRight = availW - (leftNoCwdW + leftGap + cwdLabelW + leftGap + minCenterGap + zoomW + rCandW) - 20f;
+                if (cwdBudgetShortRight >= minCwdTextW)
+                {
+                    rightText = rCand;
+                    cwText = elideMiddlePath(cwFull, cwdBudgetShortRight, 11f);
+                }
+                else
+                {
+                    // Omit cwd so Code root + right status stay comfortably visible.
+                    showCwd = false;
+                    const float remForCrAndRight = availW - (crLabelW + leftGap + minCenterGap + zoomW);
+                    if (crFullW + rightFullW <= remForCrAndRight)
+                    {
+                        rightText = rightFull;
+                    }
+                    else if (crFullW + rightShortW <= remForCrAndRight)
+                    {
+                        rightText = rightShort;
+                    }
+                    else
+                    {
+                        // Ultra-narrow window: elide both Code root path and right status cleanly.
+                        rightText = (rightShortW < rightFullW) ? rightShort : rightFull;
+                        float rTargetW = linkW(rightText);
+                        if (rTargetW > remForCrAndRight * 0.45f)
+                        {
+                            const float rTextBudget = max(minRightTextW, remForCrAndRight * 0.45f - 20f);
+                            rightText = elideRightText(rightText, rTextBudget, 11f);
+                            rTargetW = linkW(rightText);
+                        }
+                        const float crTextBudget = max(minCrTextW, remForCrAndRight - rTargetW - 20f);
+                        crText = elideMiddlePath(crFull, crTextBudget, 11f);
+                    }
+                }
+            }
+        }
+
+        Widget[] leftKids = [
+            Hyperlink(crLabel, () @trusted { deepLinkToSetting("workspace.code_root"); }).anchorId("status:code_root"),
+            Hyperlink(crText, () @trusted { openPath(crFull); }),
+        ];
+        if (showCwd)
+        {
+            leftKids ~= Label(cwdLabel, LabelStyle.tertiary);
+            leftKids ~= Hyperlink(cwText, () @trusted { openPath(cwFull); });
+        }
+
+        Widget[] rightKids;
+        if (showZoom)
+            rightKids ~= Hyperlink(zoomText, () @trusted { setAppZoom(1.0f); }, LabelStyle.tertiary, true);
+        rightKids ~= Hyperlink(rightText, () @trusted { openSettingsWindow("settings.updates"); }, LabelStyle.tertiary)
+            .anchorId("status:updates");
 
         return hintSurface(
             HStack(
-                HStack(leftKids).spacing(4).alignItems(AlignItems.Center),
+                HStack(leftKids).spacing(leftGap).alignItems(AlignItems.Center),
                 Spacer(),
-                HStack(rightKids).spacing(10).alignItems(AlignItems.Center)
-            ).paddingXY(10, 4).height(statusBarHeightPx).alignItems(AlignItems.Center).width(Length.percent(100)),
+                HStack(rightKids).spacing(rightGap).alignItems(AlignItems.Center)
+            ).paddingXY(10, 4).height(statusBarHeightPx).clipContent(true).alignItems(AlignItems.Center)
+                .width(Length.percent(100)).anchorId("status:footer"),
             SurfaceRole.toolbar);
     }
 
@@ -1954,6 +2080,88 @@ variable "example" {
     }
 }
 
+private string elideRightText(string text, float maxWidthPx, float fontSize = 11f) @safe
+{
+    if (!text.length || measureText(text, fontSize, false) <= maxWidthPx)
+        return text;
+    if (maxWidthPx <= 0 || measureText("…", fontSize, false) > maxWidthPx)
+        return "…";
+
+    const dstring d = to!dstring(text);
+    size_t lo = 0;
+    size_t hi = d.length;
+    while (lo < hi)
+    {
+        const mid = (lo + hi + 1) / 2;
+        const cand = to!string(d[0 .. mid]) ~ "…";
+        if (measureText(cand, fontSize, false) <= maxWidthPx)
+            lo = mid;
+        else
+            hi = mid - 1;
+    }
+    return lo == 0 ? "…" : (to!string(d[0 .. lo]) ~ "…");
+}
+
+private string elideMiddlePath(string path, float maxWidthPx, float fontSize = 11f) @safe
+{
+    if (!path.length || measureText(path, fontSize, false) <= maxWidthPx)
+        return path;
+    if (maxWidthPx <= 0 || measureText("…", fontSize, false) > maxWidthPx)
+        return "…";
+
+    const dstring d = to!dstring(path);
+    size_t rootEnd = 0;
+    if (d.length >= 3 && d[1] == ':' && (d[2] == '\\' || d[2] == '/'))
+        rootEnd = 3;
+    else if (d.length >= 1 && (d[0] == '\\' || d[0] == '/'))
+        rootEnd = 1;
+
+    // Prefer keeping a recognizable drive/root prefix and trailing path segments when they fit.
+    if (rootEnd > 0 && rootEnd < d.length)
+    {
+        const string rootPrefix = to!string(d[0 .. rootEnd]);
+        string bestSeg;
+        for (size_t i = rootEnd; i < d.length; i++)
+        {
+            if (d[i] == '\\' || d[i] == '/')
+            {
+                const cand = rootPrefix ~ "…" ~ to!string(d[i .. $]);
+                if (measureText(cand, fontSize, false) <= maxWidthPx)
+                {
+                    bestSeg = cand;
+                    break;
+                }
+            }
+        }
+        if (bestSeg.length)
+            return bestSeg;
+    }
+
+    // Fallback: UTF-8-safe character-level middle truncation.
+    size_t lo = 0;
+    size_t hi = d.length;
+    string best = "…";
+    while (lo < hi)
+    {
+        const mid = (lo + hi + 1) / 2;
+        size_t leftCount = mid / 2;
+        if (rootEnd > 0 && mid >= rootEnd + 1 && leftCount < rootEnd)
+            leftCount = rootEnd;
+        const size_t rightCount = mid > leftCount ? mid - leftCount : 0;
+        const cand = (leftCount + rightCount >= d.length)
+            ? path
+            : (to!string(d[0 .. leftCount]) ~ "…" ~ to!string(d[$ - rightCount .. $]));
+        if (measureText(cand, fontSize, false) <= maxWidthPx)
+        {
+            best = cand;
+            lo = mid;
+        }
+        else
+            hi = mid - 1;
+    }
+    return best;
+}
+
 /// Last-resort crash report when the UI cannot start.
 private void reportFatal(string what, string detail) nothrow
 {
@@ -2331,6 +2539,7 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
         setTextMeasure(&defaultTextMeasure);
     }
 
+    dc.app.dew.setUserZoom(1.0f);
     dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
     dc.initNavigation();
 
@@ -2378,6 +2587,51 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snap("vibrato_home_wide_100.png", Page.home, true, 1.0f, 1600f, 820f);
     snap("vibrato_home_narrow_100.png", Page.home, true, 1.0f, 860f, 820f);
     snap("vibrato_home_light_150.png", Page.home, false, 1.5f);
+    snap("vibrato_small_720x480_dark_100.png", Page.home, true, 1.0f, 720f, 480f);
+    snap("vibrato_small_900x520_light_100.png", Page.home, false, 1.0f, 900f, 520f);
+
+    // Small window with sidebar scrolled to bottom (verifies Scripting & Resample revealed above Settings)
+    dc.page = Page.home;
+    dc.isDark = true;
+    dc.app.theme.reset(ThemeMode.dark);
+    dc.app.dew.contentScale = ScaleFactor(1.0f, 1.0f);
+    version (Windows)
+        setGdiMeasureScale(1.0f);
+    host.width = 720f;
+    host.height = 480f;
+    resetScroll("sidebar");
+    dc.app.dew.resize(720f, 480f);
+    dc.app.rebuild();
+    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 720f, 480f);
+    clampScrollAreas(dc.app.dew.ui.store);
+    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 720f, 480f);
+    {
+        const sbNodeId = scrollAreaNodeId("sidebar");
+        if (sbNodeId.valid)
+        {
+            const sbNode = dc.app.dew.ui.store[sbNodeId];
+            foreach (_; 0 .. 12)
+                dc.app.wheel(wheelEvent(sbNode.x + sbNode.w * 0.5f, sbNode.y + sbNode.h * 0.5f, 0f, -10.0f));
+        }
+    }
+    dc.app.markLayoutValid();
+    version (Windows)
+        backend.clearColor = dc.app.theme.current.colors.windowBackground;
+    dc.app.frame(0);
+    version (Windows)
+    {
+        ubyte[] sbRgba;
+        uint sbpw, sbph;
+        if (backend.captureRgba(sbRgba, sbpw, sbph))
+        {
+            write(buildPath(outDir, "vibrato_small_720x480_sidebar_scrolled_100.png"), encodeRgbaToPng(sbRgba, sbpw, sbph));
+            writeln("shot: ", buildPath(outDir, "vibrato_small_720x480_sidebar_scrolled_100.png"), " (", sbpw, "x", sbph, ")");
+        }
+    }
+    resetScroll("sidebar");
+    host.width = 1280f;
+    host.height = 820f;
 
     // Home scrolled state (verifies smooth card backdrops while scrolling)
     dc.page = Page.home;
@@ -2820,6 +3074,7 @@ private void runInteractionRegressionChecks() @trusted
     setUiHost(host);
     setTextMeasure(&defaultTextMeasure);
     auto dc = new DevCenterApp();
+    dc.app.dew.setUserZoom(1.0f);
     dc.testForceRimlessChrome = true;
     dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
     dc.initNavigation();
@@ -2912,6 +3167,141 @@ private void runInteractionRegressionChecks() @trusted
     const bool cancelDown = dc.app.pointer(mouseDown(sv.x + 200, sv.y + 220, PointerButton.Left));
     assert(cancelDown, "Left click should cancel autoscroll");
     assert(!dc.app.scrollbars.isAutoScrolling(), "Autoscroll should stop after left click");
+
+    // 4. Small-window layout: scrollable sidebar, pinned Settings, on-screen footer, clipped hit-testing
+    NodeId findNodeByKeyOrAnchor(string key)
+    {
+        foreach (i, ref n; dc.app.dew.ui.store.nodes)
+            if (n.anchorId == key || n.focusKey == key)
+                return NodeId(cast(uint) i);
+        return NodeId.init;
+    }
+
+    void layoutAt(float w, float h)
+    {
+        host.width = w;
+        host.height = h;
+        dc.app.dew.resize(w, h);
+        dc.app.rebuild();
+        fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        layoutTree(dc.app.dew.ui.store, dc.app.dew.root, w, h);
+        if (clampScrollAreas(dc.app.dew.ui.store))
+            layoutTree(dc.app.dew.ui.store, dc.app.dew.root, w, h);
+        dc.app.markLayoutValid();
+        dc.app.frame(0);
+    }
+
+    import dew.inspect : auditLayout;
+
+    foreach (sz; [[720f, 480f], [900f, 480f]])
+    {
+        const float w = sz[0];
+        const float h = sz[1];
+        dc.showPage(Page.home);
+        resetScroll("sidebar");
+        layoutAt(w, h);
+
+        auto issues = auditLayout(dc.app.dew.ui.store, dc.app.dew.root, dc.app.dew.list);
+        if (issues.length)
+        {
+            string msg = format("auditLayout reported %s issue(s) at %.0fx%.0f:\n", issues.length, w, h);
+            foreach (ref iss; issues)
+                msg ~= format("  [%s] %s text=\"%s\"\n", iss.kind, iss.detail, iss.text);
+            assert(false, msg);
+        }
+
+        const footerId = findNodeByKeyOrAnchor("status:footer");
+        const codeRootId = findNodeByKeyOrAnchor("status:code_root");
+        const updId = findNodeByKeyOrAnchor("status:updates");
+        const sbId = findNodeByKeyOrAnchor("sidebar:scroll");
+        const settingsId = findNodeByKeyOrAnchor("nav:settings");
+        assert(footerId.valid, "Missing status:footer");
+        assert(codeRootId.valid, "Missing status:code_root");
+        assert(updId.valid, "Missing status:updates");
+        assert(sbId.valid, "Missing sidebar:scroll");
+        assert(settingsId.valid, "Missing nav:settings");
+
+        const footer = dc.app.dew.ui.store[footerId];
+        const codeRootNode = dc.app.dew.ui.store[codeRootId];
+        const upd = dc.app.dew.ui.store[updId];
+        const sb = dc.app.dew.ui.store[sbId];
+        const settingsNode = dc.app.dew.ui.store[settingsId];
+
+        assert(footer.y >= 447.0f && footer.y + footer.h <= h + 0.5f && footer.h >= 31.0f && footer.x + footer.w <= w + 0.5f,
+            format("Footer off screen at %.0fx%.0f: (%.1f, %.1f, %.1fx%.1f)", w, h, footer.x, footer.y, footer.w, footer.h));
+        assert(upd.x + upd.w <= footer.x + footer.w + 0.5f,
+            format("status:updates overflows footer at %.0fx%.0f: %.1f > %.1f", w, h, upd.x + upd.w, footer.x + footer.w));
+        assert(settingsNode.y >= topBarHeightPx && settingsNode.y + settingsNode.h <= footer.y + 0.5f,
+            format("nav:settings off screen at %.0fx%.0f: y=%.1f..%.1f footer.y=%.1f", w, h, settingsNode.y, settingsNode.y + settingsNode.h, footer.y));
+        assert(maxScrollYFor(dc.app.dew.ui.store, sbId) > 40.0f,
+            format("Expected sidebar to scroll at %.0fx%.0f, maxScrollY=%.1f", w, h, maxScrollYFor(dc.app.dew.ui.store, sbId)));
+
+        // Clipped hit-testing at scrollY == 0: overflowed sidebar rows must NOT steal clicks from Settings or footer.
+        const sx = settingsNode.x + settingsNode.w * 0.5f;
+        const sy = settingsNode.y + settingsNode.h * 0.5f;
+        const hitSettings = hitInteractive(dc.app.dew.ui.store, dc.app.dew.root, sx, sy, mouseDown(sx, sy));
+        assert(hitSettings.valid && dc.app.dew.ui.store[hitSettings].focusKey == "nav:settings",
+            format("Expected click on Settings at (%.1f, %.1f) to hit nav:settings, got node=%s", sx, sy, hitSettings.index));
+
+        const crx = codeRootNode.x + codeRootNode.w * 0.5f;
+        const cry = codeRootNode.y + codeRootNode.h * 0.5f;
+        const hitCr = hitInteractive(dc.app.dew.ui.store, dc.app.dew.root, crx, cry, mouseDown(crx, cry));
+        assert(hitCr == codeRootId,
+            format("Expected click on Code root at (%.1f, %.1f) to hit status:code_root, got node=%s", crx, cry, hitCr.index));
+
+        // Sidebar wheel scroll reveals bottom nav item ("Scripting & Resample") and clicking it switches page.
+        assert(dc.app.wheel(wheelEvent(sb.x + sb.w * 0.5f, sb.y + sb.h * 0.5f, 0f, -10.0f)),
+            "Wheel over sidebar should scroll");
+        assert(dc.app.dew.ui.store[sbId].scrollY > 0, "Sidebar scrollY should increase after wheel");
+
+        foreach (_; 0 .. 12)
+            dc.app.wheel(wheelEvent(sb.x + sb.w * 0.5f, sb.y + sb.h * 0.5f, 0f, -10.0f));
+        syncScrollOffsetsFromStore(dc.app.dew.ui.store);
+        layoutAt(w, h);
+        const sbBottom = dc.app.dew.ui.store[scrollAreaNodeId("sidebar")];
+        const scriptId = findNodeByKeyOrAnchor("nav:scripting");
+        assert(scriptId.valid, "Missing nav:scripting");
+        const scriptNode = dc.app.dew.ui.store[scriptId];
+        assert(scriptNode.y >= sbBottom.y - 0.5f && scriptNode.y + scriptNode.h <= sbBottom.y + sbBottom.h + 0.5f,
+            format("nav:scripting should be visible after scrolling sidebar: y=%.1f..%.1f sv=%.1f..%.1f",
+                scriptNode.y, scriptNode.y + scriptNode.h, sbBottom.y, sbBottom.y + sbBottom.h));
+        const scx = scriptNode.x + scriptNode.w * 0.5f;
+        const scy = scriptNode.y + scriptNode.h * 0.5f;
+        assert(dc.app.pointer(mouseDown(scx, scy)), "mouseDown on nav:scripting failed");
+        assert(dc.app.pointer(mouseUp(scx, scy)), "mouseUp on nav:scripting failed");
+        dc.app.rebuild();
+        assert(dc.page == Page.scripting, "Expected clicking scrolled nav:scripting to open Scripting page");
+
+        // Sidebar scrollbar thumb drag works cleanly from scrollY == 0.
+        resetScroll("sidebar");
+        layoutAt(w, h);
+        const sbDragId = scrollAreaNodeId("sidebar");
+        const sbDrag = dc.app.dew.ui.store[sbDragId];
+        const sbBarX = sbDrag.x + sbDrag.w - dc.app.scrollbars.edgeInset - 3.0f;
+        assert(dc.app.pointer(mouseDown(sbBarX, sbDrag.y + 18)), "Sidebar scrollbar thumb mouseDown failed");
+        assert(dc.app.scrollbars.isDragging(), "Sidebar scrollbar should enter dragging state");
+        assert(dc.app.pointer(mouseMove(sbBarX, sbDrag.y + 120, true)), "Sidebar scrollbar thumb mouseMove failed");
+        assert(dc.app.dew.ui.store[sbDragId].scrollY > 0, "Sidebar scrollbar drag should increase scrollY");
+        assert(dc.app.pointer(mouseUp(sbBarX, sbDrag.y + 120)), "Sidebar scrollbar thumb mouseUp failed");
+        assert(!dc.app.scrollbars.isDragging(), "Sidebar scrollbar should exit dragging state");
+    }
+
+    // 5. Large window (1280x820): all 17 nav rows fit without needing a sidebar scrollbar.
+    dc.showPage(Page.home);
+    resetScroll("sidebar");
+    layoutAt(1280f, 820f);
+    {
+        const sbId = findNodeByKeyOrAnchor("sidebar:scroll");
+        const settingsId = findNodeByKeyOrAnchor("nav:settings");
+        const footerId = findNodeByKeyOrAnchor("status:footer");
+        assert(sbId.valid && settingsId.valid && footerId.valid);
+        assert(maxScrollYFor(dc.app.dew.ui.store, sbId) <= 1.0f,
+            format("Expected no sidebar scroll at 1280x820, maxScrollY=%.1f", maxScrollYFor(dc.app.dew.ui.store, sbId)));
+        const settingsNode = dc.app.dew.ui.store[settingsId];
+        const footer = dc.app.dew.ui.store[footerId];
+        assert(settingsNode.y + settingsNode.h <= footer.y + 0.5f);
+        assert(footer.y + footer.h <= 820.5f);
+    }
 
     runProbeRegressionChecks();
 }
@@ -3044,4 +3434,32 @@ private void runProbeRegressionChecks() @trusted
 unittest
 {
     runInteractionRegressionChecks();
+}
+
+unittest
+{
+    setTextMeasure(&defaultTextMeasure);
+    // Short text unchanged
+    assert(elideRightText("v0.3.3", 200f, 11f) == "v0.3.3");
+    assert(elideMiddlePath(`Z:\code`, 200f, 11f) == `Z:\code`);
+
+    // Long Windows path elided cleanly with UTF-8 ellipsis
+    const longPath = `Z:\code\github.com\dev-centr\vibrato\app\src\modules\infra`;
+    const elided = elideMiddlePath(longPath, 160f, 11f);
+    assert(elided.canFind("…"), "Expected ellipsis in elided path: " ~ elided);
+    assert(measureText(elided, 11f, false) <= 160f + 0.5f, "Elided path exceeds budget: " ~ elided);
+
+    // Non-ASCII UTF-8 strings never corrupt code points
+    const utf8Text = "DevCentr — Vérification résumé 日本語テスト status";
+    const elidedUtf8 = elideRightText(utf8Text, 140f, 11f);
+    assert(elidedUtf8.canFind("…"));
+    assert(measureText(elidedUtf8, 11f, false) <= 140f + 0.5f);
+    import std.utf : validate;
+    validate(elidedUtf8);
+
+    const utf8Path = `Z:\code\日本語\プロジェクト\vibrato\app`;
+    const elidedUtf8Path = elideMiddlePath(utf8Path, 140f, 11f);
+    assert(elidedUtf8Path.canFind("…"));
+    assert(measureText(elidedUtf8Path, 11f, false) <= 140f + 0.5f);
+    validate(elidedUtf8Path);
 }
