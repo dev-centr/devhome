@@ -449,13 +449,16 @@ Widget CodeBlock(const(char)[] text, size_t maxLines = 400) @trusted
 /// Wheel-scrollable region that fills the remaining height of its parent.
 Widget ScrollArea_(string key, Widget content, bool enableMiddleClickScroll = false) @trusted
 {
+    if ((*content.store)[content.id].width.kind == Length.Kind.Auto)
+        content.width(Length.percent(100));
+    // AlignItems.Start avoids dew 0.1.15 clamping a single stretched VStack child to viewport height.
     auto sv = ScrollView(content)
         .scrollOffset(0, scrollOffset(key))
         .clipContent(true)
         .middleClickScroll(enableMiddleClickScroll)
         .flexGrow(1)
         .width(Length.percent(100))
-        .alignItems(AlignItems.Stretch);
+        .alignItems(AlignItems.Start);
     gKit.scrollAreas ~= ScrollArea(key, sv.id);
     return sv;
 }
@@ -463,12 +466,14 @@ Widget ScrollArea_(string key, Widget content, bool enableMiddleClickScroll = fa
 /// Fixed-height wheel-scrollable region (for side lists inside a page).
 Widget ScrollBox(string key, float height, Widget content) @trusted
 {
+    if ((*content.store)[content.id].width.kind == Length.Kind.Auto)
+        content.width(Length.percent(100));
     auto sv = ScrollView(content)
         .scrollOffset(0, scrollOffset(key))
         .clipContent(true)
         .height(height)
         .width(Length.percent(100))
-        .alignItems(AlignItems.Stretch);
+        .alignItems(AlignItems.Start);
     gKit.scrollAreas ~= ScrollArea(key, sv.id);
     return sv;
 }

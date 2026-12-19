@@ -1995,10 +1995,39 @@ int main(string[] args)
     }
     logInfo("DevCentr Vibrato " ~ vibratoVersion ~ " starting: " ~ to!string(args));
 
+    const bool headlessCli = args.canFind("--test-interactions")
+        || args.canFind("--probe-test")
+        || args.canFind("--self-test")
+        || args.canFind("--bench")
+        || args.canFind("--dump-tree")
+        || args.canFind("--version")
+        || args.canFind("-V")
+        || {
+            foreach (a; args)
+                if (a.length > 13 && a[0 .. 13] == "--dump-shots=")
+                    return true;
+            return false;
+        }();
     try
         return runApp(args);
     catch (Throwable t)
     {
+        if (headlessCli)
+        {
+            import std.stdio : stderr;
+
+            logError("Headless CLI failed: " ~ t.msg ~ "\n" ~ t.info.toString());
+            try
+            {
+                stderr.writeln("ERROR: ", t.msg);
+                stderr.writeln(t.info.toString());
+                stderr.flush();
+            }
+            catch (Exception)
+            {
+            }
+            return 1;
+        }
         reportFatal("DevCentr Vibrato failed to start", t.msg ~ "\n" ~ t.info.toString());
         return 1;
     }
@@ -2829,13 +2858,16 @@ private void runInteractionRegressionChecks() @trusted
             foundInfra = true;
             break;
         }
-    assert(foundInfra);
-    assert(dc.app.pointer(mouseDown(infraX, infraY)));
-    assert(dc.app.pointer(mouseUp(infraX, infraY)));
+    assert(foundInfra, "Expected sidebar node with focusKey nav:infra");
+    const bool downInfra = dc.app.pointer(mouseDown(infraX, infraY));
+    assert(downInfra, "mouseDown on nav:infra should hit");
+    const bool upInfra = dc.app.pointer(mouseUp(infraX, infraY));
+    assert(upInfra, "mouseUp on nav:infra should hit");
     dc.app.rebuild();
-    assert(dc.page == Page.infra);
-    assert(dc.app.dew.focused.valid);
-    assert(dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "nav:infra");
+    assert(dc.page == Page.infra, "Expected page to switch to Infra after clicking nav:infra");
+    assert(dc.app.dew.focused.valid, "Expected valid focus after clicking nav:infra");
+    assert(dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "nav:infra",
+        "Expected focusKey to remain nav:infra");
 
     // 3. Live scrollbar thumb drag & middle-click autoscroll work on Homepage scroll area
     dc.showPage(Page.home);
@@ -2848,25 +2880,38 @@ private void runInteractionRegressionChecks() @trusted
     dc.app.frame(0);
 
     const svId = scrollAreaNodeId("page");
-    assert(svId.valid && dc.app.dew.ui.store[svId].middleClickScroll);
+    assert(svId.valid, "scrollAreaNodeId(\"page\") must be valid after rebuild");
+    assert(dc.app.dew.ui.store[svId].middleClickScroll,
+        "Homepage scroll area must have middleClickScroll=true (node="
+        ~ to!string(svId.index) ~ ", kind=" ~ to!string(dc.app.dew.ui.store[svId].kind) ~ ")");
     const sv = dc.app.dew.ui.store[svId];
     const barX = sv.x + sv.w - dc.app.scrollbars.edgeInset - 3.0f;
-    assert(dc.app.pointer(mouseDown(barX, sv.y + 18)));
-    assert(dc.app.scrollbars.isDragging());
-    assert(dc.app.pointer(mouseMove(barX, sv.y + 120, true)));
-    assert(dc.app.dew.ui.store[svId].scrollY > 0);
-    assert(dc.app.pointer(mouseUp(barX, sv.y + 120)));
-    assert(!dc.app.scrollbars.isDragging());
+    const bool dragDown = dc.app.pointer(mouseDown(barX, sv.y + 18));
+    assert(dragDown, format("Scrollbar thumb mouseDown failed at (%.1f, %.1f) for sv (%.1f, %.1f, %.1fx%.1f)",
+        barX, sv.y + 18, sv.x, sv.y, sv.w, sv.h));
+    assert(dc.app.scrollbars.isDragging(), "Scrollbar should enter dragging state");
+    const bool dragMove = dc.app.pointer(mouseMove(barX, sv.y + 120, true));
+    assert(dragMove, "Scrollbar thumb mouseMove failed");
+    assert(dc.app.dew.ui.store[svId].scrollY > 0,
+        format("Scrollbar drag should increase scrollY, got %.2f", dc.app.dew.ui.store[svId].scrollY));
+    const bool dragUp = dc.app.pointer(mouseUp(barX, sv.y + 120));
+    assert(dragUp, "Scrollbar thumb mouseUp failed");
+    assert(!dc.app.scrollbars.isDragging(), "Scrollbar should exit dragging state on mouseUp");
 
     // Middle-click autoscroll activates and ticks on Homepage content area
-    assert(dc.app.pointer(mouseDown(sv.x + 200, sv.y + 120, PointerButton.Middle)));
-    assert(dc.app.scrollbars.isAutoScrolling());
-    assert(dc.app.pointer(mouseUp(sv.x + 200, sv.y + 120, PointerButton.Middle)));
-    assert(dc.app.scrollbars.isAutoScrolling());
-    assert(dc.app.pointer(mouseMove(sv.x + 200, sv.y + 220, false)));
-    assert(dc.app.scrollbars.tickAutoScroll(dc.app.dew.ui.store, 16.0f));
-    assert(dc.app.pointer(mouseDown(sv.x + 200, sv.y + 220, PointerButton.Left)));
-    assert(!dc.app.scrollbars.isAutoScrolling());
+    const bool midDown = dc.app.pointer(mouseDown(sv.x + 200, sv.y + 120, PointerButton.Middle));
+    assert(midDown, "Middle mouseDown should activate autoscroll");
+    assert(dc.app.scrollbars.isAutoScrolling(), "Autoscroll should be active after middle mouseDown");
+    const bool midUp = dc.app.pointer(mouseUp(sv.x + 200, sv.y + 120, PointerButton.Middle));
+    assert(midUp, "Middle mouseUp should be handled");
+    assert(dc.app.scrollbars.isAutoScrolling(), "Autoscroll should stay active after quick middle click");
+    const bool autoMove = dc.app.pointer(mouseMove(sv.x + 200, sv.y + 220, false));
+    assert(autoMove, "Autoscroll mouseMove failed");
+    const bool autoTick = dc.app.scrollbars.tickAutoScroll(dc.app.dew.ui.store, 16.0f);
+    assert(autoTick, "Autoscroll tick should scroll content");
+    const bool cancelDown = dc.app.pointer(mouseDown(sv.x + 200, sv.y + 220, PointerButton.Left));
+    assert(cancelDown, "Left click should cancel autoscroll");
+    assert(!dc.app.scrollbars.isAutoScrolling(), "Autoscroll should stop after left click");
 
     runProbeRegressionChecks();
 }
