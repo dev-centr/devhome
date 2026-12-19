@@ -18,9 +18,32 @@ import std.string : splitLines, strip;
 // Build-scoped state (UI thread only)
 // ---------------------------------------------------------------------------
 
-private __gshared ThemeTokens gTokens;
-private __gshared float gContentWidth = 900;
-private __gshared bool[uint] gKeepAuto;
+/// Per-window build-scoped UI kit state (keeps scroll offsets and registries isolated across windows).
+struct KitState
+{
+    ThemeTokens tokens;
+    float contentWidth = 900;
+    bool[uint] keepAuto;
+    ScrollArea[] scrollAreas;
+    float[string] scrollOffsets;
+}
+
+private __gshared KitState gDefaultKit;
+private __gshared KitState* gKit = &gDefaultKit;
+
+/// Return the currently active per-window `KitState`.
+KitState* activeKitState() @trusted nothrow
+{
+    return gKit;
+}
+
+/// Swap the active per-window `KitState` and return the previous pointer (use with `scope (exit)`).
+KitState* setActiveKitState(KitState* ks) @trusted nothrow
+{
+    auto prev = gKit;
+    gKit = ks !is null ? ks : &gDefaultKit;
+    return prev;
+}
 
 /// Shared layout metrics (logical px). Keep chrome and wrap math in one place.
 enum float pagePaddingPx = 24f;
@@ -53,38 +76,35 @@ struct ScrollArea
     NodeId id;
 }
 
-private __gshared ScrollArea[] gScrollAreas;
-private __gshared float[string] gScrollOffsets;
-
 /// Reset per-build registries. Call at the start of every root build.
 void beginKitBuild(ThemeTokens tokens, float contentWidth) @trusted nothrow
 {
-    gTokens = tokens;
-    gContentWidth = contentWidth > 120 ? contentWidth : 120;
-    gScrollAreas.length = 0;
-    gKeepAuto = null;
+    gKit.tokens = tokens;
+    gKit.contentWidth = contentWidth > 120 ? contentWidth : 120;
+    gKit.scrollAreas.length = 0;
+    gKit.keepAuto = null;
 }
 
 ThemeTokens kitTokens() @trusted nothrow
 {
-    return gTokens;
+    return gKit.tokens;
 }
 
 /// Logical width available to page content (used for wrapping).
 float contentWidth() @trusted nothrow
 {
-    return gContentWidth;
+    return gKit.contentWidth;
 }
 
 ScrollArea[] scrollAreas() @trusted nothrow
 {
-    return gScrollAreas;
+    return gKit.scrollAreas;
 }
 
 float scrollOffset(string key) @trusted nothrow
 {
     try
-        return gScrollOffsets.get(key, 0f);
+        return gKit.scrollOffsets.get(key, 0f);
     catch (Exception)
         return 0;
 }
@@ -92,7 +112,7 @@ float scrollOffset(string key) @trusted nothrow
 void setScrollOffset(string key, float v) @trusted nothrow
 {
     try
-        gScrollOffsets[key] = v < 0 ? 0 : v;
+        gKit.scrollOffsets[key] = v < 0 ? 0 : v;
     catch (Exception)
     {
     }
@@ -103,10 +123,10 @@ void resetScroll(string key) @trusted nothrow
     setScrollOffset(key, 0);
 }
 
-/// Persist live scroll offsets from `store` back into `gScrollOffsets` before rebuilds.
+/// Persist live scroll offsets from `store` back into `gKit.scrollOffsets` before rebuilds.
 void syncScrollOffsetsFromStore(ref NodeStore store) @trusted nothrow
 {
-    foreach (area; gScrollAreas)
+    foreach (area; gKit.scrollAreas)
     {
         if (area.id.valid && area.id.index < store.length)
             setScrollOffset(area.key, store[area.id].scrollY);
@@ -117,7 +137,7 @@ void syncScrollOffsetsFromStore(ref NodeStore store) @trusted nothrow
 Widget keepAuto(Widget w) @trusted nothrow
 {
     try
-        gKeepAuto[w.id.index] = true;
+        gKit.keepAuto[w.id.index] = true;
     catch (Exception)
     {
     }
@@ -132,6 +152,7 @@ private struct Sz
 {
     float w = 0;
     float h = 0;
+    bool dynamicH = false;
 }
 
 private bool isStackKind(NodeKind k) @safe @nogc pure nothrow
@@ -148,7 +169,7 @@ private bool isVerticalKind(NodeKind k) @safe @nogc pure nothrow
 /// Find the NodeId of a registered ScrollArea by key.
 NodeId scrollAreaNodeId(string key) @trusted nothrow
 {
-    foreach (a; gScrollAreas)
+    foreach (a; gKit.scrollAreas)
         if (a.key == key)
             return a.id;
     return NodeId.init;
@@ -166,6 +187,7 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
 {
     ref Node n = s[id];
     float sumW = 0, sumH = 0, maxW = 0, maxH = 0;
+    bool anyDynamicH = false;
     size_t count;
     for (auto c = n.firstChild; c.valid && count < 128; c = s[c].nextSibling)
     {
@@ -174,6 +196,8 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
         sumH += cs.h;
         maxW = max(maxW, cs.w);
         maxH = max(maxH, cs.h);
+        if (cs.dynamicH)
+            anyDynamicH = true;
         count++;
     }
     const gaps = count > 1 ? n.spacing * (count - 1) : 0;
@@ -231,15 +255,23 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
         break;
     }
 
+    r.dynamicH = anyDynamicH
+        || (n.kind == NodeKind.Text && n.wrap)
+        || (n.kind == NodeKind.HStack && n.flexWrap == FlexWrap.Wrap);
+
     if (n.width.kind == Length.Kind.Px)
         r.w = n.width.value;
     if (n.height.kind == Length.Kind.Px)
+    {
         r.h = n.height.value;
+        r.dynamicH = false;
+    }
 
-    if (!isRoot && isStackKind(n.kind) && (id.index !in gKeepAuto))
+    if (!isRoot && isStackKind(n.kind) && (id.index !in gKit.keepAuto))
     {
         const parentVertical = isVerticalKind(parentKind);
         if (n.height.kind == Length.Kind.Auto
+            && !r.dynamicH
             && !(n.kind == NodeKind.HStack && n.flexWrap == FlexWrap.Wrap)
             && !(n.flexGrow > 0 && parentVertical)
             && !(parentKind == NodeKind.HStack && parentStretch))
@@ -424,7 +456,7 @@ Widget ScrollArea_(string key, Widget content, bool enableMiddleClickScroll = fa
         .flexGrow(1)
         .width(Length.percent(100))
         .alignItems(AlignItems.Stretch);
-    gScrollAreas ~= ScrollArea(key, sv.id);
+    gKit.scrollAreas ~= ScrollArea(key, sv.id);
     return sv;
 }
 
@@ -437,7 +469,7 @@ Widget ScrollBox(string key, float height, Widget content) @trusted
         .height(height)
         .width(Length.percent(100))
         .alignItems(AlignItems.Stretch);
-    gScrollAreas ~= ScrollArea(key, sv.id);
+    gKit.scrollAreas ~= ScrollArea(key, sv.id);
     return sv;
 }
 
@@ -446,7 +478,7 @@ bool wheelScroll(ref NodeStore store, float x, float y, float deltaY) @trusted
 {
     ScrollArea best;
     float bestArea = float.max;
-    foreach (a; gScrollAreas)
+    foreach (a; gKit.scrollAreas)
     {
         if (!a.id.valid || a.id.index >= store.length)
             continue;
@@ -482,7 +514,7 @@ bool wheelScroll(ref NodeStore store, float x, float y, float deltaY) @trusted
 bool clampScrollAreas(ref NodeStore store) @trusted
 {
     bool changed;
-    foreach (a; gScrollAreas)
+    foreach (a; gKit.scrollAreas)
     {
         if (!a.id.valid || a.id.index >= store.length)
             continue;
@@ -517,7 +549,7 @@ struct ThumbRect
 ThumbRect[] scrollThumbs(ref NodeStore store) @trusted
 {
     ThumbRect[] r;
-    foreach (a; gScrollAreas)
+    foreach (a; gKit.scrollAreas)
     {
         if (!a.id.valid || a.id.index >= store.length)
             continue;

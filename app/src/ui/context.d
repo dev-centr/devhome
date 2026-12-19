@@ -40,6 +40,7 @@ interface UiHost
 }
 
 private __gshared UiHost gHost;
+private __gshared void delegate() @trusted nothrow gRebuildBroadcaster;
 private shared int gInFlight;
 
 /// Number of runAsync tasks whose `done` callback has not run yet.
@@ -53,6 +54,20 @@ int uiPendingTasks() @trusted nothrow
 void setUiHost(UiHost h) @trusted nothrow
 {
     gHost = h;
+}
+
+/// Swap the active UiHost and return the previous one (use with `scope (exit)`).
+UiHost swapUiHost(UiHost h) @trusted nothrow
+{
+    auto prev = gHost;
+    gHost = h;
+    return prev;
+}
+
+/// Register an app-level broadcaster so `uiRebuild()` refreshes all open windows.
+void registerRebuildBroadcaster(void delegate() @trusted nothrow fn) @trusted nothrow
+{
+    gRebuildBroadcaster = fn;
 }
 
 UiHost uiHost() @trusted nothrow
@@ -80,7 +95,9 @@ bool uiConfirm(string title, string body) @trusted
 
 void uiRebuild() @trusted nothrow
 {
-    if (gHost !is null)
+    if (gRebuildBroadcaster !is null)
+        gRebuildBroadcaster();
+    else if (gHost !is null)
         gHost.requestRebuild();
 }
 

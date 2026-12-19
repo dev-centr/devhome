@@ -14,8 +14,9 @@ import std.uuid : randomUUID;
 
 import modules.infra.kdl_util;
 
+import app_essentials : AppEssentials, UpdatesDiagnosticsSnapshot;
 import modules.control_plane.tasks_panel : devcentrTasksPath, resolveReadableTasksPath;
-import modules.infra.self_update : vibratoVersion;
+import modules.infra.self_update : buildVibratoBuildInfo, vibratoVersion;
 import modules.repo_tools.repo_browser : RepoNode, scanCodeRoot;
 import modules.system_overview.tool_manager : ToolManager;
 import modules.appearance.settings : loadAppearanceSettings;
@@ -43,6 +44,7 @@ bool isVibratoCliCommand(string arg) @safe pure nothrow
     case "tasks":
     case "tools":
     case "helpers":
+    case "update":
         return true;
     default:
         return false;
@@ -175,7 +177,9 @@ int runVibratoCli(string[] args) @trusted
     string statusStr = "";
     string owner = "";
     string detail = "";
+    string feedUrl = "";
     bool installedOnly = false;
+    bool assumeYes = false;
     string[] pos;
 
     for (size_t i = 0; i < rest.length; i++)
@@ -185,6 +189,12 @@ int runVibratoCli(string[] args) @trusted
             asJson = true;
         else if (a == "--installed")
             installedOnly = true;
+        else if (a == "--yes" || a == "-y")
+            assumeYes = true;
+        else if (a.startsWith("--feed="))
+            feedUrl = a["--feed=".length .. $];
+        else if (a == "--feed" && i + 1 < rest.length)
+            feedUrl = rest[++i];
         else if (a == "--help" || a == "-h")
         {
             printCliHelp();
@@ -226,6 +236,8 @@ int runVibratoCli(string[] args) @trusted
         auto tasksPath = devcentrTasksPath();
         auto tasks = loadTasksKdl(tasksPath);
         auto helpersd = findSiblingHelpersd();
+        auto dataRoot = buildPath(dirName(tasksPath));
+        auto binfo = buildVibratoBuildInfo(dataRoot);
         if (asJson)
         {
             JSONValue o = JSONValue.emptyObject;
@@ -235,14 +247,22 @@ int runVibratoCli(string[] args) @trusted
             o["tasksPath"] = JSONValue(tasksPath);
             o["taskCount"] = JSONValue(tasks.length);
             o["helpersdPath"] = JSONValue(helpersd);
+            o["updateConfigSource"] = JSONValue(binfo.updateConfigSource);
+            JSONValue feeds = JSONValue.emptyArray;
+            foreach (f; binfo.feedUrls)
+                feeds.array ~= JSONValue(f);
+            foreach (m; binfo.mirrorUrls)
+                feeds.array ~= JSONValue(m);
+            o["configuredFeeds"] = feeds;
             writeln(o.toPrettyString());
         }
         else
         {
             writefln("DevCentr Vibrato %s", vibratoVersion);
-            writefln("codeRoot:  %s", codeRoot);
-            writefln("tasksPath: %s (%d task(s))", tasksPath, tasks.length);
-            writefln("helpersd:  %s", helpersd);
+            writefln("codeRoot:     %s", codeRoot);
+            writefln("tasksPath:    %s (%d task(s))", tasksPath, tasks.length);
+            writefln("helpersd:     %s", helpersd);
+            writefln("updateConfig: %s", binfo.updateConfigSource.length ? binfo.updateConfigSource : "(none)");
         }
         return 0;
     }
@@ -451,10 +471,101 @@ int runVibratoCli(string[] args) @trusted
             writeln(res.output.strip);
         return res.status;
     }
+    case "update":
+    {
+        auto sub = pos.length ? pos[0] : "check";
+        if (sub != "check" && sub != "apply")
+        {
+            stderr.writeln("Usage: vibrato update check|apply [--feed=<url>] [--yes] [--json]");
+            return 2;
+        }
+        auto dataRoot = dirName(devcentrTasksPath());
+        auto binfo = buildVibratoBuildInfo(dataRoot);
+        auto mgr = new AppEssentials(binfo, false);
+        if (feedUrl.length)
+            mgr.setFeedOverrideUrl(feedUrl);
+        UpdatesDiagnosticsSnapshot snap = mgr.checkForUpdates();
+
+        bool applied = false;
+        if (sub == "apply")
+        {
+            if (!snap.canApply)
+            {
+                if (asJson)
+                {
+                    writeln(updateSnapshotJson(snap, false).toPrettyString());
+                }
+                else
+                {
+                    writeln(snap.statusMessage);
+                }
+                return snap.updateStatus == "up_to_date" ? 0 : 1;
+            }
+            if (!assumeYes)
+            {
+                stderr.writeln("Update v", snap.latestVersion, " is ready to apply. Re-run with --yes to download, verify, and install.");
+                return 2;
+            }
+            // NSIS/Inno installers stop any sibling helpersd.exe under $INSTDIR cleanly;
+            // avoid blocking on redirected pipe handles from `taskkill` inside CLI `--json` runs.
+            snap = mgr.installUpdate();
+            applied = snap.updateStatus == "ready_to_apply";
+        }
+
+        if (asJson)
+        {
+            writeln(updateSnapshotJson(snap, applied).toPrettyString());
+        }
+        else
+        {
+            writefln("Current:  v%s", snap.currentVersion);
+            writefln("Latest:   %s", snap.latestVersion.length ? ("v" ~ snap.latestVersion) : "(unknown)");
+            writefln("Status:   %s — %s", snap.updateStatus, snap.statusMessage);
+            writefln("Channel:  %s  (policy=%s, canApply=%s)", snap.installChannel, snap.updatePolicy, snap.canApply ? "true" : "false");
+            writefln("Config:   %s", snap.updateConfigSource.length ? snap.updateConfigSource : "(none)");
+            if (snap.feedOverrideUrl.length)
+                writefln("Override: %s", snap.feedOverrideUrl);
+            foreach (line; snap.probeLogSummary)
+                writefln("Probe:    %s", line);
+            writefln("Log:      %s", snap.logFilePath);
+            if (sub == "apply")
+                writefln("Applied:  %s", applied ? "launched quit-first installer" : "no");
+        }
+        if (snap.updateStatus == "error")
+            return 1;
+        return (sub == "apply" && !applied) ? 1 : 0;
+    }
     default:
         printCliHelp();
         return 2;
     }
+}
+
+private JSONValue updateSnapshotJson(in UpdatesDiagnosticsSnapshot snap, bool applied) @trusted
+{
+    JSONValue o = JSONValue.emptyObject;
+    o["currentVersion"] = JSONValue(snap.currentVersion);
+    o["latestVersion"] = JSONValue(snap.latestVersion);
+    o["updateStatus"] = JSONValue(snap.updateStatus);
+    o["statusMessage"] = JSONValue(snap.statusMessage);
+    o["installChannel"] = JSONValue(snap.installChannel);
+    o["updatePolicy"] = JSONValue(snap.updatePolicy);
+    o["canApply"] = JSONValue(snap.canApply);
+    o["applied"] = JSONValue(applied);
+    o["updateConfigSource"] = JSONValue(snap.updateConfigSource);
+    o["feedOverrideUrl"] = JSONValue(snap.feedOverrideUrl);
+    o["releaseNotesUrl"] = JSONValue(snap.releaseNotesUrl);
+    o["managedCommand"] = JSONValue(snap.managedCommand);
+    o["logFilePath"] = JSONValue(snap.logFilePath);
+    JSONValue feeds = JSONValue.emptyArray;
+    foreach (f; snap.configuredFeeds)
+        feeds.array ~= JSONValue(f);
+    o["configuredFeeds"] = feeds;
+    JSONValue probes = JSONValue.emptyArray;
+    foreach (p; snap.probeLogSummary)
+        probes.array ~= JSONValue(p);
+    o["probeLogSummary"] = probes;
+    return o;
 }
 
 private void printCliHelp() @trusted
@@ -467,6 +578,7 @@ private void printCliHelp() @trusted
     writeln("  vibrato tasks path|list|add|set|clear [--id=...] [--title=...] [--status=...] [--json]");
     writeln("  vibrato tools [--installed] [--json]");
     writeln("  vibrato helpers status|check [--json]");
+    writeln("  vibrato update check|apply [--feed=<url>] [--yes] [--json]");
     writeln("  vibrato open <path>");
     writeln("  vibrato --version | --help | --self-test");
 }

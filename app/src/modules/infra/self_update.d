@@ -1,20 +1,17 @@
 /**
- * Release update check (stable feed + GitHub Releases fallback) and
- * per-user self-install into %LOCALAPPDATA%\Programs\Vibrato.
+ * Declarative update configuration bridge (`AppEssentials` + `update-config.kdl` / `installer.kdl`)
+ * and per-user self-install into %LOCALAPPDATA%\Programs\Vibrato.
  *
- * All network and shell work runs in child processes with
- * `Config.suppressConsole` so no console window ever appears.
+ * All update checks, feed probing, SHA-256 verification, and quit-first installer apply
+ * flow through the single canonical `app_essentials.AppEssentials` engine.
  */
 module modules.infra.self_update;
 
-import std.algorithm : startsWith, endsWith, canFind;
-import std.array : split;
-import std.conv : to;
-import std.file : exists, mkdirRecurse, copy, thisExePath, tempDir, dirEntries, SpanMode, isFile;
-import std.json : parseJSON, JSONType;
-import std.path : buildPath, buildNormalizedPath, dirName, baseName;
-import std.process : environment, execute, Config;
-import std.string : strip, toLower, indexOf;
+import app_essentials : applyDeclarativeUpdateConfig, BuildInfo, loadBundledUpdateConfig;
+import std.file : copy, dirEntries, exists, isFile, mkdirRecurse, SpanMode, thisExePath;
+import std.path : baseName, buildNormalizedPath, buildPath, dirName;
+import std.process : Config, environment, execute;
+import std.string : strip, toLower;
 
 import modules.infra.logging : logInfo, logWarning;
 
@@ -29,347 +26,48 @@ enum vibratoVersion = () {
 
 alias devcentrVersion = vibratoVersion;
 
-/// Marketing-site stable feed (updated each ship). GitHub asset is the fallback source of truth.
-enum updateFeedUrl = "https://devcentr.org/updates/vibrato/latest.json";
-enum updateFeedUrlGithub = "https://github.com/dev-centr/vibrato/releases/latest/download/latest.json";
-enum releasesApiUrl = "https://api.github.com/repos/dev-centr/vibrato/releases/latest";
+/// Embedded copy of the canonical `installer.kdl` declarative manifest (fallback if no sidecar file exists).
+enum embeddedInstallerKdl = import("installer.kdl");
+
 enum releasesPageUrl = "https://github.com/dev-centr/vibrato/releases";
+enum defaultRepoSlug = "dev-centr/vibrato";
 enum wingetPackageId = "DevCentr.Vibrato";
 
-enum InstallChannel
+/**
+ * Construct canonical `BuildInfo` for `AppEssentials`, loading declarative update paths from
+ * `<exeDir>/update-config.kdl`, then `<exeDir>/../installer.kdl`, then embedded `installer.kdl`.
+ */
+BuildInfo buildVibratoBuildInfo(string dataRootPath) @trusted
 {
-    direct, /// Download-page / NSIS / in-app install
-    winget, /// Managed by winget — do not self-replace
-    portable, /// Running outside the per-user install dir
-    unknown
-}
-
-struct ReleaseCheck
-{
-    bool ok;
-    string error;
-    string latestTag;
-    string releaseUrl;
-    /// Windows setup asset (…setup.exe), when published.
-    string setupUrl;
-    string setupName;
-    /// Expected SHA-256 of the setup asset (lowercase hex), when known.
-    string setupSha256;
-    bool newer;
-    InstallChannel channel;
-}
-
-/// Compare dotted numeric versions (leading `v` and pre-release suffix ignored).
-int compareVersions(string a, string b) @safe pure
-{
-    static uint[] parts(string v) @safe pure
-    {
-        if (v.startsWith("v") || v.startsWith("V"))
-            v = v[1 .. $];
-        foreach (i, ch; v)
-            if (ch == '-' || ch == '+')
-            {
-                v = v[0 .. i];
-                break;
-            }
-        uint[] r;
-        foreach (p; v.split("."))
-        {
-            uint n;
-            foreach (ch; p)
-            {
-                if (ch < '0' || ch > '9')
-                    break;
-                n = n * 10 + (ch - '0');
-            }
-            r ~= n;
-        }
-        return r;
-    }
-
-    auto pa = parts(a), pb = parts(b);
-    const n = pa.length > pb.length ? pa.length : pb.length;
-    foreach (i; 0 .. n)
-    {
-        const x = i < pa.length ? pa[i] : 0;
-        const y = i < pb.length ? pb[i] : 0;
-        if (x != y)
-            return x < y ? -1 : 1;
-    }
-    return 0;
-}
-
-unittest
-{
-    assert(compareVersions("v0.1.3", "0.1.2") > 0);
-    assert(compareVersions("0.1.2", "v0.1.2") == 0);
-    assert(compareVersions("0.1.10", "0.1.9") > 0);
-    assert(compareVersions("0.2.0-dev", "0.1.9") > 0);
-}
-
-/// Enterprise / lab switch: set VIBRATO_UPDATE_POLICY=disabled to skip checks.
-bool updatesDisabledByPolicy()
-{
-    auto v = environment.get("VIBRATO_UPDATE_POLICY", environment.get("UpdatePolicy", "")).toLower.strip;
-    return v == "disabled" || v == "0" || v == "false" || v == "off";
-}
-
-/// Detect how this binary was installed (winget vs direct vs portable).
-InstallChannel detectInstallChannel()
-{
-    version (Windows)
-    {
-        if (!runningFromInstallDir())
-            return InstallChannel.portable;
-        try
-        {
-            auto res = execute(["winget", "list", "-e", "--id", wingetPackageId, "--disable-interactivity"],
-                null, Config.suppressConsole);
-            if (res.status == 0 && res.output.toLower.canFind(wingetPackageId.toLower))
-                return InstallChannel.winget;
-        }
-        catch (Exception)
-        {
-        }
-        return InstallChannel.direct;
-    }
-    else
-        return InstallChannel.unknown;
-}
-
-private string curlGet(string url, out string err, int timeoutSec = 20)
-{
+    string exePath;
     try
-    {
-        auto res = execute(["curl", "-sSL", "--max-time", to!string(timeoutSec),
-            "-H", "Accept: application/json",
-            "-H", "User-Agent: DevCentr-Vibrato-update-check",
-            url], null, Config.suppressConsole);
-        if (res.status != 0)
-        {
-            err = "curl exited with " ~ to!string(res.status) ~ ": " ~ res.output.strip;
-            return "";
-        }
-        return res.output;
-    }
-    catch (Exception e)
-    {
-        err = e.msg;
-        return "";
-    }
-}
+        exePath = thisExePath();
+    catch (Exception)
+        exePath = "";
 
-private bool parseFeed(string body, string currentVersion, ref ReleaseCheck r)
-{
-    auto j = parseJSON(body);
-    if (j.type != JSONType.object)
-        return false;
-    if ("version" !in j)
-        return false;
-    r.latestTag = j["version"].str;
-    if (!r.latestTag.startsWith("v") && !r.latestTag.startsWith("V"))
-        r.latestTag = "v" ~ r.latestTag;
-    r.releaseUrl = ("releaseNotes" in j) ? j["releaseNotes"].str : releasesPageUrl;
-    if ("artifacts" in j && j["artifacts"].type == JSONType.object
-            && "windows-x64" in j["artifacts"]
-            && j["artifacts"]["windows-x64"].type == JSONType.object)
-    {
-        auto win = j["artifacts"]["windows-x64"];
-        if ("setup" in win && win["setup"].type == JSONType.object)
-        {
-            auto s = win["setup"];
-            if ("url" in s)
-                r.setupUrl = s["url"].str;
-            if ("name" in s)
-                r.setupName = s["name"].str;
-            if ("sha256" in s)
-                r.setupSha256 = s["sha256"].str.toLower.strip;
-        }
-    }
-    if (!r.setupName.length && r.setupUrl.length)
-        r.setupName = baseName(r.setupUrl);
-    r.newer = compareVersions(r.latestTag, currentVersion) > 0;
-    r.ok = true;
-    return true;
-}
+    BuildInfo binfo;
+    binfo.appId = "vibrato";
+    binfo.appName = "DevCentr Vibrato";
+    binfo.appVersion = vibratoVersion;
+    binfo.toolkit = "D + dui / dew / tgc";
+    binfo.issuesUrl = "https://github.com/dev-centr/vibrato/issues";
+    binfo.homepageUrl = "https://devcentr.org/vibrato";
+    binfo.logsDir = buildPath(dataRootPath, "logs");
+    binfo.configDir = dataRootPath;
+    binfo.dataDir = dataRootPath;
+    binfo.executablePath = exePath;
+    binfo.quietInstallerArgs = ["/S"];
+    binfo.relaunchAfterInstall = true;
 
-private bool parseGitHubRelease(string body, string currentVersion, ref ReleaseCheck r)
-{
-    auto j = parseJSON(body);
-    if (j.type != JSONType.object || "tag_name" !in j)
-    {
-        r.error = ("message" in j) ? j["message"].str : "Unexpected GitHub response.";
-        return false;
-    }
-    r.latestTag = j["tag_name"].str;
-    r.releaseUrl = ("html_url" in j) ? j["html_url"].str : releasesPageUrl;
-    string sumsUrl;
-    if ("assets" in j && j["assets"].type == JSONType.array)
-    {
-        foreach (a; j["assets"].array)
-        {
-            const name = a["name"].str;
-            const lower = name.toLower;
-            if (lower.endsWith("setup.exe") && lower.canFind("windows") && !r.setupUrl.length)
-            {
-                r.setupName = name;
-                r.setupUrl = a["browser_download_url"].str;
-            }
-            else if (lower == "sha256sums")
-                sumsUrl = a["browser_download_url"].str;
-        }
-    }
-    if (sumsUrl.length && r.setupName.length)
-    {
-        string err;
-        auto sums = curlGet(sumsUrl, err, 20);
-        if (sums.length)
-            r.setupSha256 = hashForFile(sums, r.setupName);
-    }
-    r.newer = compareVersions(r.latestTag, currentVersion) > 0;
-    r.ok = true;
-    return true;
-}
+    auto decl = loadBundledUpdateConfig(exePath, embeddedInstallerKdl);
+    applyDeclarativeUpdateConfig(binfo, decl);
 
-/// Extract lowercase SHA-256 for `fileName` from a SHA256SUMS body.
-string hashForFile(string sumsBody, string fileName) @safe
-{
-    foreach (line; sumsBody.split("\n"))
-    {
-        auto t = line.strip;
-        if (!t.length || t.startsWith("#"))
-            continue;
-        // "hash  name" or "hash *name"
-        auto sp = t.indexOf(" ");
-        if (sp < 0)
-            continue;
-        auto hash = t[0 .. sp].strip.toLower;
-        auto name = t[sp + 1 .. $].strip;
-        if (name.startsWith("*"))
-            name = name[1 .. $].strip;
-        if (name == fileName || baseName(name) == fileName)
-            return hash;
-    }
-    return "";
-}
-
-unittest
-{
-    auto h = hashForFile("abc123  Vibrato-windows-x64-setup.exe\n", "Vibrato-windows-x64-setup.exe");
-    assert(h == "abc123");
-}
-
-/// Query the stable feed, then GitHub Releases (blocking; call from a background thread).
-ReleaseCheck checkForUpdate(string currentVersion = vibratoVersion)
-{
-    ReleaseCheck r;
-    r.channel = detectInstallChannel();
-    if (updatesDisabledByPolicy())
-    {
-        r.ok = true;
-        r.latestTag = currentVersion;
-        r.releaseUrl = releasesPageUrl;
-        r.newer = false;
-        r.error = "Updates disabled by policy.";
-        logInfo("Update check skipped (policy)");
-        return r;
-    }
-    try
-    {
-        string err;
-        foreach (url; [updateFeedUrl, updateFeedUrlGithub])
-        {
-            auto feed = curlGet(url, err, 20);
-            if (feed.length && parseFeed(feed, currentVersion, r))
-            {
-                logInfo("Update check (feed): latest " ~ r.latestTag ~ ", running " ~ currentVersion);
-                return r;
-            }
-            if (err.length)
-                logWarning("Update feed failed (" ~ url ~ "): " ~ err);
-        }
-
-        auto api = curlGet(releasesApiUrl, err, 20);
-        if (!api.length)
-        {
-            r.error = err.length ? err : "Empty GitHub response.";
-            return r;
-        }
-        if (!parseGitHubRelease(api, currentVersion, r))
-            return r;
-        logInfo("Update check (api): latest " ~ r.latestTag ~ ", running " ~ currentVersion);
-    }
-    catch (Exception e)
-    {
-        r.error = e.msg;
-        logWarning("Update check failed: " ~ e.msg);
-    }
-    return r;
-}
-
-/// SHA-256 of a local file (lowercase hex) via PowerShell, or "" on failure.
-string fileSha256(string path, out string err)
-{
-    try
-    {
-        string ps = "(Get-FileHash -LiteralPath '" ~ psQuote(path) ~ "' -Algorithm SHA256).Hash.ToLowerInvariant()";
-        auto res = execute(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-            "-Command", ps], null, Config.suppressConsole);
-        if (res.status != 0)
-        {
-            err = res.output.strip;
-            return "";
-        }
-        return res.output.strip.toLower;
-    }
-    catch (Exception e)
-    {
-        err = e.msg;
-        return "";
-    }
-}
-
-/// Download the setup asset to %TEMP% and verify SHA-256 when known (blocking).
-string downloadSetup(ReleaseCheck rc, out string err)
-{
-    if (!rc.setupUrl.length)
-    {
-        err = "This release has no Windows setup asset.";
-        return "";
-    }
-    auto dest = buildPath(tempDir(), rc.setupName.length ? rc.setupName : "Vibrato-setup.exe");
-    try
-    {
-        auto res = execute(["curl", "-sSL", "--max-time", "600", "-o", dest, rc.setupUrl],
-            null, Config.suppressConsole);
-        if (res.status != 0 || !exists(dest))
-        {
-            err = "Download failed: " ~ res.output.strip;
-            return "";
-        }
-        if (rc.setupSha256.length)
-        {
-            string hashErr;
-            auto got = fileSha256(dest, hashErr);
-            if (!got.length)
-            {
-                err = "Could not hash downloaded installer: " ~ hashErr;
-                return "";
-            }
-            if (got != rc.setupSha256.toLower)
-            {
-                err = "Installer SHA-256 mismatch (expected " ~ rc.setupSha256 ~ ", got " ~ got ~ ").";
-                return "";
-            }
-            logInfo("Installer SHA-256 verified.");
-        }
-    }
-    catch (Exception e)
-    {
-        err = e.msg;
-        return "";
-    }
-    return dest;
+    // Defensive fallbacks only if the declarative config was somehow empty.
+    if (!binfo.repoSlug.length)
+        binfo.repoSlug = defaultRepoSlug;
+    if (!binfo.wingetId.length)
+        binfo.wingetId = wingetPackageId;
+    return binfo;
 }
 
 /// Per-user install directory: %LOCALAPPDATA%\Programs\Vibrato.
@@ -395,12 +93,12 @@ bool runningFromInstallDir()
         return true; // install button is Windows-only
 }
 
-/// Files copied by "Install Vibrato" (anything that exists beside the exe).
 /// Files that ship next to Vibrato.exe: [installed name, path in a dev checkout relative to app/].
 /// Keep in sync with scripts/package-windows.ps1 and packaging/windows/Vibrato.nsi.
 immutable string[2][] installFiles = [
     ["Vibrato.exe", "Vibrato.exe"],
     ["helpersd.exe", "helpersd.exe"],
+    ["update-config.kdl", "../dist/payload/update-config.kdl"],
     ["vibrato.ico", "assets/icons/vibrato.ico"],
     ["LICENSE", "../LICENSE"],
     ["fallback-tools.json", "src/modules/cli_tools/fallback-tools.json"],
@@ -515,4 +213,14 @@ private string psQuote(string s) @safe pure
             o ~= ch;
     }
     return o;
+}
+
+unittest
+{
+    auto info = buildVibratoBuildInfo(".");
+    assert(info.appId == "vibrato");
+    assert(info.repoSlug == "dev-centr/vibrato");
+    assert(info.wingetId == "DevCentr.Vibrato");
+    assert(info.updateConfigSource.length > 0);
+    assert(info.feedUrls.length > 0);
 }

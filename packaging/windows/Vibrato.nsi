@@ -1,6 +1,8 @@
 ; DevCentr Vibrato per-user setup. Compile from CI / scripts/package-windows.ps1:
 ;   makensis /DPAYLOAD_DIR=... /DOUT_FILE=... /DPRODUCT_VERSION=... Vibrato.nsi
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
 
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "DevCentr Vibrato"
@@ -45,12 +47,192 @@ ShowInstDetails show
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Var IbexLogPath
+Var IbexVerbose
+Var IbexStdOut
+Var IbexStdErr
+
+!macro DEFINE_VIBRATO_LOG PREFIX DEFAULT_DIR DEFAULT_FILE
+Function ${PREFIX}IbexLogInit
+  Push $R0
+  Push $R1
+  Push $R2
+  StrCpy $IbexVerbose "0"
+  StrCpy $IbexLogPath "${DEFAULT_DIR}\${DEFAULT_FILE}"
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/LOG=" $R1
+  ${IfNot} ${Errors}
+    ${If} $R1 != ""
+      StrCpy $IbexLogPath $R1
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/HEADLESS" $R1
+  ${IfNot} ${Errors}
+    StrCpy $IbexVerbose "1"
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/VERBOSE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $IbexVerbose "1"
+  ${EndIf}
+  ClearErrors
+  ${GetParent} $IbexLogPath $R2
+  ${If} $R2 != ""
+    CreateDirectory $R2
+  ${EndIf}
+  System::Call 'kernel32::GetStdHandle(i -11) p .r1'
+  StrCpy $IbexStdOut $1
+  System::Call 'kernel32::GetStdHandle(i -12) p .r1'
+  StrCpy $IbexStdErr $1
+  ${If} $IbexStdOut == 0
+  ${OrIf} $IbexStdOut == -1
+    ${If} $IbexStdErr == 0
+    ${OrIf} $IbexStdErr == -1
+      ${If} ${Silent}
+      ${OrIf} $IbexVerbose == "1"
+        System::Call 'kernel32::AttachConsole(i -1) i .r2'
+        ${If} $2 != 0
+          System::Call 'kernel32::GetStdHandle(i -11) p .r1'
+          StrCpy $IbexStdOut $1
+          System::Call 'kernel32::GetStdHandle(i -12) p .r1'
+          StrCpy $IbexStdErr $1
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  Pop $R2
+  Pop $R1
+  Pop $R0
+FunctionEnd
+
+Function ${PREFIX}IbexLogWrite
+  Exch $R4
+  Exch
+  Exch $R5
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $R6
+  StrCpy $0 "[vibrato-setup][$R4] $R5"
+  ${If} $IbexLogPath != ""
+    ClearErrors
+    FileOpen $R6 $IbexLogPath a
+    ${IfNot} ${Errors}
+      FileSeek $R6 0 END
+      FileWrite $R6 "$0$\r$\n"
+      FileClose $R6
+    ${EndIf}
+  ${EndIf}
+  StrCpy $1 "0"
+  ${If} $R4 == "ERR"
+  ${OrIf} $R4 == "FATAL"
+    StrCpy $1 $IbexStdErr
+  ${ElseIf} $IbexVerbose == "1"
+    StrCpy $1 $IbexStdOut
+  ${EndIf}
+  ${If} $1 != ""
+  ${AndIf} $1 != 0
+  ${AndIf} $1 != -1
+    StrCpy $0 "$0$\r$\n"
+    StrLen $2 $0
+    System::Call 'kernel32::WriteFile(p r1, m r0, i r2, *i .r3, p 0)'
+  ${EndIf}
+  Pop $R6
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+  Pop $R5
+  Pop $R4
+FunctionEnd
+!macroend
+
+!insertmacro DEFINE_VIBRATO_LOG "" "$PROFILE\.dev-center\logs" "vibrato-install.log"
+!insertmacro DEFINE_VIBRATO_LOG "un." "$PROFILE\.dev-center\logs" "vibrato-uninstall.log"
+
+!macro VLOG LEVEL MSG
+  Push `${MSG}`
+  Push `${LEVEL}`
+  Call IbexLogWrite
+!macroend
+
+!macro VUNLOG LEVEL MSG
+  Push `${MSG}`
+  Push `${LEVEL}`
+  Call un.IbexLogWrite
+!macroend
+
 Section "Install"
-  ; Stop running Vibrato / helpersd processes so files are not locked during upgrade.
-  nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-Process -Name Vibrato,helpersd -ErrorAction SilentlyContinue | Stop-Process -Force"'
+  Call IbexLogInit
+  !insertmacro VLOG "INF" "Start install ${PRODUCT_NAME} ${PRODUCT_VERSION} instdir=$INSTDIR"
+  ; Resolve native 64-bit PowerShell under WOW64 so Get-Process reads 64-bit executable paths.
+  StrCpy $R9 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  IfFileExists "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" 0 +2
+  StrCpy $R9 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  ; Stop running processes launched from $INSTDIR and wait for executable file handles to release.
+  System::Call 'Kernel32::SetEnvironmentVariable(t "IBEX_INSTDIR", t "$INSTDIR")'
+  nsExec::ExecToStack /TIMEOUT=30000 `"$R9" -NoProfile -InputFormat None -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$$d=$$env:IBEX_INSTDIR; if ($$d -and (Test-Path -LiteralPath $$d)) { $$p=[IO.Path]::GetFullPath($$d).TrimEnd([char]92)+[char]92; $$procs=@(Get-Process | Where-Object { $$_.Id -ne $$PID -and $$_.Path -and [IO.Path]::GetFullPath($$_.Path).StartsWith($$p,[StringComparison]::OrdinalIgnoreCase) }); if ($$procs.Count -gt 0) { $$procs | Stop-Process -Force -ErrorAction SilentlyContinue; $$procs | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue }; $$exe=Join-Path $$p 'Vibrato.exe'; for ($$i=0; $$i -lt 10 -and (Test-Path -LiteralPath $$exe); $$i++) { try { $$s=[IO.File]::Open($$exe,'Open','ReadWrite','None'); $$s.Close(); break } catch { Start-Sleep -Milliseconds 250 } } }"`
+  Pop $0
+  Pop $1
+  !insertmacro VLOG "INF" "stop-procs exit=$0"
+  ${If} $0 != 0
+    !insertmacro VLOG "ERR" "stop-procs failed (exit=$0): $1"
+  ${ElseIf} $1 != ""
+    !insertmacro VLOG "INF" "stop-procs output: $1"
+  ${EndIf}
+  SetOverwrite on
   SetOutPath "$INSTDIR"
+  ; Safe rename-aside + retry extraction so silent upgrades never skip a locked Vibrato.exe.
+  Delete "$INSTDIR\Vibrato.exe.old"
+  ${If} ${FileExists} "$INSTDIR\Vibrato.exe"
+    Delete "$INSTDIR\Vibrato.exe"
+    ${If} ${FileExists} "$INSTDIR\Vibrato.exe"
+      !insertmacro VLOG "INF" "Vibrato.exe locked; renaming to Vibrato.exe.old"
+      Rename "$INSTDIR\Vibrato.exe" "$INSTDIR\Vibrato.exe.old"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
   File "${PAYLOAD_DIR}\Vibrato.exe"
+  ${If} ${Errors}
+    !insertmacro VLOG "ERR" "Vibrato.exe write failed; retrying after 1s"
+    Sleep 1000
+    ClearErrors
+    File "${PAYLOAD_DIR}\Vibrato.exe"
+  ${EndIf}
+  ${If} ${Errors}
+    !insertmacro VLOG "FATAL" "Failed to write Vibrato.exe (file locked); exit=5"
+    SetErrorLevel 5
+    Abort "Failed to write Vibrato.exe (file locked)"
+  ${EndIf}
+  Delete /REBOOTOK "$INSTDIR\Vibrato.exe.old"
+  !insertmacro VLOG "INF" "Wrote Vibrato.exe"
+  Delete "$INSTDIR\helpersd.exe.old"
+  ${If} ${FileExists} "$INSTDIR\helpersd.exe"
+    Delete "$INSTDIR\helpersd.exe"
+    ${If} ${FileExists} "$INSTDIR\helpersd.exe"
+      !insertmacro VLOG "INF" "helpersd.exe locked; renaming to helpersd.exe.old"
+      Rename "$INSTDIR\helpersd.exe" "$INSTDIR\helpersd.exe.old"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
   File /nonfatal "${PAYLOAD_DIR}\helpersd.exe"
+  ${If} ${Errors}
+    !insertmacro VLOG "ERR" "helpersd.exe write failed; retrying after 1s"
+    Sleep 1000
+    ClearErrors
+    File /nonfatal "${PAYLOAD_DIR}\helpersd.exe"
+  ${EndIf}
+  ${If} ${Errors}
+    !insertmacro VLOG "FATAL" "Failed to write helpersd.exe (file locked); exit=5"
+    SetErrorLevel 5
+    Abort "Failed to write helpersd.exe (file locked)"
+  ${EndIf}
+  Delete /REBOOTOK "$INSTDIR\helpersd.exe.old"
+  !insertmacro VLOG "INF" "Wrote helpersd.exe"
+  File /nonfatal "${PAYLOAD_DIR}\update-config.kdl"
   File /nonfatal "${PAYLOAD_DIR}\vibrato.ico"
   File /nonfatal "${PAYLOAD_DIR}\LICENSE"
   File /nonfatal "${PAYLOAD_DIR}\fallback-tools.json"
@@ -71,7 +253,12 @@ Section "Install"
   RMDir /r "$INSTDIR\ui"
 
   CreateDirectory "$SMPROGRAMS\${PRODUCT_NAME}"
-  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\Vibrato.exe"
+  Delete "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\Vibrato.exe" "" "$INSTDIR\Vibrato.exe" 0
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$INSTDIR\Vibrato.exe", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_NAME}", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x0000, i 0, i 0)'
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
@@ -95,14 +282,25 @@ Section "Install"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "NoRepair" 1
   WriteRegStr HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
+  !insertmacro VLOG "INF" "Install complete (exit=0)"
 SectionEnd
 
 Section "Uninstall"
-  nsExec::Exec /TIMEOUT=5000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-Process -Name Vibrato,helpersd -ErrorAction SilentlyContinue | Stop-Process -Force"'
+  Call un.IbexLogInit
+  !insertmacro VUNLOG "INF" "Start uninstall ${PRODUCT_NAME} ${PRODUCT_VERSION} instdir=$INSTDIR"
+  StrCpy $R9 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  IfFileExists "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" 0 +2
+  StrCpy $R9 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  System::Call 'Kernel32::SetEnvironmentVariable(t "IBEX_INSTDIR", t "$INSTDIR")'
+  nsExec::ExecToStack /TIMEOUT=25000 `"$R9" -NoProfile -InputFormat None -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$$d=$$env:IBEX_INSTDIR; if ($$d -and (Test-Path -LiteralPath $$d)) { $$p=[IO.Path]::GetFullPath($$d).TrimEnd([char]92)+[char]92; $$procs=@(Get-Process | Where-Object { $$_.Id -ne $$PID -and $$_.Path -and [IO.Path]::GetFullPath($$_.Path).StartsWith($$p,[StringComparison]::OrdinalIgnoreCase) }); if ($$procs.Count -gt 0) { $$procs | Stop-Process -Force -ErrorAction SilentlyContinue; $$procs | Wait-Process -Timeout 2 -ErrorAction SilentlyContinue } }"`
+  Pop $0
+  Pop $1
+  !insertmacro VUNLOG "INF" "stop-procs exit=$0"
   Delete "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"
   RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
   DeleteRegKey HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}"
+  !insertmacro VUNLOG "INF" "Uninstall complete (exit=0)"
 SectionEnd

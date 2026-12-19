@@ -6,12 +6,13 @@
         "src"
     ],
     "stringImportPaths": [
-        "src/modules/infra"
+        "src/modules/infra",
+        ".."
     ],
     "dependencies": {
         "app-essentials": {
             "repository": "git+https://github.com/dev-centr/app-essentials.git",
-            "version": "74c87cc6bc6b69d1dab90468a38bf70cbfab9563"
+            "version": "ea359818b357652d000018c0b19161c1534e892d"
         },
         "dui": "~>0.1.14",
         "dew": "~>0.1.15",

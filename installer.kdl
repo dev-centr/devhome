@@ -1,12 +1,20 @@
 installer {
     name "DevCentr Vibrato"
-    version "0.3.1"
+    version "0.3.3"
     id "org.devcentr.Vibrato"
     publisher "DevCentr"
     description "Development Orchestration Suite"
     plugin "nsis"
+    app-kind "gui"
     exe "dist/payload/Vibrato.exe"
     add-to-path false
+    updates {
+        channel "stable"
+        repo "dev-centr/vibrato"
+        feed "https://github.com/dev-centr/vibrato/releases/latest/download/latest.json"
+        mirror "https://devcentr.org/updates/vibrato/latest.json"
+        winget-id "DevCentr.Vibrato"
+    }
     extras {
         installDir "$LOCALAPPDATA\\Programs\\Vibrato"
         outFile "Vibrato-windows-x64-setup.exe"
@@ -17,6 +25,7 @@ installer {
     files {
         file "dist/payload/Vibrato.exe"
         file "dist/payload/helpersd.exe"
+        file "dist/payload/update-config.kdl"
         file "dist/payload/LICENSE"
         file "dist/payload/fallback-tools.json"
         file "dist/payload/fallback-advisor.kdl"

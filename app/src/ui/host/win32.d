@@ -1166,6 +1166,8 @@ private string keyName(WPARAM vk) @safe pure nothrow
         return "F5";
     case VK_F12:
         return "F12";
+    case 0xBC: // VK_OEM_COMMA
+        return ",";
     case VK_BROWSER_BACK_:
         return "BrowserBack";
     case VK_BROWSER_FORWARD_:
@@ -1179,7 +1181,9 @@ private string keyName(WPARAM vk) @safe pure nothrow
 // Host
 // ---------------------------------------------------------------------------
 
-private __gshared Win32Host gWin32Host;
+private __gshared Win32Host[HWND] gWin32Hosts;
+private __gshared Win32Host gCreatingHost;
+private __gshared bool[string] gRegisteredClasses;
 
 final class Win32Host : UiHost
 {
@@ -1190,6 +1194,10 @@ final class Win32Host : UiHost
     RenderBackend activeBackend;
     bool usingGpuBackend;
     WindowChromeMode chromeMode = WindowChromeMode.rimless;
+    KitState kitState;
+    bool postQuitOnDestroy = true;
+    int minLogicalWidth = 720;
+    int minLogicalHeight = 480;
     float scale = 1;
     float lastX = -1, lastY = -1;
     bool buttonHeld;
@@ -1212,6 +1220,8 @@ final class Win32Host : UiHost
     bool delegate() onPostLayout;
     /// Called when a second instance activates this main window (with optional `launchPayload`).
     void delegate(string payload) @trusted onActivateFromSecondInstance;
+    /// Called after this window has been destroyed.
+    void delegate() @trusted onClosed;
 
     /// >0 while a click/key handler runs (it may open a nested MessageBox loop);
     /// paints then reuse the last frame instead of rebuilding the tree under it.
@@ -1227,7 +1237,6 @@ final class Win32Host : UiHost
         this.app = app;
         qLock = new Mutex();
         backend = new GdiBackend();
-        gWin32Host = this;
     }
 
     float effectiveScale() const @safe @nogc nothrow
@@ -1236,49 +1245,87 @@ final class Win32Host : UiHost
         return scale * z;
     }
 
-    /// Create and show the main window. Returns false on failure (logged).
-    bool create(string title, int logicalW, int logicalH, WindowChromeMode mode = WindowChromeMode.rimless) @trusted
+    /// Create a native window. Returns false on failure (logged).
+    bool create(string title, int logicalW, int logicalH,
+        WindowChromeMode mode = WindowChromeMode.rimless,
+        string className = "DevCentrVibratoMainWindow",
+        HWND ownerHwnd = null,
+        bool allowGpu = true) @trusted
     {
         chromeMode = mode;
         enablePerMonitorDpi();
         loadBundledFonts();
         installGdiTextMeasure();
         auto hInst = GetModuleHandleW(null);
-        WNDCLASSEXW wc;
-        wc.cbSize = WNDCLASSEXW.sizeof;
-        wc.style = CS_DBLCLKS;
-        wc.lpfnWndProc = &wndProc;
-        wc.hInstance = hInst;
-        wc.hCursor = LoadCursorW(null, IDC_ARROW);
-        wc.hIcon = loadAppIcon(hInst);
-        wc.hIconSm = wc.hIcon;
-        wc.hbrBackground = cast(HBRUSH) GetStockObject(BLACK_BRUSH_);
-        wc.lpszClassName = "DevCentrVibratoMainWindow"w.ptr;
-        if (!RegisterClassExW(&wc))
+        auto classNameW = className.toUTF16z;
+        HICON appIcon = loadAppIcon(hInst);
+        if (className !in gRegisteredClasses)
         {
-            logError("RegisterClassExW failed: " ~ errText());
-            return false;
+            WNDCLASSEXW wc;
+            wc.cbSize = WNDCLASSEXW.sizeof;
+            wc.style = CS_DBLCLKS;
+            wc.lpfnWndProc = &wndProc;
+            wc.hInstance = hInst;
+            wc.hCursor = LoadCursorW(null, IDC_ARROW);
+            wc.hIcon = appIcon;
+            wc.hIconSm = appIcon;
+            wc.hbrBackground = cast(HBRUSH) GetStockObject(BLACK_BRUSH_);
+            wc.lpszClassName = classNameW;
+            if (!RegisterClassExW(&wc))
+            {
+                const err = GetLastError();
+                enum DWORD ERROR_CLASS_ALREADY_EXISTS_ = 1410;
+                if (err != ERROR_CLASS_ALREADY_EXISTS_)
+                {
+                    logError("RegisterClassExW failed: error " ~ toStringErr(err));
+                    return false;
+                }
+            }
+            gRegisteredClasses[className] = true;
         }
-        const sysScale = dpiScaleFor(null);
+        const sysScale = ownerHwnd !is null ? dpiScaleFor(ownerHwnd) : dpiScaleFor(null);
         const w = cast(int)(logicalW * sysScale);
         const h = cast(int)(logicalH * sysScale);
         RECT wa;
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        auto mon = ownerHwnd !is null ? MonitorFromWindow(ownerHwnd, MONITOR_DEFAULTTONEAREST_) : null;
+        MONITORINFO_ mi;
+        mi.cbSize = MONITORINFO_.sizeof;
+        if (mon !is null && GetMonitorInfoW(mon, &mi))
+            wa = mi.rcWork;
         const ww = min(w, wa.right - wa.left);
         const wh = min(h, wa.bottom - wa.top);
-        const x = wa.left + (wa.right - wa.left - ww) / 2;
-        const y = wa.top + (wa.bottom - wa.top - wh) / 2;
-        hwnd = CreateWindowExW(0, "DevCentrVibratoMainWindow"w.ptr, title.toUTF16z, WS_OVERLAPPEDWINDOW,
+        int x = wa.left + (wa.right - wa.left - ww) / 2;
+        int y = wa.top + (wa.bottom - wa.top - wh) / 2;
+        if (ownerHwnd !is null)
+        {
+            RECT owr;
+            if (GetWindowRect(ownerHwnd, &owr))
+            {
+                x = owr.left + (owr.right - owr.left - ww) / 2;
+                y = owr.top + (owr.bottom - owr.top - wh) / 2;
+                if (x < wa.left) x = wa.left;
+                if (y < wa.top) y = wa.top;
+                if (x + ww > wa.right) x = wa.right - ww;
+                if (y + wh > wa.bottom) y = wa.bottom - wh;
+            }
+        }
+        gCreatingHost = this;
+        scope (exit)
+            gCreatingHost = null;
+        // Pass null parent so main & settings windows can be switched freely side by side.
+        hwnd = CreateWindowExW(0, classNameW, title.toUTF16z, WS_OVERLAPPEDWINDOW,
             x, y, ww, wh, null, null, hInst, null);
         if (hwnd is null)
         {
             logError("CreateWindowExW failed: " ~ errText());
             return false;
         }
-        if (wc.hIcon !is null)
+        gWin32Hosts[hwnd] = this;
+        if (appIcon !is null)
         {
-            SendMessageW(hwnd, WM_SETICON_, ICON_BIG_, cast(LPARAM) wc.hIcon);
-            SendMessageW(hwnd, WM_SETICON_, ICON_SMALL_, cast(LPARAM) wc.hIcon);
+            SendMessageW(hwnd, WM_SETICON_, ICON_BIG_, cast(LPARAM) appIcon);
+            SendMessageW(hwnd, WM_SETICON_, ICON_SMALL_, cast(LPARAM) appIcon);
         }
         if (chromeMode == WindowChromeMode.rimless)
         {
@@ -1305,7 +1352,7 @@ final class Win32Host : UiHost
 
         version (Have_vello_d)
         {
-            if (prefRenderer != "cpu")
+            if (allowGpu && prefRenderer != "cpu")
             {
                 try
                 {
@@ -1656,14 +1703,19 @@ final class Win32Host : UiHost
             InvalidateRect(hwnd, null, FALSE);
     }
 
-    private static string errText() @trusted nothrow
+    private static string toStringErr(DWORD code) @trusted nothrow
     {
         import std.conv : to;
 
         try
-            return "error " ~ to!string(GetLastError());
+            return to!string(code);
         catch (Exception)
-            return "error";
+            return "?";
+    }
+
+    private static string errText() @trusted nothrow
+    {
+        return "error " ~ toStringErr(GetLastError());
     }
 
     private void syncSize() @trusted
@@ -1680,6 +1732,13 @@ final class Win32Host : UiHost
 
     private void runQueue() @trusted
     {
+        auto prevHost = swapUiHost(this);
+        auto prevKit = setActiveKitState(&kitState);
+        scope (exit)
+        {
+            setActiveKitState(prevKit);
+            setUiHost(prevHost);
+        }
         void delegate()[] items;
         synchronized (qLock)
         {
@@ -1702,6 +1761,13 @@ final class Win32Host : UiHost
 
     private void layoutForInput() @trusted
     {
+        auto prevHost = swapUiHost(this);
+        auto prevKit = setActiveKitState(&kitState);
+        scope (exit)
+        {
+            setActiveKitState(prevKit);
+            setUiHost(prevHost);
+        }
         if (app.needsRebuild)
         {
             syncScrollOffsetsFromStore(app.dew.ui.store);
@@ -1721,6 +1787,13 @@ final class Win32Host : UiHost
 
     private void paint() @trusted
     {
+        auto prevHost = swapUiHost(this);
+        auto prevKit = setActiveKitState(&kitState);
+        scope (exit)
+        {
+            setActiveKitState(prevKit);
+            setUiHost(prevHost);
+        }
         import core.time : MonoTime;
         import std.process : environment;
         static int gPerfLogState = -1;
@@ -1778,6 +1851,13 @@ final class Win32Host : UiHost
 
     private void onPointer(PointerEvent ev) @trusted
     {
+        auto prevHost = swapUiHost(this);
+        auto prevKit = setActiveKitState(&kitState);
+        scope (exit)
+        {
+            setActiveKitState(prevKit);
+            setUiHost(prevHost);
+        }
         layoutForInput();
         lastX = ev.x;
         lastY = ev.y;
@@ -1822,6 +1902,13 @@ final class Win32Host : UiHost
 
     private void onKey(KeyEvent ev) @trusted
     {
+        auto prevHost = swapUiHost(this);
+        auto prevKit = setActiveKitState(&kitState);
+        scope (exit)
+        {
+            setActiveKitState(prevKit);
+            setUiHost(prevHost);
+        }
         layoutForInput();
         dispatchDepth++;
         scope (exit)
@@ -1846,6 +1933,13 @@ final class Win32Host : UiHost
 
     private void onTextInput(TextInputEvent ev) @trusted
     {
+        auto prevHost = swapUiHost(this);
+        auto prevKit = setActiveKitState(&kitState);
+        scope (exit)
+        {
+            setActiveKitState(prevKit);
+            setUiHost(prevHost);
+        }
         layoutForInput();
         dispatchDepth++;
         scope (exit)
@@ -1859,6 +1953,13 @@ final class Win32Host : UiHost
 
     private void pasteClipboard() @trusted
     {
+        auto prevHost = swapUiHost(this);
+        auto prevKit = setActiveKitState(&kitState);
+        scope (exit)
+        {
+            setActiveKitState(prevKit);
+            setUiHost(prevHost);
+        }
         import std.utf : toUTF8;
 
         if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(hwnd))
@@ -2174,6 +2275,13 @@ final class Win32Host : UiHost
                 ScreenToClient(hwnd, &pt);
                 const eff = effectiveScale();
                 layoutForInput();
+                auto prevHost = swapUiHost(this);
+                auto prevKit = setActiveKitState(&kitState);
+                scope (exit)
+                {
+                    setActiveKitState(prevKit);
+                    setUiHost(prevHost);
+                }
                 auto we = wheelEvent(pt.x / eff, pt.y / eff, 0, delta / 120.0f, ctrl, shift, alt);
                 if (app.wheel(we))
                 {
@@ -2324,8 +2432,8 @@ final class Win32Host : UiHost
         case WM_GETMINMAXINFO:
             {
                 auto mmi = cast(MINMAXINFO*) lp;
-                mmi.ptMinTrackSize.x = cast(int)(720 * scale);
-                mmi.ptMinTrackSize.y = cast(int)(480 * scale);
+                mmi.ptMinTrackSize.x = cast(int)(minLogicalWidth * scale);
+                mmi.ptMinTrackSize.y = cast(int)(minLogicalHeight * scale);
                 if (chromeMode == WindowChromeMode.rimless)
                 {
                     auto mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST_);
@@ -2346,6 +2454,8 @@ final class Win32Host : UiHost
             return 0;
         case WM_DESTROY:
             KillTimer(hwnd, TIMER_TICK);
+            KillTimer(hwnd, TIMER_ANIM);
+            animTimerActive = false;
             if (velloBackend !is null)
             {
                 velloBackend.shutdown();
@@ -2358,7 +2468,19 @@ final class Win32Host : UiHost
                 DeleteObject(bgBrush);
                 bgBrush = null;
             }
-            PostQuitMessage(0);
+            auto deadHwnd = hwnd;
+            if (deadHwnd !is null)
+                gWin32Hosts.remove(deadHwnd);
+            hwnd = null;
+            if (onClosed !is null)
+            {
+                try
+                    onClosed();
+                catch (Exception e)
+                    logWarning("onClosed failed: " ~ e.msg);
+            }
+            if (postQuitOnDestroy)
+                PostQuitMessage(0);
             return 0;
         default:
             break;
@@ -2373,13 +2495,17 @@ private extern (Windows) LRESULT wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
 {
     try
     {
-        auto host = gWin32Host;
-        if (host !is null && (host.hwnd is null || host.hwnd == hwnd))
+        Win32Host host;
+        if (auto p = hwnd in gWin32Hosts)
+            host = *p;
+        else if (gCreatingHost !is null)
         {
+            host = gCreatingHost;
             if (host.hwnd is null)
                 host.hwnd = hwnd;
-            return host.handle(msg, wp, lp);
         }
+        if (host !is null)
+            return host.handle(msg, wp, lp);
     }
     catch (Throwable e)
     {

@@ -18,6 +18,7 @@ import ui.context;
 import ui.icons;
 import ui.kit;
 import ui.modal;
+import ui.settings_window;
 
 import modules.template_installer.installer;
 import modules.template_installer.project_manager;
@@ -37,8 +38,6 @@ import modules.infra.discovery : discoverInfra, InfraDiscoveryMode, InfraDiscove
 import modules.infra.logging : initDevCenterLogging, logInfo, logWarning, logError, currentLogPath;
 import modules.infra.ui : InfraDiscoveryPanel, openUrlInBrowser;
 import modules.infra.self_update;
-alias InstallChannel = modules.infra.self_update.InstallChannel;
-alias detectInstallChannel = modules.infra.self_update.detectInstallChannel;
 import modules.infra.os_open : launchDetached;
 import modules.infra.console_attach : attachParentConsoleIfAny;
 import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
@@ -111,13 +110,12 @@ enum Page : size_t
     fonts,
     chatSearch,
     scripting,
-    settings,
 }
 
 immutable string[] pageLabels = [
     "Home", "Browse Projects", "Project Analysis", "Tool Status", "Workflow templates", "Infra",
     "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions", "Helpers",
-    "Fonts", "Chat Search", "Scripting & Resample", "Settings",
+    "Fonts", "Chat Search", "Scripting & Resample",
 ];
 
 /// Background job state for a lazily loaded page section.
@@ -161,36 +159,27 @@ class DevCenterApp
     AppearanceSettings uiSettings;
     string themePref = "system";
 
-    // Settings page state
-    State!string settingsCodeRoot;
-    State!size_t settingsFontIndex;
-    State!size_t settingsShellIndex;
-    State!size_t settingsScrollbarIndex;
-    State!bool settingsShellOpen;
+    // Settings window state
+    SettingsWindowController settingsWin;
     bool settingsFontsChecked;
     bool[string] settingsFontInstalled;
     bool settingsScriptbook;
     string settingsInstallHint = "";
     string settingsExplorerStatus = "Status: checking…";
     bool settingsFontInstalling;
+    string settingsFeedback;
     FontPreviewPanel fontPreviewPanel;
     ChatSearchPanel chatSearchPanel;
     ScriptingLabPanel scriptingLab;
     string _cachedCliContextId = "windows";
     bool _inNav;
 
-    // Startup + update state
+    // Startup + update state (single source of truth: `essentials`)
     string startupError;
     Load toolsLoad, advisorLoad, reposLoad, workflowsLoad, infraLoad, projectLoad;
     string toolsError, advisorError, reposError, workflowsError, infraError;
-    ReleaseCheck update;
-    bool updateChecking;
-    string updateStatus;
     bool installed;
     AppEssentials essentials;
-    State!bool updAutoCheck = State!bool(true);
-    State!bool updVerboseLogs = State!bool(false);
-    State!string updFeedback = State!string("");
 
     // Browse projects
     RepoNode[] allRepos;
@@ -255,9 +244,8 @@ class DevCenterApp
             else
                 codeRoot = drive;
         }
-        settingsCodeRoot = codeRoot;
         app.dew.setUserZoom(uiSettings.uiZoom);
-        syncSettingsControlsFromDisk();
+        applyScrollbarStyle();
 
         string projectRoot = getcwd();
         string profilesDir = findProjectMapStacksDir();
@@ -279,46 +267,62 @@ class DevCenterApp
             logWarning("VCS profiles not loaded: " ~ e.msg);
         installed = runningFromInstallDir();
         initEssentials();
+        registerRebuildBroadcaster(() @trusted nothrow {
+            rebuildAllWindows();
+        });
         logInfo("DevCenterApp constructed (no network or probes yet).");
+    }
+
+    private void rebuildAllWindows() @trusted nothrow
+    {
+        try
+        {
+            if (uiHost() !is null)
+                uiHost().requestRebuild();
+            version (Windows)
+                if (host !is null && host.hwnd !is null)
+                    host.requestRebuild();
+            if (settingsWin !is null)
+                settingsWin.requestRebuild();
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private void initEssentials() @trusted
     {
         if (essentials !is null)
             return;
-        BuildInfo binfo;
-        binfo.appId = "vibrato";
-        binfo.appName = "DevCentr Vibrato";
-        binfo.appVersion = vibratoVersion;
-        binfo.toolkit = "D + dui / dew / tgc";
-        binfo.repoSlug = "dev-centr/vibrato";
-        binfo.wingetId = wingetPackageId;
-        binfo.issuesUrl = "https://github.com/dev-centr/vibrato/issues";
-        binfo.logsDir = buildPath(dataRootPath, "logs");
-        binfo.configDir = dataRootPath;
-        binfo.dataDir = dataRootPath;
+        auto binfo = buildVibratoBuildInfo(dataRootPath);
         essentials = new AppEssentials(binfo, false);
+        essentials.setAutoCheck(uiSettings.autoCheckUpdates);
         essentials.daemonStatusProvider = () @trusted {
             return installed ? "installed / helpersd-ready" : "portable / standalone";
         };
-        essentials.onBeforeApplyUpdate = () @trusted {
+        essentials.onStateChanged = () @trusted {
             version (Windows)
             {
-                import std.process : execute, Config;
-                execute(["taskkill", "/F", "/IM", "helpersd.exe"], null, Config.suppressConsole);
+                if (host !is null && host.hwnd !is null)
+                {
+                    host.post(() @trusted { rebuildAllWindows(); });
+                    return;
+                }
             }
+            uiPost(() @trusted { rebuildAllWindows(); });
         };
+        // NSIS/Inno installers stop any sibling helpersd.exe under $INSTDIR cleanly
+        // (with wait, file-handle polling, and rename-aside); avoid blocking on taskkill pipes.
         essentials.onRequestQuit = () @trusted {
             version (Windows)
             {
                 import core.sys.windows.windows : PostMessageW, WM_CLOSE;
+                if (settingsWin !is null)
+                    settingsWin.close();
                 if (host !is null && host.hwnd !is null)
                     PostMessageW(host.hwnd, WM_CLOSE, 0, 0);
             }
         };
-        app.bind(updAutoCheck);
-        app.bind(updVerboseLogs);
-        app.bind(updFeedback);
     }
 
     // ------------------------------------------------------------------
@@ -330,7 +334,8 @@ class DevCenterApp
     {
         reloadCliToolsCatalogAsync(false);
         syncAdvisorAsync(false, false);
-        checkForUpdatesAsync(false);
+        if (uiSettings.autoCheckUpdates)
+            checkForUpdatesAsync(false);
         helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
         helpersPanel.refresh();
         if (pendingOpenHelpers)
@@ -413,126 +418,92 @@ class DevCenterApp
         });
     }
 
-    void checkForUpdatesAsync(bool manual)
+    void checkForUpdatesAsync(bool manual) @trusted
     {
-        if (updateChecking)
+        initEssentials();
+        if (essentials.snapshot().busy)
             return;
-        updateChecking = true;
-        updateStatus = "Checking for updates…";
-        ReleaseCheck rc;
-        runAsync("update-check", () { rc = checkForUpdate(); }, (string err) {
-            updateChecking = false;
-            update = rc;
-            if (!rc.ok)
+        runAsync("vibrato-update-check", () @trusted {
+            essentials.checkForUpdates();
+        }, (string err) @trusted {
+            auto s = essentials.snapshot();
+            if (manual)
             {
-                updateStatus = "Update check failed";
-                if (manual)
-                    uiMessage("Check for Updates", "Could not reach GitHub Releases.\n\n" ~ rc.error);
-                return;
+                if (s.updateStatus == "error")
+                    uiMessage("Check for Updates", s.statusMessage.length ? s.statusMessage : err);
+                else if (s.updateStatus == "up_to_date")
+                    uiMessage("Check for Updates", "DevCentr Vibrato v" ~ s.currentVersion ~ " is the latest release.");
+                else if (s.updateStatus == "update_available" || s.updateStatus == "managed_externally")
+                    promptAndApplyUpdate();
             }
-            if (updatesDisabledByPolicy() && rc.error.length)
-                updateStatus = rc.error;
-            else
-                updateStatus = rc.newer ? "Update available: " ~ rc.latestTag : "Up to date (" ~ vibratoVersion ~ ")";
-            if (manual && !rc.newer)
-                uiMessage("Check for Updates", "DevCentr Vibrato " ~ vibratoVersion ~ " is the latest release.");
-            else if (rc.newer)
-                offerUpdate();
+            rebuildAllWindows();
         });
-        // Template cache refresh used to live on this button; keep it for manual checks.
         if (manual)
             runAsync("template-cache", () { installer.updateCache(true); });
     }
 
-    void offerUpdate()
+    void promptAndApplyUpdate() @trusted
     {
-        if (!update.newer)
-            return;
-        if (updatesDisabledByPolicy())
+        initEssentials();
+        auto snap = essentials.snapshot();
+        if (snap.updateStatus == "disabled_by_policy")
         {
-            uiMessage("Updates disabled", "VIBRATO_UPDATE_POLICY (or UpdatePolicy) is set to disabled.");
+            uiMessage("Updates disabled", snap.statusMessage);
             return;
         }
-        if (update.channel == InstallChannel.winget)
+        if (snap.updateStatus == "managed_externally")
         {
-            if (uiConfirm("Update available", "DevCentr Vibrato " ~ update.latestTag
-                    ~ " is available (running " ~ vibratoVersion
-                    ~ ").\n\nThis install is managed by WinGet. Run winget upgrade now?"))
+            if (snap.managedCommand.length && uiConfirm("Update available",
+                    "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (running v"
+                    ~ snap.currentVersion ~ ").\n\nManaged by " ~ snap.installChannel
+                    ~ ". Run upgrade command now?\n" ~ snap.managedCommand))
             {
-                updateStatus = "Starting winget upgrade…";
-                if (launchDetached(["winget", "upgrade", "-e", "--id", wingetPackageId, "--disable-interactivity"]))
-                    uiMessage("Update", "WinGet upgrade started. Vibrato may close when the new package installs.");
-                else
-                    uiMessage("Update", "Could not start winget. Try:\nwinget upgrade -e --id DevCentr.Vibrato");
+                if (snap.installChannel == "winget")
+                    launchDetached(["winget", "upgrade", "-e", "--id", essentials.info.wingetId, "--disable-interactivity"]);
+                else if (snap.releaseNotesUrl.length)
+                    openUrlInBrowser(snap.releaseNotesUrl);
             }
             return;
         }
-        if (!update.setupUrl.length)
+        if (!snap.canApply)
         {
-            if (uiConfirm("Update available", "DevCentr Vibrato " ~ update.latestTag
-                    ~ " is available. Open the release page?"))
-                openUrlInBrowser(update.releaseUrl);
+            if (snap.releaseNotesUrl.length && uiConfirm("Update available",
+                    "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available. Open the release page?"))
+                openUrlInBrowser(snap.releaseNotesUrl);
             return;
         }
-        if (!uiConfirm("Update available", "DevCentr Vibrato " ~ update.latestTag
-                ~ " is available (running " ~ vibratoVersion
-                ~ ").\n\nDownload, verify, and run the installer now?\nVibrato will quit so the installer can replace its files."))
+        if (!uiConfirm("Update available",
+                "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (running v"
+                ~ snap.currentVersion ~ ").\n\nDownload, verify SHA-256, and run the installer now?\nVibrato will quit so the installer can replace its files."))
             return;
-        updateStatus = "Downloading " ~ update.setupName ~ "…";
-        string path, err;
-        auto rc = update;
-        runAsync("update-download", () { path = downloadSetup(rc, err); }, (string e) {
-            if (!path.length)
-            {
-                updateStatus = "Download failed";
-                uiMessage("Update", "Download failed: " ~ (err.length ? err : e));
-                return;
-            }
-            if (launchDetached([path]))
-            {
-                updateStatus = "Installer started";
-                uiMessage("Update", "The DevCentr Vibrato installer has started. Vibrato will close now so the installer can replace its files.");
-                version (Windows)
-                {
-                    import core.sys.windows.windows : PostMessageW, WM_CLOSE;
+        installUpdateAsync();
+    }
 
-                    PostMessageW(host.hwnd, WM_CLOSE, 0, 0);
-                }
-            }
-            else
-            {
-                updateStatus = "Could not start installer";
-                uiMessage("Update", "Could not start the installer. It was saved to:\n" ~ path);
-            }
+    void installUpdateAsync() @trusted
+    {
+        initEssentials();
+        runAsync("vibrato-update-install", () @trusted {
+            essentials.installUpdate();
+        }, (string err) @trusted {
+            auto snap = essentials.snapshot();
+            if (snap.updateStatus == "error")
+                uiMessage("Update failed", snap.statusMessage.length ? snap.statusMessage : err);
+            rebuildAllWindows();
         });
     }
 
-    void showAboutDialog()
+    void showAboutDialog() @trusted
     {
-        import modules.infra.logging : currentLogPath;
-
-        string channelLabel(InstallChannel c)
-        {
-            final switch (c)
-            {
-            case InstallChannel.direct:
-                return "direct / NSIS";
-            case InstallChannel.winget:
-                return "winget";
-            case InstallChannel.portable:
-                return "portable / dev";
-            case InstallChannel.unknown:
-                return "unknown";
-            }
-        }
-
-        const ch = update.ok ? update.channel : detectInstallChannel();
-        string body = "DevCentr Vibrato " ~ vibratoVersion
-            ~ "\nChannel: " ~ channelLabel(ch)
-            ~ "\nUpdate status: " ~ (updateStatus.length ? updateStatus : "not checked yet")
+        initEssentials();
+        auto snap = essentials.snapshot();
+        string body = "DevCentr Vibrato v" ~ snap.currentVersion
+            ~ "\nChannel: " ~ snap.installChannel
+            ~ "\nPolicy: " ~ snap.updatePolicy
+            ~ "\nUpdate status: " ~ snap.statusMessage
+            ~ "\nConfig: " ~ (snap.updateConfigSource.length ? snap.updateConfigSource : "(embedded)")
             ~ "\n\nDocs: https://docs.devcentr.org"
             ~ "\nReleases: " ~ releasesPageUrl
-            ~ "\nLog: " ~ currentLogPath();
+            ~ "\nLog: " ~ snap.logFilePath;
         uiMessage("About DevCentr Vibrato", body);
     }
 
@@ -567,15 +538,25 @@ class DevCenterApp
         });
     }
 
-    void deepLinkToSetting(string settingId)
+    void ensureSettingsController() @trusted
     {
-        deepLink.jumpTo(settingId, () @trusted {
-            showPage(Page.settings);
-        });
+        if (settingsWin is null)
+            settingsWin = new SettingsWindowController(makeSettingsBindings());
+    }
+
+    void openSettingsWindow(string deepLinkId = null) @trusted
+    {
+        ensureSettingsController();
+        void* owner = null;
         version (Windows)
             if (host !is null)
-                host.startAnimTimer();
-        uiRebuild();
+                owner = host.hwnd;
+        settingsWin.open(deepLinkId, owner);
+    }
+
+    void deepLinkToSetting(string settingId) @trusted
+    {
+        openSettingsWindow(settingId);
     }
 
     void setAppZoom(float z)
@@ -583,29 +564,216 @@ class DevCenterApp
         uiSetZoom(z);
         uiSettings.uiZoom = uiZoom();
         saveAppearanceSettings(dataRootPath, uiSettings);
-        uiRebuild();
+        if (settingsWin !is null)
+            settingsWin.app.dew.setUserZoom(uiSettings.uiZoom);
+        rebuildAllWindows();
     }
 
-    void syncSettingsControlsFromDisk()
+    private void setThemePrefValue(string pref) @trusted
     {
-        static immutable string[] fontFaces = [
-            CODE_FONT_CASCADIA_MONO, CODE_FONT_JETBRAINS_MONO, CODE_FONT_FIRA_CODE, CODE_FONT_IOSEVKA, CODE_FONT_MONASPACE,
-        ];
-        static immutable string[] shellItems = ["auto", "nushell", "powershell", "cmd", "bash", "zsh", "fish", "sh"];
-        auto face = normalizeCodeFontFace(uiSettings.codeFontFace);
-        size_t fi;
-        foreach (i, f; fontFaces)
-            if (f == face)
-                fi = i;
-        settingsFontIndex = fi;
-        auto sh = normalizeTerminalShell(uiSettings.terminalShell);
-        size_t si;
-        foreach (i, s; shellItems)
-            if (s == sh)
-                si = i;
-        settingsShellIndex = si;
-        settingsScrollbarIndex = normalizeScrollbarStyle(uiSettings.scrollbarStyle) == "macos" ? 1 : 0;
-        applyScrollbarStyle();
+        themePref = pref;
+        if (pref == "system")
+        {
+            darkOverride = false;
+            version (Windows)
+                applyTheme(systemPrefersDark(), true);
+        }
+        else
+        {
+            darkOverride = true;
+            applyTheme(pref == "dark", true);
+        }
+        uiSettings.themePreference = themePref;
+        saveAppearanceSettings(dataRootPath, uiSettings);
+    }
+
+    private SettingsWindowBindings makeSettingsBindings() @trusted
+    {
+        import modules.infra.os_open : openPath;
+        SettingsWindowBindings b;
+        b.getEssentials = () @trusted { initEssentials(); return essentials; };
+        b.getIsDark = () @trusted => isDark;
+        b.getThemePref = () @trusted => themePref;
+        b.getUserZoom = () @trusted => app.dew.userZoom;
+        b.getCodeRoot = () @trusted => codeRoot;
+        b.getUiFontFamily = () @trusted => normalizeUiFontFamily(uiSettings.uiFontFamily);
+        b.getCodeFontFace = () @trusted => normalizeCodeFontFace(uiSettings.codeFontFace);
+        b.getTerminalShell = () @trusted => normalizeTerminalShell(uiSettings.terminalShell);
+        b.getScrollbarStyle = () @trusted => normalizeScrollbarStyle(uiSettings.scrollbarStyle);
+        b.getCodeFontLigatures = () @trusted => uiSettings.codeFontLigatures;
+        b.getEnvRefreshAutoRun = () @trusted => uiSettings.envRefreshAutoRun;
+        b.getAutoCheckUpdates = () @trusted => uiSettings.autoCheckUpdates;
+        b.getVerboseLogs = () @trusted { initEssentials(); return essentials.snapshot().verboseLogging; };
+        b.getFeedbackText = () @trusted => settingsFeedback;
+        b.getFontsChecked = () @trusted => settingsFontsChecked;
+        b.getFontInstalled = (string face) @trusted => settingsFontInstalled.get(face, false);
+        b.getScriptbookAvailable = () @trusted => settingsScriptbook;
+        b.getFontInstallHint = () @trusted => settingsInstallHint;
+        b.getFontInstalling = () @trusted => settingsFontInstalling;
+        b.getExplorerStatus = () @trusted => settingsExplorerStatus;
+        b.getInstalled = () @trusted => installed;
+        b.getAdvisorRepoUrl = () @trusted => toolchainCache !is null ? toolchainCache.remoteUrl : "";
+        b.getCliToolsRepoUrl = () @trusted => cliToolsSettings.definitionsRepoUrl;
+        b.getCliToolsPreferImmutable = () @trusted => cliToolsSettings.preferImmutable;
+        b.getRenderPolicy = () @trusted {
+            RenderPolicy rp;
+            rp.fontSmoothing = parseFontSmoothingMode(uiSettings.fontSmoothing);
+            rp.vectorSmoothing = parseVectorSmoothingMode(uiSettings.vectorSmoothing);
+            return rp;
+        };
+
+        b.onApplyCodeRoot = (string next) @trusted { applyCodeRootPath(next); };
+        b.onResetCodeRoot = () @trusted {
+            string envRoot = environment.get("CODE_ROOT");
+            string defRoot = envRoot.length ? envRoot : `Z:\code`;
+            uiSettings.codeRoot = "";
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            if (exists(defRoot) && isDir(defRoot))
+                applyCodeRootPath(defRoot);
+            else
+            {
+                codeRoot = defRoot;
+                if (settingsWin !is null)
+                    settingsWin.codeRootField = defRoot;
+                rebuildAllWindows();
+            }
+        };
+        b.onSetThemePref = (string pref) @trusted { setThemePrefValue(pref); };
+        b.onSetZoom = (float z) @trusted { setAppZoom(z); };
+        b.onSetScrollbarStyle = (string style) @trusted {
+            uiSettings.scrollbarStyle = normalizeScrollbarStyle(style);
+            applyScrollbarStyle();
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            rebuildAllWindows();
+        };
+        b.onSetRenderPolicy = (RenderPolicy next) @trusted {
+            uiSettings.fontSmoothing = fontSmoothingString(next.fontSmoothing);
+            uiSettings.vectorSmoothing = vectorSmoothingString(next.vectorSmoothing);
+            app.dew.renderPolicy = next;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            version (Windows)
+                setGdiFontSmoothing(next.fontSmoothing);
+            rebuildAllWindows();
+        };
+        b.onSaveCodeFont = (string face) @trusted {
+            uiSettings.codeFontFace = face;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            uiMessage("Fonts", "Saved default code font: " ~ face);
+        };
+        b.onToggleLigatures = (bool on) @trusted {
+            uiSettings.codeFontLigatures = on;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            rebuildAllWindows();
+        };
+        b.onInstallFont = (string face) @trusted {
+            auto res = launchFontInstall(face, dataRootPath);
+            uiMessage(res.ok ? "Font Install" : "Install Unavailable", res.message);
+            if (res.ok && res.pid !is Pid.init)
+            {
+                settingsFontInstalling = true;
+                auto pid = res.pid;
+                runAsync("settings-font-install", () { wait(pid); }, (string err) {
+                    settingsFontInstalling = false;
+                    probeSettingsAsync();
+                });
+            }
+        };
+        b.onOpenFontLab = () @trusted {
+            showPage(Page.fonts);
+            version (Windows)
+                if (host !is null) host.restoreAndFocus();
+        };
+        b.onOpenAppearanceModal = () @trusted {
+            showAppearanceSettingsDialog(dataRootPath, (AppearanceSettings s) {
+                uiSettings = s;
+                applyScrollbarStyle();
+                probeSettingsAsync();
+                rebuildAllWindows();
+            });
+            version (Windows)
+                if (host !is null) host.restoreAndFocus();
+        };
+        b.onOpenAdvisorSources = () @trusted {
+            showAdvisorSettingsDialog(dataRootPath, toolchainCache.remoteUrl, (string url) {
+                toolchainCache = new ToolchainAdvisorCache(buildPath(dataRootPath, "toolchain-advisor"), url);
+                syncAdvisorAsync(true, true);
+                rebuildAllWindows();
+            });
+            version (Windows)
+                if (host !is null) host.restoreAndFocus();
+        };
+        b.onTogglePreferImmutable = (bool on) @trusted {
+            import modules.cli_tools.settings : saveCliToolsSettings;
+            cliToolsSettings.preferImmutable = on;
+            saveCliToolsSettings(dataRootPath, cliToolsSettings);
+            reloadCliToolsCatalogAsync(false);
+            rebuildAllWindows();
+        };
+        b.onSaveTerminalShell = (string shell) @trusted {
+            uiSettings.terminalShell = shell;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            uiMessage("Terminal", "Saved preferred shell: " ~ shell);
+        };
+        b.onToggleEnvRefreshAutoRun = (bool on) @trusted {
+            uiSettings.envRefreshAutoRun = on;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            rebuildAllWindows();
+        };
+        b.onInstallExplorerMenu = () @trusted {
+            import modules.shell_integration.explorer_menu : installExplorerMenu;
+            string msg;
+            settingsExplorerStatus = "Installing…";
+            runAsync("explorer-install", () { msg = installExplorerMenu(); }, (string err) {
+                uiMessage("File-manager integration", err.length ? err : msg);
+                probeSettingsAsync();
+            });
+        };
+        b.onRemoveExplorerMenu = () @trusted {
+            import modules.shell_integration.explorer_menu : uninstallExplorerMenu;
+            string msg;
+            settingsExplorerStatus = "Removing…";
+            runAsync("explorer-remove", () { msg = uninstallExplorerMenu(); }, (string err) {
+                uiMessage("File-manager integration", err.length ? err : msg);
+                probeSettingsAsync();
+            });
+        };
+        b.onInstallSelf = () @trusted { installSelfInteractive(); };
+        b.onCheckForUpdates = () @trusted { checkForUpdatesAsync(false); };
+        b.onInstallUpdate = () @trusted { installUpdateAsync(); };
+        b.onOpenReleaseNotes = () @trusted {
+            auto url = essentials.snapshot().releaseNotesUrl;
+            openUrlInBrowser(url.length ? url : releasesPageUrl);
+        };
+        b.onCopyDebugInfo = () @trusted {
+            initEssentials();
+            const ok = essentials.copyDebugInfo();
+            settingsFeedback = ok ? "Copied redacted debug information." : "Clipboard copy unavailable.";
+            rebuildAllWindows();
+        };
+        b.onExportDebugDump = () @trusted {
+            initEssentials();
+            auto p = essentials.exportDebugDumpFile();
+            settingsFeedback = "Exported debug dump to " ~ p;
+            rebuildAllWindows();
+        };
+        b.onOpenLogFile = () @trusted { initEssentials(); essentials.openLogFile(); };
+        b.onOpenLogsFolder = () @trusted { initEssentials(); essentials.openLogsFolder(); };
+        b.onSendFeedback = () @trusted { reportIssue(); };
+        b.onToggleAutoCheck = (bool on) @trusted {
+            uiSettings.autoCheckUpdates = on;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            initEssentials();
+            essentials.setAutoCheck(on);
+        };
+        b.onToggleVerboseLogs = (bool on) @trusted {
+            initEssentials();
+            essentials.setVerboseLogging(on);
+        };
+        b.onProbeSettings = () @trusted { probeSettingsAsync(); };
+        b.onToggleInspector = () @trusted { uiToggleInspector(); };
+        b.onOpenUrl = (string url) @trusted { openUrlInBrowser(url); };
+        b.onOpenPath = (string path) @trusted { openPath(path); };
+        return b;
     }
 
     void probeSettingsAsync()
@@ -616,7 +784,9 @@ class DevCenterApp
         bool[string] inst;
         bool sb;
         string hint, status;
-        const idx = settingsFontIndex.value < fontFaces.length ? settingsFontIndex.value : 0;
+        size_t idx = 0;
+        if (settingsWin !is null && settingsWin.fontIndex.value < fontFaces.length)
+            idx = settingsWin.fontIndex.value;
         const f = fontFaces[idx];
         const root = dataRootPath;
         runAsync("settings-probe", () {
@@ -633,6 +803,7 @@ class DevCenterApp
             settingsScriptbook = sb;
             settingsInstallHint = hint;
             settingsExplorerStatus = status;
+            rebuildAllWindows();
         });
     }
 
@@ -760,11 +931,6 @@ class DevCenterApp
         case Page.scripting:
             if (scriptingLab is null)
                 scriptingLab = new ScriptingLabPanel();
-            break;
-        case Page.settings:
-            settingsCodeRoot = codeRoot;
-            syncSettingsControlsFromDisk();
-            probeSettingsAsync();
             break;
         }
         resetScroll("page");
@@ -976,12 +1142,16 @@ class DevCenterApp
         }
         if (startupError.length)
             main ~= Alert("Startup problem", startupError, AlertVariant.destructive);
-        if (update.newer)
+        auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
+        const bool hasUpdate = snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally";
+        if (hasUpdate)
             main ~= hintSurface(HStack(
-                Label("DevCentr Vibrato " ~ update.latestTag ~ " is available (you have " ~ vibratoVersion ~ ").", LabelStyle.headline),
+                Label("DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
                 Spacer(),
-                PrimaryBtn("Update…", () @trusted { offerUpdate(); }),
-                Btn("Release notes", () @trusted { openUrlInBrowser(update.releaseUrl); })
+                PrimaryBtn("Update…", () @trusted { promptAndApplyUpdate(); }),
+                Btn("Release notes", () @trusted {
+                    openUrlInBrowser(snap.releaseNotesUrl.length ? snap.releaseNotesUrl : releasesPageUrl);
+                })
             ).spacing(8).padding(10).alignItems(AlignItems.Center).width(Length.percent(100)),
                 SurfaceRole.alertInfo, true);
         auto sidebar = buildSidebar(sidebarW);
@@ -1003,8 +1173,9 @@ class DevCenterApp
             Label("DevCentr Vibrato", LabelStyle.title3),
         ];
         Widget[] rightKids;
-        if (update.newer)
-            rightKids ~= Badge("Update " ~ update.latestTag, BadgeVariant.accent);
+        auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
+        if (snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally")
+            rightKids ~= Badge("Update v" ~ snap.latestVersion, BadgeVariant.accent);
         version (Windows)
         {
             if (!installed)
@@ -1016,7 +1187,7 @@ class DevCenterApp
         rightKids ~= Btn("Help", () @trusted { openHelp(); }, ButtonVariant.plain);
         rightKids ~= IconLabelButton(&iconFeedback, "Feedback", () @trusted { reportIssue(); }, ButtonVariant.plain);
         rightKids ~= themedIconButton(isDark ? ChromeIcon.sun : ChromeIcon.moon, () @trusted { toggleTheme(); });
-        rightKids ~= themedIconButton(ChromeIcon.settings, () @trusted { showPage(Page.settings); });
+        rightKids ~= themedIconButton(ChromeIcon.settings, () @trusted { openSettingsWindow(); });
 
         WindowChromeMode mode;
         WindowControlActions winActs;
@@ -1070,6 +1241,9 @@ class DevCenterApp
                 text = "Helpers (" ~ to!string(helpersAttention) ~ ")";
             items ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), i == Page.chatSearch);
         }
+        items ~= Spacer();
+        items ~= Separator();
+        items ~= sidebarNavRow(17, "Settings", false, () @trusted { openSettingsWindow(); }, true);
         return hintSurface(VStack(items).spacing(2).padding(8).width(w).alignItems(AlignItems.Stretch),
             SurfaceRole.sidebar);
     }
@@ -1090,8 +1264,9 @@ class DevCenterApp
         const z = app.dew.userZoom;
         if (abs(z - 1.0f) > 0.02f)
             rightKids ~= Hyperlink(format("Zoom %.0f%%", z * 100f), () @trusted { setAppZoom(1.0f); }, LabelStyle.tertiary, true);
-        string right = updateStatus.length ? updateStatus : "DevCentr Vibrato " ~ vibratoVersion;
-        rightKids ~= Label(right, LabelStyle.tertiary);
+        auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
+        string right = snap.statusMessage.length ? snap.statusMessage : ("DevCentr Vibrato v" ~ vibratoVersion);
+        rightKids ~= Hyperlink(right, () @trusted { openSettingsWindow("settings.updates"); }, LabelStyle.tertiary);
 
         return hintSurface(
             HStack(
@@ -1137,6 +1312,8 @@ class DevCenterApp
         version (Windows)
             if (host !is null)
                 host.themeChanged(dark);
+        if (settingsWin !is null)
+            settingsWin.syncTheme(dark, animate);
         uiRebuild();
     }
 
@@ -1193,8 +1370,6 @@ class DevCenterApp
             if (scriptingLab is null)
                 scriptingLab = new ScriptingLabPanel();
             return scriptingLab.build();
-        case Page.settings:
-            return buildSettings();
         }
     }
 
@@ -1743,296 +1918,14 @@ variable "example" {
             return;
         }
         codeRoot = cleaned;
-        settingsCodeRoot = cleaned;
+        if (settingsWin !is null)
+            settingsWin.codeRootField = cleaned;
         uiSettings.codeRoot = cleaned;
         saveAppearanceSettings(dataRootPath, uiSettings);
         rulesEditorPanel = null;
         reposLoad = Load.idle;
         refreshReposAsync();
-        uiRebuild();
-    }
-
-    private Widget buildSettings()
-    {
-        import modules.infra.os_open : openPath;
-
-        static immutable string[] fontFaces = [
-            CODE_FONT_CASCADIA_MONO, CODE_FONT_JETBRAINS_MONO, CODE_FONT_FIRA_CODE, CODE_FONT_IOSEVKA, CODE_FONT_MONASPACE,
-        ];
-        static immutable string[] fontLabels = [
-            "Cascadia Mono (recommended default)", "JetBrains Mono", "Fira Code", "Iosevka", "GitHub Monaspace (Neon)",
-        ];
-        static immutable string[] shellItems = ["auto", "nushell", "powershell", "cmd", "bash", "zsh", "fish", "sh"];
-        static immutable const(char)[][] themeOptions = ["System", "Light", "Dark"];
-
-        const w = contentWidth() - 48;
-        const selectedFace = fontFaces[settingsFontIndex.value < fontFaces.length ? settingsFontIndex.value : 0];
-        size_t themeSel = themePref == "light" ? 1 : (themePref == "dark" ? 2 : 0);
-
-        auto workspaceSection = settingAnchor(deepLink, "workspace.code_root", Card(
-            Label("Workspace & Code Root", LabelStyle.title3),
-            Muted("Root directory scanned for Git repositories, org rules, and project templates.", w),
-            Field(&settingsCodeRoot, "e.g. Z:\\code", () @trusted { applyCodeRootPath(settingsCodeRoot.value); }),
-            Actions(
-                Act("Browse…", () @trusted {
-                    auto picked = uiBrowseFolder("Select Code Root Directory", codeRoot);
-                    if (picked.length)
-                        applyCodeRootPath(picked);
-                }, ButtonVariant.secondary),
-                Act("Apply & Rescan", () @trusted { applyCodeRootPath(settingsCodeRoot.value); }, ButtonVariant.accent),
-                Act("Open Folder", () @trusted { openPath(codeRoot); }),
-                Act("Reset Default", () @trusted {
-                    string envRoot = environment.get("CODE_ROOT");
-                    string defRoot = envRoot.length ? envRoot : `Z:\code`;
-                    uiSettings.codeRoot = "";
-                    saveAppearanceSettings(dataRootPath, uiSettings);
-                    if (exists(defRoot) && isDir(defRoot))
-                        applyCodeRootPath(defRoot);
-                    else
-                    {
-                        codeRoot = defRoot;
-                        settingsCodeRoot = defRoot;
-                        uiRebuild();
-                    }
-                })
-            )
-        ));
-
-        auto themeSection = settingAnchor(deepLink, "appearance.theme", Card(
-            Label("Theme & Scaling", LabelStyle.title3),
-            Muted("Switch Light/Dark theme, adjust UI zoom (Ctrl++ / Ctrl+- / Ctrl+0), or press F12 to toggle the live layout inspector.", w),
-            Chips(cast(const(char)[][]) themeOptions, themeSel, (size_t idx) @trusted {
-                if (idx == 0)
-                {
-                    themePref = "system";
-                    darkOverride = false;
-                    version (Windows)
-                        applyTheme(systemPrefersDark(), true);
-                }
-                else
-                {
-                    themePref = idx == 1 ? "light" : "dark";
-                    darkOverride = true;
-                    applyTheme(idx == 2, true);
-                }
-                uiSettings.themePreference = themePref;
-                saveAppearanceSettings(dataRootPath, uiSettings);
-            }, w),
-            WideRow(
-                Label(format("UI Zoom: %.0f%%", app.dew.userZoom * 100f), LabelStyle.headline),
-                Btn("Zoom Out (−)", () @trusted { setAppZoom(app.dew.userZoom - 0.1f); }),
-                Btn("Reset (100%)", () @trusted { setAppZoom(1.0f); }),
-                Btn("Zoom In (+)", () @trusted { setAppZoom(app.dew.userZoom + 0.1f); }),
-                Spacer(),
-                Btn("Toggle Layout Inspector (F12)", () @trusted { uiToggleInspector(); }, ButtonVariant.bordered)
-            ),
-            Label("Scrollbar Interaction", LabelStyle.headline),
-            Chips(cast(const(char)[][]) ["Safe Inset + Proximity Expand", "macOS Auto-Hide Overlay"],
-                settingsScrollbarIndex.value, (size_t idx) @trusted {
-                    settingsScrollbarIndex = idx;
-                    uiSettings.scrollbarStyle = idx == 1 ? "macos" : "proximity";
-                    applyScrollbarStyle();
-                    saveAppearanceSettings(dataRootPath, uiSettings);
-                    uiRebuild();
-                }, w),
-            Muted("UI Sans Font: " ~ normalizeUiFontFamily(uiSettings.uiFontFamily) ~ " (configurable in Font Comparison Lab).", w)
-        ));
-
-        auto fontSection = settingAnchor(deepLink, "appearance.fonts", Card(
-            WideRow(
-                Label("Code & Terminal Fonts", LabelStyle.title3),
-                Spacer(),
-                PrimaryBtn("Open Font Comparison Lab", () @trusted { showPage(Page.fonts); })
-            ),
-            Muted("Select the primary monospace font used in Vibrato terminals and code previews, or open the Font Comparison Lab to inspect faces side-by-side.", w),
-            RadioGroup(cast(const(char)[][]) fontLabels, settingsFontIndex),
-            !settingsFontsChecked
-                ? Muted("Checking installed fonts…", w)
-                : (settingsFontInstalled.get(selectedFace, false)
-                    ? Alert(selectedFace ~ " is installed", "Ready for code blocks and repository terminals.", AlertVariant.success)
-                    : Alert(selectedFace ~ " is not installed", "Install with Scriptbook or compare faces in the Font Lab.", AlertVariant.warning)),
-            Toggle("Show ligature demo line", uiSettings.codeFontLigatures, (bool on) @trusted {
-                uiSettings.codeFontLigatures = on;
-                saveAppearanceSettings(dataRootPath, uiSettings);
-                uiRebuild();
-            }),
-            Actions(
-                Act("Save Font Choice", () @trusted {
-                    uiSettings.codeFontFace = selectedFace;
-                    saveAppearanceSettings(dataRootPath, uiSettings);
-                    uiMessage("Fonts", "Saved default code font: " ~ selectedFace);
-                }, ButtonVariant.accent),
-                Act(settingsFontInstalling ? "Installing…" : "Install Selected Font", () @trusted {
-                    auto res = launchFontInstall(selectedFace, dataRootPath);
-                    uiMessage(res.ok ? "Font Install" : "Install Unavailable", res.message);
-                    if (res.ok && res.pid !is Pid.init)
-                    {
-                        settingsFontInstalling = true;
-                        auto pid = res.pid;
-                        runAsync("settings-font-install", () { wait(pid); }, (string err) {
-                            settingsFontInstalling = false;
-                            probeSettingsAsync();
-                        });
-                    }
-                }, ButtonVariant.secondary, settingsFontInstalling || !settingsScriptbook || settingsInstallHint.length > 0),
-                Act("Full Appearance Modal…", () @trusted {
-                    showAppearanceSettingsDialog(dataRootPath, (AppearanceSettings s) {
-                        uiSettings = s;
-                        syncSettingsControlsFromDisk();
-                        probeSettingsAsync();
-                    });
-                })
-            )
-        ));
-
-        auto terminalSection = settingAnchor(deepLink, "terminal.shell", Card(
-            Label("Repository Terminal", LabelStyle.title3),
-            Muted("Choose preferred shell (auto selects Nushell when nu is on PATH) and env-refresh behavior.", w),
-            ComboBox(cast(const(char)[][]) shellItems, settingsShellIndex, settingsShellOpen, "Shell"),
-            Toggle("Env refresh: inject and run (skip Enter)", uiSettings.envRefreshAutoRun, (bool on) @trusted {
-                uiSettings.envRefreshAutoRun = on;
-                saveAppearanceSettings(dataRootPath, uiSettings);
-                uiRebuild();
-            }),
-            Row(PrimaryBtn("Save Terminal Settings", () @trusted {
-                uiSettings.terminalShell = settingsShellIndex.value < shellItems.length
-                    ? shellItems[settingsShellIndex.value] : "auto";
-                saveAppearanceSettings(dataRootPath, uiSettings);
-                uiMessage("Terminal", "Saved preferred shell: " ~ uiSettings.terminalShell);
-            }))
-        ));
-
-        auto explorerSection = settingAnchor(deepLink, "system.file_manager", Card(
-            Label("File Manager Integration", LabelStyle.title3),
-            Muted("Adds DevCentr Vibrato folder context-menu entries (New File, New Project, New Installer, Open).", w),
-            Label(settingsExplorerStatus, LabelStyle.tertiary),
-            Actions(
-                Act("Install File-Manager Menu", () @trusted {
-                    import modules.shell_integration.explorer_menu : installExplorerMenu;
-
-                    string msg;
-                    settingsExplorerStatus = "Installing…";
-                    runAsync("explorer-install", () { msg = installExplorerMenu(); }, (string err) {
-                        uiMessage("File-manager integration", err.length ? err : msg);
-                        probeSettingsAsync();
-                    });
-                }),
-                Act("Remove Menu", () @trusted {
-                    import modules.shell_integration.explorer_menu : uninstallExplorerMenu;
-
-                    string msg;
-                    settingsExplorerStatus = "Removing…";
-                    runAsync("explorer-remove", () { msg = uninstallExplorerMenu(); }, (string err) {
-                        uiMessage("File-manager integration", err.length ? err : msg);
-                        probeSettingsAsync();
-                    });
-                })
-            )
-        ));
-
-        RenderPolicy rp;
-        rp.fontSmoothing = parseFontSmoothingMode(uiSettings.fontSmoothing);
-        rp.vectorSmoothing = parseVectorSmoothingMode(uiSettings.vectorSmoothing);
-        app.dew.renderPolicy = rp;
-
-        auto renderSection = RenderingSettingsCard(rp, (RenderPolicy next) @trusted {
-            uiSettings.fontSmoothing = fontSmoothingString(next.fontSmoothing);
-            uiSettings.vectorSmoothing = vectorSmoothingString(next.vectorSmoothing);
-            app.dew.renderPolicy = next;
-            saveAppearanceSettings(dataRootPath, uiSettings);
-            version (Windows)
-                setGdiFontSmoothing(next.fontSmoothing);
-            uiRebuild();
-        }, &deepLink);
-
-        auto updatesSection = settingAnchor(deepLink, "updates.vibrato", renderUpdatesDiagnostics());
-
-        return Col(
-            PageHeader("Settings", "Workspace paths, theme, rendering, zoom, fonts, terminal shell, and Vibrato updates."),
-            workspaceSection,
-            themeSection,
-            renderSection,
-            fontSection,
-            terminalSection,
-            explorerSection,
-            updatesSection
-        ).spacing(12);
-    }
-
-    private Widget renderUpdatesDiagnostics() @trusted
-    {
-        initEssentials();
-        auto snap = essentials.snapshot();
-        if (snap.autoCheckEnabled != updAutoCheck.value)
-            essentials.setAutoCheck(updAutoCheck.value);
-        if (snap.verboseLogging != updVerboseLogs.value)
-            essentials.setVerboseLogging(updVerboseLogs.value);
-
-        UpdatesDiagnosticsModel m;
-        m.appName = snap.appName;
-        m.currentVersion = snap.currentVersion;
-        m.buildId = snap.buildId;
-        m.installChannel = snap.installChannel;
-        m.updatePolicy = snap.updatePolicy;
-        m.updateStatus = updateChecking ? "checking" : (update.newer ? "update_available" : snap.updateStatus);
-        m.statusMessage = updateStatus.length ? updateStatus : snap.statusMessage;
-        m.latestVersion = update.latestTag.length ? update.latestTag : snap.latestVersion;
-        m.managedCommand = snap.managedCommand;
-        m.releaseNotesUrl = update.releaseUrl.length ? update.releaseUrl : snap.releaseNotesUrl;
-        m.canApply = snap.canApply || (update.newer && update.setupUrl.length && update.setupSha256.length == 64);
-        m.busy = updateChecking || snap.busy;
-        m.osVersion = snap.osVersion;
-        m.toolkit = snap.toolkit;
-        m.daemonStatus = snap.daemonStatus;
-        m.configDir = snap.configDir;
-        m.dataDir = snap.dataDir;
-        m.executablePath = snap.executablePath;
-        m.logFilePath = snap.logFilePath;
-        m.logsDir = snap.logsDir;
-        m.feedbackMessage = updFeedback.value;
-
-        UpdatesDiagnosticsActions acts;
-        acts.onCheckForUpdates = () @trusted {
-            runAsync("vibrato-essentials-check", () @trusted {
-                auto s = essentials.checkForUpdates();
-                updateStatus = s.statusMessage;
-            }, (string err) @trusted {
-                auto s = essentials.snapshot();
-                if (s.latestVersion.length)
-                {
-                    update.latestTag = s.latestVersion;
-                    update.newer = (s.updateStatus == "update_available" || s.updateStatus == "managed_externally");
-                    update.releaseUrl = s.releaseNotesUrl;
-                }
-                if (s.statusMessage.length)
-                    updateStatus = s.statusMessage;
-                uiRebuild();
-            });
-        };
-        acts.onInstallUpdate = () @trusted {
-            auto snapNow = essentials.snapshot();
-            if (snapNow.canApply)
-                essentials.installUpdate();
-            else if (update.newer)
-                offerUpdate();
-        };
-        acts.onOpenReleaseNotes = () @trusted {
-            auto url = update.releaseUrl.length ? update.releaseUrl : essentials.snapshot().releaseNotesUrl;
-            openUrlInBrowser(url);
-        };
-        acts.onCopyDebugInfo = () @trusted {
-            const ok = essentials.copyDebugInfo();
-            updFeedback = ok ? "Copied redacted debug information." : "Clipboard copy unavailable.";
-        };
-        acts.onExportDebugDump = () @trusted {
-            auto p = essentials.exportDebugDumpFile();
-            updFeedback = "Exported debug dump to " ~ p;
-        };
-        acts.onOpenLogFile = () @trusted { essentials.openLogFile(); };
-        acts.onOpenLogsFolder = () @trusted { essentials.openLogsFolder(); };
-        acts.onSendFeedback = () @trusted { reportIssue(); };
-
-        return UpdatesDiagnosticsSection(m, acts, updAutoCheck, updVerboseLogs, &deepLink);
+        rebuildAllWindows();
     }
 
     static string getHomeDir()
@@ -2277,7 +2170,16 @@ private int runApp(string[] args)
                 dc.showPage(dc.page);
                 return true;
             }
+            if (ev.ctrl && ev.key == ",")
+            {
+                dc.openSettingsWindow();
+                return true;
+            }
             return false;
+        };
+        dc.host.onClosed = () @trusted {
+            if (dc.settingsWin !is null)
+                dc.settingsWin.close();
         };
         const title = specialized ? specializedModeTitle(la) : "DevCentr Vibrato";
         if (!dc.host.create(title, specialized ? 760 : 1280, specialized ? 620 : 820, WindowChromeMode.rimless))
@@ -2465,8 +2367,52 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
 
     snap("vibrato_tools_loading_dark_100.png", Page.tools, true, 1.0f);
     snap("vibrato_fonts_light_100.png", Page.fonts, false, 1.0f);
-    snap("vibrato_settings_light_100.png", Page.settings, false, 1.0f);
     snap("vibrato_scripting_dark_100.png", Page.scripting, true, 1.0f);
+
+    // Separate Settings window screenshots (Light, Dark, Global Search)
+    void snapSettings(string name, SettingsTopic topic, bool dark, string globalQ = "", string subQ = "")
+    {
+        dc.ensureSettingsController();
+        auto sw = dc.settingsWin;
+        sw.testForceRimlessChrome = true;
+        sw.globalSearch = globalQ;
+        sw.selectTopic(topic);
+        sw.subpageSearch[cast(size_t) topic] = subQ;
+        sw.showAllSearchResults = globalQ.length > 0;
+        sw.app.theme.reset(dark ? ThemeMode.dark : ThemeMode.light);
+        sw.app.dew.contentScale = ScaleFactor(1.0f, 1.0f);
+        version (Windows)
+            setGdiMeasureScale(1.0f);
+        sw.app.dew.backend = backend;
+        host.width = 1040f;
+        host.height = 720f;
+        sw.app.dew.resize(1040f, 720f);
+        sw.app.rebuild();
+        fixIntrinsicSizes(sw.app.dew.ui.store, sw.app.dew.root);
+        layoutTree(sw.app.dew.ui.store, sw.app.dew.root, 1040f, 720f);
+        clampScrollAreas(sw.app.dew.ui.store);
+        layoutTree(sw.app.dew.ui.store, sw.app.dew.root, 1040f, 720f);
+        sw.app.markLayoutValid();
+        version (Windows)
+            backend.clearColor = sw.app.theme.current.colors.windowBackground;
+        sw.app.frame(0);
+        version (Windows)
+        {
+            ubyte[] rgba;
+            uint pw, ph;
+            if (backend.captureRgba(rgba, pw, ph))
+            {
+                auto png = encodeRgbaToPng(rgba, pw, ph);
+                auto path = buildPath(outDir, name);
+                write(path, png);
+                writeln("shot: ", path, " (", pw, "x", ph, ")");
+            }
+        }
+    }
+
+    snapSettings("vibrato_settings_light_100.png", SettingsTopic.updates, false);
+    snapSettings("vibrato_settings_dark_100.png", SettingsTopic.updates, true);
+    snapSettings("vibrato_settings_search_light_100.png", SettingsTopic.workspace, false, "font");
     return 0;
 }
 
@@ -2658,11 +2604,60 @@ private int selfTest(DevCenterApp dc)
         }
         dc.repoTab = 0;
     }
-    // Settings deep-link + navigation back/forward + zoom test.
-    dc.deepLinkToSetting("updates.vibrato");
-    render("Settings (deep-link updates.vibrato)");
-    assert(dc.page == Page.settings);
-    assert(dc.deepLink.isHighlighted("updates.vibrato"));
+    // Separate Settings window: render every topic, global search, per-subpage search, and deep-link!
+    dc.ensureSettingsController();
+    auto sw = dc.settingsWin;
+    sw.testForceRimlessChrome = true;
+    sw.app.dew.resize(1040, 720);
+    host.width = 1040;
+    host.height = 720;
+    void renderSettings(string what)
+    {
+        sw.app.rebuild();
+        fixIntrinsicSizes(sw.app.dew.ui.store, sw.app.dew.root);
+        layoutTree(sw.app.dew.ui.store, sw.app.dew.root, 1040, 720);
+        if (clampScrollAreas(sw.app.dew.ui.store))
+            layoutTree(sw.app.dew.ui.store, sw.app.dew.root, 1040, 720);
+        sw.app.frame(0);
+        auto issues = auditLayout(sw.app.dew.ui.store, sw.app.dew.root, sw.app.dew.list);
+        if (sw.lastBuildError.length)
+        {
+            failures++;
+            writeln("FAIL  ", what, ": ", sw.lastBuildError);
+        }
+        else if (issues.length)
+        {
+            layoutIssueCount += cast(int) issues.length;
+            writeln("LAYOUT ISSUE (", issues.length, ") on ", what);
+            foreach (ref iss; issues)
+                writeln("      ", iss.kind, ": ", iss.detail, " text=\"", iss.text, "\"");
+        }
+        else
+            writeln("ok    ", what, " (", sw.app.dew.ui.store.length, " nodes)");
+        stdout.flush();
+    }
+    foreach (t; 0 .. settingsTopicCount)
+    {
+        sw.globalSearch = "";
+        sw.selectTopic(cast(SettingsTopic) t);
+        renderSettings("Settings window › " ~ settingsTopics[t].label);
+    }
+    sw.globalSearch = "update";
+    sw.showAllSearchResults = true;
+    renderSettings("Settings window › Global search 'update'");
+    sw.globalSearch = "";
+    sw.selectTopic(SettingsTopic.updates);
+    sw.subpageSearch[cast(size_t) SettingsTopic.updates] = "log";
+    renderSettings("Settings window › Updates subpage filter 'log'");
+    sw.subpageSearch[cast(size_t) SettingsTopic.updates] = "";
+    sw.open("updates.vibrato", null, false);
+    assert(sw.activeTopic == SettingsTopic.updates);
+    assert(sw.deepLink.isHighlighted("updates.vibrato"));
+    renderSettings("Settings window › Deep-link updates.vibrato");
+    host.width = 1280;
+    host.height = 820;
+
+    // Navigation back/forward on main window
     assert(dc.app.pointer(mouseBack(20, 20)));
     render("Nav back via mouseBack");
     assert(dc.app.pointer(mouseForward(20, 20)));

@@ -39,6 +39,8 @@ struct AppearanceSettings
     string fontSmoothing = "os-default";
     /// 2D vector AA policy (`os-default`, `linear-aa`, `srgb-aa`, `crisp`).
     string vectorSmoothing = "os-default";
+    /// Check for updates automatically when Vibrato launches.
+    bool autoCheckUpdates = true;
 }
 
 string normalizeScrollbarStyle(string pref)
@@ -177,6 +179,13 @@ AppearanceSettings loadAppearanceSettings(string dataRoot = null)
             if (vs.length)
                 s.vectorSmoothing = vs;
         }
+        if ("autoCheckUpdates" in j)
+        {
+            if (j["autoCheckUpdates"].type == JSONType.true_)
+                s.autoCheckUpdates = true;
+            else if (j["autoCheckUpdates"].type == JSONType.false_)
+                s.autoCheckUpdates = false;
+        }
     }
     catch (Exception) { }
     return s;
@@ -214,5 +223,6 @@ void saveAppearanceSettings(string dataRoot, AppearanceSettings s)
     j["uiFontFamily"] = JSONValue(normalizeUiFontFamily(s.uiFontFamily));
     j["fontSmoothing"] = JSONValue(s.fontSmoothing);
     j["vectorSmoothing"] = JSONValue(s.vectorSmoothing);
+    j["autoCheckUpdates"] = JSONValue(s.autoCheckUpdates);
     write(path, j.toPrettyString());
 }

@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-  Stage DevCentr Vibrato Windows payload, then emit setup.exe, portable zip, optional MSI, and SHA256SUMS.
+  Stage DevCentr Vibrato Windows payload, emit update-config.kdl, then build setup.exe, portable zip, optional MSI, SHA256SUMS, and canonical latest.json.
 #>
 param(
     [string]$Version = "",
@@ -29,6 +29,90 @@ function Require-File([string]$path, [string]$label) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "$label not found: $path"
     }
+}
+
+function Emit-UpdateConfigFromInstallerKdl([string]$repoRoot, [string]$outPath, [string]$ver) {
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $ibex = Get-Command ibex -ErrorAction SilentlyContinue
+    if ($ibex) {
+        & $ibex.Source emit-update-config $repoRoot "--out=$outPath" "--version=$ver"
+        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $outPath -PathType Leaf)) {
+            return
+        }
+        Write-Warning "ibex emit-update-config exited with $LASTEXITCODE; using PowerShell fallback"
+    }
+
+    $kdlPath = Join-Path $repoRoot "installer.kdl"
+    Require-File $kdlPath "installer.kdl"
+    $text = [System.IO.File]::ReadAllText($kdlPath, $utf8NoBom)
+    $appId = "org.devcentr.Vibrato"
+    $appName = "DevCentr Vibrato"
+    $channel = "stable"
+    $repo = ""
+    $wingetId = ""
+    $homebrewCask = ""
+    $msStoreUrl = ""
+    $policy = ""
+    $feeds = New-Object System.Collections.Generic.List[string]
+    $mirrors = New-Object System.Collections.Generic.List[string]
+
+    $depth = 0
+    $updatesDepth = -1
+    $installerDepth = -1
+    foreach ($raw in ($text -split "\r?\n")) {
+        $line = $raw.Trim()
+        if (-not $line -or $line.StartsWith("//") -or $line.StartsWith("#")) { continue }
+        if ($line -match "^installer\s*\{$") { $depth++; $installerDepth = $depth; continue }
+        if ($line -match "^updates\s*\{$") { $depth++; $updatesDepth = $depth; continue }
+        if ($line.EndsWith("{")) { $depth++; continue }
+        if ($line -eq "}" -or $line -eq "};") {
+            if ($depth -eq $updatesDepth) { $updatesDepth = -1 }
+            if ($depth -eq $installerDepth) { $installerDepth = -1 }
+            if ($depth -gt 0) { $depth-- }
+            continue
+        }
+        $m = [regex]::Match($line, '^([A-Za-z0-9_-]+)\s+"([^"]*)"')
+        if (-not $m.Success) { continue }
+        $k = $m.Groups[1].Value
+        $v = $m.Groups[2].Value
+        if ($depth -eq $updatesDepth) {
+            switch ($k) {
+                "channel" { $channel = $v }
+                "repo" { $repo = $v }
+                "feed" { $feeds.Add($v) }
+                "mirror" { $mirrors.Add($v) }
+                "winget-id" { $wingetId = $v }
+                "homebrew-cask" { $homebrewCask = $v }
+                "ms-store-url" { $msStoreUrl = $v }
+                "policy" { $policy = $v }
+            }
+        } elseif ($depth -eq $installerDepth) {
+            switch ($k) {
+                "id" { $appId = $v }
+                "name" { $appName = $v }
+            }
+        }
+    }
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("update-config {")
+    $lines.Add("    app-id `"$appId`"")
+    $lines.Add("    app-name `"$appName`"")
+    $lines.Add("    version `"$ver`"")
+    $lines.Add("    channel `"$channel`"")
+    if ($repo) { $lines.Add("    repo `"$repo`"") }
+    foreach ($f in $feeds) { $lines.Add("    feed `"$f`"") }
+    foreach ($mr in $mirrors) { $lines.Add("    mirror `"$mr`"") }
+    if ($wingetId) { $lines.Add("    winget-id `"$wingetId`"") }
+    if ($homebrewCask) { $lines.Add("    homebrew-cask `"$homebrewCask`"") }
+    if ($msStoreUrl) { $lines.Add("    ms-store-url `"$msStoreUrl`"") }
+    if ($policy) { $lines.Add("    policy `"$policy`"") }
+    $lines.Add("}")
+    $parent = Split-Path -Parent $outPath
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+        New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    }
+    [System.IO.File]::WriteAllText($outPath, (($lines -join "`n") + "`n"), $utf8NoBom)
 }
 
 if (-not $Version) {
@@ -86,6 +170,11 @@ New-Item -ItemType Directory -Force -Path $upload | Out-Null
 Copy-Item -LiteralPath $ExePath -Destination (Join-Path $payload "Vibrato.exe")
 Copy-Item -LiteralPath $HelpersdPath -Destination (Join-Path $payload "helpersd.exe")
 Copy-Item -LiteralPath $LicensePath -Destination (Join-Path $payload "LICENSE")
+
+# Emit declarative runtime update-config.kdl from installer.kdl (loaded by AppEssentials at runtime).
+$updateConfigOut = Join-Path $payload "update-config.kdl"
+Emit-UpdateConfigFromInstallerKdl -repoRoot $root -outPath $updateConfigOut -ver $Version
+Require-File $updateConfigOut "update-config.kdl"
 
 # Bundled data the exe loads from its own folder (installed exe never depends on getcwd()).
 # Keep in sync with installFiles in app/src/modules/infra/self_update.d and Vibrato.nsi.
@@ -203,7 +292,8 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
   ]
 }
 "@
-    Set-Content -LiteralPath $specPath -Value $spec -Encoding utf8
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($specPath, $spec, $utf8NoBom)
     $msiOut = Slant $msiPath
     & $MsiGenerator --type=msi --spec="$specPath" --output="$msiOut"
     if ($LASTEXITCODE -ne 0) {
@@ -216,42 +306,49 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
 }
 
 $sums = Join-Path $DistDir "SHA256SUMS"
+$sumsTxt = Join-Path $DistDir "SHA256SUMS.txt"
 $releaseFiles = @($setupPath, $zipPath)
 if (Test-Path -LiteralPath $msiPath) { $releaseFiles += $msiPath }
-$lines = foreach ($file in $releaseFiles) {
+$lines = New-Object System.Collections.Generic.List[string]
+$artifacts = @()
+foreach ($file in $releaseFiles) {
+    $leaf = Split-Path $file -Leaf
     $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-    "{0}  {1}" -f $hash, (Split-Path $file -Leaf)
-}
-Set-Content -LiteralPath $sums -Value $lines -Encoding ascii
-
-$setupHash = ((Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant())
-$feed = @"
-{
-  "name": "DevCentr Vibrato",
-  "version": "$Version",
-  "channel": "stable",
-  "releaseNotes": "https://github.com/dev-centr/vibrato/releases/tag/v$Version",
-  "artifacts": {
-    "windows-x64": {
-      "setup": {
-        "name": "$setupName",
-        "url": "https://github.com/dev-centr/vibrato/releases/download/v$Version/$setupName",
-        "sha256": "$setupHash"
-      },
-      "portable": {
-        "name": "$zipName",
-        "url": "https://github.com/dev-centr/vibrato/releases/download/v$Version/$zipName"
-      }
+    $lines.Add("$hash  $leaf")
+    $kind = if ($leaf.EndsWith(".msi")) { "msi" } elseif ($leaf.EndsWith("setup.exe")) { "nsis" } else { "zip" }
+    $artifacts += [ordered]@{
+        os = "windows"
+        arch = "x64"
+        kind = $kind
+        name = $leaf
+        url = "https://github.com/dev-centr/vibrato/releases/download/v$Version/$leaf"
+        sha256 = $hash
+        size = [int64](Get-Item -LiteralPath $file).Length
     }
-  }
 }
-"@
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($sums, (($lines -join "`n") + "`n"), $utf8NoBom)
+[System.IO.File]::WriteAllText($sumsTxt, (($lines -join "`n") + "`n"), $utf8NoBom)
+
+# Canonical devcentr.update-feed/v1 manifest (matches app-essentials emit-update-feed.ps1)
+$cleanVersion = $Version.TrimStart("v")
+$feedObj = [ordered]@{
+    schema = "devcentr.update-feed/v1"
+    app = "vibrato"
+    channel = "stable"
+    version = $cleanVersion
+    buildId = $cleanVersion
+    publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    releaseNotesUrl = "https://github.com/dev-centr/vibrato/releases/tag/v$cleanVersion"
+    artifacts = $artifacts
+}
 $feedPath = Join-Path $DistDir "latest.json"
-Set-Content -LiteralPath $feedPath -Value $feed.Trim() -Encoding utf8
+[System.IO.File]::WriteAllText($feedPath, (($feedObj | ConvertTo-Json -Depth 6) + "`n"), $utf8NoBom)
 
 Copy-Item -LiteralPath $setupPath -Destination (Join-Path $upload $setupName)
 Copy-Item -LiteralPath $zipPath -Destination (Join-Path $upload $zipName)
 Copy-Item -LiteralPath $sums -Destination (Join-Path $upload "SHA256SUMS")
+Copy-Item -LiteralPath $sumsTxt -Destination (Join-Path $upload "SHA256SUMS.txt")
 Copy-Item -LiteralPath $feedPath -Destination (Join-Path $upload "latest.json")
 if (Test-Path -LiteralPath $msiPath) {
     Copy-Item -LiteralPath $msiPath -Destination (Join-Path $upload $msiName)
