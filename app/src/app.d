@@ -9,10 +9,14 @@ module app;
 
 import tgc.gcobj;
 import app_essentials;
+import dew.background : Background, BackgroundLayer;
 import dui;
+import dui.engine_defaults : defaultDuiEngineDefaultsPath, loadAndApplyDuiEngineDefaults;
 import dui.placeholder;
 import dui.scrollbar : ScrollbarStyle;
 import dui.updates_diagnostics;
+import uniconfig.core.app_registry : AppConfigEntry, registerAppConfig;
+import uniconfig.core.watcher : ConfigFileWatcher;
 
 import ui.context;
 import ui.icons;
@@ -66,6 +70,9 @@ import modules.appearance.settings;
 import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
+import modules.appearance.font_rpc_bridge : DetectedFontBlock, detectFontBlocksInRepo,
+    FontRpcBridgeCallbacks, FontRpcBridgeServer;
+import modules.uniconfig.launch : openUniConfigHome;
 import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
 import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
@@ -215,6 +222,8 @@ class DevCenterApp
     bool pendingOpenHelpers;
     string pendingHelperId;
     VibratoProbeHost probeHost;
+    ConfigFileWatcher configWatcher;
+    FontRpcBridgeServer fontRpcServer;
 
     this()
     {
@@ -581,8 +590,182 @@ class DevCenterApp
         }
     }
 
+    void registerSelfInUniConfig() @trusted
+    {
+        try
+        {
+            const settingsPath = buildPath(dataRootPath, "ui-settings.json");
+            string schemaPath;
+            const exeDir = dirName(thisExePath());
+            foreach (cand; [
+                buildPath(exeDir, "schemas", "vibrato-settings.schema.json"),
+                buildPath(getcwd(), "assets", "schemas", "vibrato-settings.schema.json"),
+                buildPath(getcwd(), "app", "assets", "schemas", "vibrato-settings.schema.json"),
+            ])
+            {
+                if (exists(cand))
+                {
+                    schemaPath = cand;
+                    break;
+                }
+            }
+            registerAppConfig(AppConfigEntry(
+                "org.devcentr.vibrato",
+                "DevCentr Vibrato",
+                "Workspace orchestration suite settings (ui-settings.json)",
+                settingsPath,
+                schemaPath,
+                "json",
+                "Developer Tools",
+                "1",
+            ));
+            const duiPath = defaultDuiEngineDefaultsPath();
+            if (duiPath.length)
+            {
+                registerAppConfig(AppConfigEntry(
+                    "org.devcentr.dui-defaults",
+                    "DUI Engine Defaults",
+                    "Shared default scroll, bounce, and interaction behavior for all DUI apps",
+                    duiPath,
+                    "",
+                    "kdl",
+                    "Engine",
+                    "1",
+                ));
+            }
+        }
+        catch (Exception ex)
+        {
+            logWarning("UniConfig app registration skipped: " ~ ex.msg);
+        }
+    }
+
+    void startLiveWatchers() @trusted
+    {
+        if (configWatcher is null)
+        {
+            configWatcher = new ConfigFileWatcher((string changed) @trusted {
+                version (Windows)
+                {
+                    if (host !is null && host.hwnd !is null)
+                    {
+                        host.post(() @trusted {
+                            loadAndApplyDuiEngineDefaults(app);
+                            auto fresh = loadAppearanceSettings(dataRootPath);
+                            uiSettings = fresh;
+                            applyScrollbarStyle();
+                            if (settingsWin !is null)
+                            {
+                                loadAndApplyDuiEngineDefaults(settingsWin.app);
+                                settingsWin.syncAppearanceFromApp();
+                            }
+                            if (fontBrowserWin !is null)
+                                loadAndApplyDuiEngineDefaults(fontBrowserWin.app);
+                            rebuildAllWindows();
+                        });
+                    }
+                }
+            });
+            configWatcher.watchFile(defaultDuiEngineDefaultsPath());
+            configWatcher.watchFile(buildPath(dataRootPath, "ui-settings.json"));
+            configWatcher.start();
+        }
+        if (fontRpcServer is null)
+        {
+            try
+            {
+                FontRpcBridgeCallbacks cb;
+                cb.getActiveRepoPath = () @trusted => selectedRepoPath;
+                cb.getIsDark = () @trusted => isDark;
+                cb.getUserZoom = () @trusted => app.dew.userZoom;
+                cb.onApplyUiFont = (string face) @trusted {
+                    version (Windows)
+                    {
+                        if (host !is null && host.hwnd !is null)
+                        {
+                            host.post(() @trusted {
+                                uiSettings.uiFontFamily = face;
+                                saveAppearanceSettings(dataRootPath, uiSettings);
+                                rebuildAllWindows();
+                            });
+                        }
+                    }
+                };
+                cb.onStatusMessage = (string msg) @trusted {
+                    logInfo("FontBrowser IPC: " ~ msg);
+                };
+                fontRpcServer = new FontRpcBridgeServer(cb);
+            }
+            catch (Exception ex)
+            {
+                logWarning("FontBrowser IPC bridge failed to start: " ~ ex.msg);
+            }
+        }
+    }
+
+    void stopLiveWatchers() @trusted
+    {
+        if (configWatcher !is null)
+        {
+            configWatcher.stop();
+            configWatcher = null;
+        }
+        if (fontRpcServer !is null)
+        {
+            fontRpcServer.stop();
+            fontRpcServer = null;
+        }
+    }
+
+    private string findStandaloneFontBrowserExe() @trusted
+    {
+        version (Windows)
+        {
+            const localApp = environment.get("LOCALAPPDATA", "");
+            if (localApp.length)
+            {
+                const p = buildPath(localApp, "Programs", "FontBrowser", "FontBrowser.exe");
+                if (exists(p))
+                    return p;
+            }
+            enum devFallback = `Z:\code\github.com\dev-centr\font-browser\FontBrowser.exe`;
+            if (exists(devFallback))
+                return devFallback;
+        }
+        return "";
+    }
+
+    private bool launchStandaloneFontBrowser(string extraFile = "", uint extraLine = 0, string extraFont = "") @trusted
+    {
+        const exe = findStandaloneFontBrowserExe();
+        if (!exe.length)
+            return false;
+        import std.process : Config, spawnProcess;
+        string[] args = [exe];
+        if (selectedRepoPath.length)
+            args ~= "--project=" ~ selectedRepoPath;
+        if (extraFile.length)
+            args ~= "--file=" ~ extraFile;
+        if (extraLine > 0)
+            args ~= "--line=" ~ to!string(extraLine);
+        if (extraFont.length)
+            args ~= "--font=" ~ extraFont;
+        try
+        {
+            spawnProcess(args, null, Config.suppressConsole | Config.detached);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logWarning("Failed to launch standalone FontBrowser: " ~ ex.msg);
+            return false;
+        }
+    }
+
     void openFontBrowserWindow() @trusted
     {
+        if (launchStandaloneFontBrowser())
+            return;
         ensureFontBrowserController();
         void* owner = null;
         version (Windows)
@@ -1230,7 +1413,10 @@ class DevCenterApp
         if (vw >= 980f)
             rightKids ~= Btn("Home", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
         if (vw >= 860f)
+        {
             rightKids ~= Btn("AI Config", () @trusted { showAIConfigDialog(selectedRepoPath); }, ButtonVariant.plain);
+            rightKids ~= Btn("UniConfig", () @trusted { openUniConfigHome(); }, ButtonVariant.plain);
+        }
         if (vw >= 980f)
         {
             rightKids ~= Btn("Tasks", () @trusted { showPage(Page.tasks); }, ButtonVariant.plain);
@@ -1317,6 +1503,7 @@ class DevCenterApp
         auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
         auto pinnedFooter = VStack(
             Separator(),
+            sidebarNavRow(18, "UniConfig", false, () @trusted { openUniConfigHome(); }, true),
             sidebarNavRow(17, "Settings", false, () @trusted { openSettingsWindow(); }, true)
         ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
 
@@ -1577,18 +1764,13 @@ class DevCenterApp
 
     private const(ubyte)[] homeCardBackdrop(size_t target, bool dark) @trusted
     {
-        import dew.raster : lin12ToSrgb, srgbToLin12;
-
         const accent = kitTokens().colors.accent;
-        const cardBg = kitTokens().colors.cardBackground;
-        const ulong colorKey = (cast(ulong) accent.r << 40) | (cast(ulong) accent.g << 32)
-            | (cast(ulong) accent.b << 24) | (cast(ulong) cardBg.r << 16)
-            | (cast(ulong) cardBg.g << 8) | cast(ulong) cardBg.b;
+        const ulong colorKey = (cast(ulong) accent.r << 16) | (cast(ulong) accent.g << 8) | cast(ulong) accent.b;
         const ulong key = colorKey ^ (cast(ulong) target * 0x9E3779B97F4A7C15UL) ^ (dark ? 1UL : 0UL);
         if (auto p = key in _homeBackdropCache)
             return *p;
-        // Seamless 256x128 periodic pattern pre-baked opaque onto `cardBackground` in linear sRGB
-        // so both GPU (no double overdraw / skip fillRoundedRect) and CPU (opaque memcpy fast path) win.
+        // Translucent 256x128 periodic glass shimmer composited via dew.background.Background
+        // (`withBrightness(0.2f)` + `withOpacity(...)`) so cards feel sleek, not iced over.
         enum uint bw = 256;
         enum uint bh = 128;
         enum float tau = 2.0f * cast(float) PI;
@@ -1598,13 +1780,6 @@ class DevCenterApp
         const int freqX1 = 1 + cast(int)(target % 2);
         const int freqY1 = 1 + cast(int)((target + 1) % 2);
         const int diagFreq = 2 + cast(int)(target % 3);
-
-        const uint bgLr = srgbToLin12[cardBg.r];
-        const uint bgLg = srgbToLin12[cardBg.g];
-        const uint bgLb = srgbToLin12[cardBg.b];
-        const uint acLr = srgbToLin12[accent.r];
-        const uint acLg = srgbToLin12[accent.g];
-        const uint acLb = srgbToLin12[accent.b];
 
         for (uint y = 0; y < bh; y++)
         {
@@ -1619,17 +1794,15 @@ class DevCenterApp
 
                 const float field = 0.5f + 0.25f * wx1 * wy1 + 0.15f * (wx2 + wy2) * 0.5f;
                 const float diag = sin(tau * (diagFreq * fx + fy) + phaseA);
-                const float ribbon = diag > 0.72f ? ((diag - 0.72f) / 0.28f) * 0.32f : 0.0f;
+                const float ribbon = diag > 0.72f ? ((diag - 0.72f) / 0.28f) * 0.45f : 0.0f;
                 const float intensity = clamp(field * 0.65f + ribbon, 0.0f, 1.0f);
-                const float effA = 0.22f * intensity;
-                const uint sa = cast(uint)(effA * 255.0f + 0.5f);
-                const uint invA = 255u - sa;
+                const ubyte a = cast(ubyte)(clamp(intensity * 255.0f, 0.0f, 255.0f));
 
                 const idx = (y * bw + x) * 4;
-                buf[idx + 0] = lin12ToSrgb[(acLr * sa + bgLr * invA + 127u) / 255u];
-                buf[idx + 1] = lin12ToSrgb[(acLg * sa + bgLg * invA + 127u) / 255u];
-                buf[idx + 2] = lin12ToSrgb[(acLb * sa + bgLb * invA + 127u) / 255u];
-                buf[idx + 3] = 255;
+                buf[idx + 0] = accent.r;
+                buf[idx + 1] = accent.g;
+                buf[idx + 2] = accent.b;
+                buf[idx + 3] = a;
             }
         }
         _homeBackdropCache[key] = buf;
@@ -1665,7 +1838,12 @@ class DevCenterApp
             .padding(18)
             .alignItems(AlignItems.Center)
             .width(Length.percent(100))
-            .backgroundImage(homeCardBackdrop(target, isDark), 256, 128, 1.0f, ImageFit.tile, 0.5f, 0.5f, 1.0f)
+            .background(Background(
+                BackgroundLayer.solid(kitTokens().colors.cardBackground),
+                BackgroundLayer.image(homeCardBackdrop(target, isDark), 256, 128, ImageFit.tile, 0.5f, 0.5f, 1.0f)
+                    .withBrightness(0.2f)
+                    .withOpacity(isDark ? 0.55f : 0.25f)
+            ))
             .focusable()
             .focusKey(homeCardFocusKey(target))
             .cursor(CursorShape.Pointer)
@@ -1862,6 +2040,29 @@ class DevCenterApp
                         })),
                     Muted("Use the Terminal tab for repo-scoped commands. Use AI Config for Context7 MCP and skills. Submit docs to Context7 sends a source URL to the index.",
                         detailWrap));
+                // Surgical "Change font…" actions for detected font declarations
+                auto fontBlocks = detectFontBlocksInRepo(selectedRepoPath, 6);
+                if (fontBlocks.length)
+                {
+                    Widget[] fbKids = [Label("Detected Font Blocks", LabelStyle.headline)];
+                    foreach (blk; fontBlocks)
+                    {
+                        const fPath = blk.filePath;
+                        const lNum = blk.lineNumber;
+                        const fName = blk.fontName;
+                        fbKids ~= HStack(
+                            VStack(
+                                Label(blk.relPath ~ ":" ~ to!string(blk.lineNumber) ~ "  ·  " ~ blk.fontName, LabelStyle.body),
+                                Label(blk.snippet, LabelStyle.caption)
+                            ).spacing(2).flexGrow(1).alignItems(AlignItems.Start),
+                            StyledButton("Change font…", ButtonVariant.bordered, () @trusted {
+                                if (!launchStandaloneFontBrowser(fPath, lNum, fName))
+                                    openFontBrowserWindow();
+                            })
+                        ).spacing(8).alignItems(AlignItems.Center).width(Length.percent(100));
+                    }
+                    kids ~= Card(fbKids);
+                }
             }
             else
             {
@@ -2571,6 +2772,7 @@ private int runApp(string[] args)
         }
         scope (exit)
         {
+            dc.stopLiveWatchers();
             if (dc.probeHost !is null)
             {
                 dc.probeHost.stop();
@@ -2578,7 +2780,11 @@ private int runApp(string[] args)
             }
         }
         if (!specialized)
+        {
+            dc.registerSelfInUniConfig();
+            dc.startLiveWatchers();
             dc.startBackgroundWork();
+        }
         return dc.host.run();
     }
     else
@@ -3167,6 +3373,9 @@ private int selfTest(DevCenterApp dc)
 import modules.appearance.fonts;
 import modules.appearance.font_install;
 import modules.appearance.font_preview : FontPreviewPanel;
+import modules.appearance.font_rpc_bridge : DetectedFontBlock, detectFontBlocksInRepo,
+    FontRpcBridgeCallbacks, FontRpcBridgeServer;
+import modules.uniconfig.launch : openUniConfigHome;
 import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
 import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;

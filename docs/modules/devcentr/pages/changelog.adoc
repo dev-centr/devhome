@@ -1,5 +1,15 @@
 = Changelog
 
+== 2026-12-20 (0.3.7)
+
+=== Glassy layered card backgrounds, DUI Engine Defaults, UniConfig & standalone Font Browser IPC
+
+* Adopted `vello-d 0.1.8`, `dew 0.1.22`, `dui 0.1.20`, `uniconfig-core 0.2.0`, and `configui-binders:configui-dui 0.3.2`.
+* Switched Home action cards to layered `dew.background.Background` (`BackgroundLayer.solid` + translucent `BackgroundLayer.image` at `brightness = 0.2f`, `opacity = 0.55f` dark / `0.25f` light) so dark cards read sleek and glassy instead of iced over.
+* Applied versioned `DuiEngineDefaults` (`loadAndApplyDuiEngineDefaults`) on startup and added kernel-event `ConfigFileWatcher` hot-reload for `defaults-v0.1.kdl` and `ui-settings.json` (atomic lock-safe writes via `atomicWriteFile`).
+* Added **UniConfig** entry points in both the top bar and sidebar footer, bundled `schemas/vibrato-settings.schema.json`, and registered **DevCentr Vibrato** and **DUI Engine Defaults** idempotently in `apps-registry.sdl`.
+* Added bidirectional `protorpc` IPC (`pipe://devcentr-vibrato-fonts` via `font_rpc_bridge.d`) to launch and sync with the standalone **DevCentr Font Browser** (`dev-centr/font-browser`), plus surgical **"Change font…"** actions for detected font blocks in Repository Details.
+
 == 2026-12-20 (0.3.6)
 
 === Unified 44px top bar, ThemeToggleButton, `dui.kit`, GDI+ high-zoom fallback & display zoom bounds
