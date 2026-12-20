@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://devcentr.org/schemas/vibrato-settings.schema.json",
+  "title": "DevCentr Vibrato Settings",
+  "description": "Schema for ~/.dev-center/ui-settings.json edited inside Vibrato Settings and UniConfig.",
+  "type": "object",
+  "properties": {
+    "codeRoot": {
+      "type": "string",
+      "title": "Code Root Directory",
+      "description": "Root directory scanned for Git repositories, org rules, and project templates.",
+      "default": "",
+      "x-uniconfig-group": "Workspace",
+      "x-uniconfig-widget": "path"
+    },
+    "themePreference": {
+      "type": "string",
+      "title": "Color Theme",
+      "description": "Choose System, Light, or Dark appearance.",
+      "enum": ["system", "light", "dark"],
+      "default": "system",
+      "x-uniconfig-group": "Appearance",
+      "x-uniconfig-widget": "chips"
+    },
+    "uiZoom": {
+      "type": "number",
+      "title": "UI Zoom",
+      "description": "In-app UI scaling factor (1.0 = 100%).",
+      "minimum": 0.6,
+      "maximum": 2.5,
+      "default": 1.0,
+      "x-uniconfig-group": "Appearance",
+      "x-uniconfig-widget": "slider"
+    },
+    "scrollbarStyle": {
+      "type": "string",
+      "title": "Scrollbar Interaction",
+      "description": "Safe-inset proximity expand scrollbars or macOS auto-hide overlay.",
+      "enum": ["proximity", "macos"],
+      "default": "proximity",
+      "x-uniconfig-group": "Appearance",
+      "x-uniconfig-widget": "chips"
+    },
+    "uiFontFamily": {
+      "type": "string",
+      "title": "UI Sans Font",
+      "description": "Primary sans-serif typeface for Vibrato chrome and cards.",
+      "default": "Google Sans",
+      "x-uniconfig-group": "Appearance"
+    },
+    "fontSmoothing": {
+      "type": "string",
+      "title": "Font Smoothing",
+      "description": "2D font rasterization policy.",
+      "enum": ["os-default", "subpixel", "subpixel-grid", "grayscale", "aliased"],
+      "default": "os-default",
+      "x-uniconfig-group": "Rendering"
+    },
+    "vectorSmoothing": {
+      "type": "string",
+      "title": "Vector Anti-Aliasing",
+      "description": "2D vector edge anti-aliasing policy.",
+      "enum": ["os-default", "linear-aa", "srgb-aa", "crisp"],
+      "default": "os-default",
+      "x-uniconfig-group": "Rendering"
+    },
+    "codeFontFace": {
+      "type": "string",
+      "title": "Code & Terminal Font",
+      "description": "Primary monospace typeface for terminals and code blocks.",
+      "enum": ["Cascadia Mono", "JetBrains Mono", "Fira Code", "Iosevka", "Monaspace Neon"],
+      "default": "Cascadia Mono",
+      "x-uniconfig-group": "Fonts"
+    },
+    "codeFontLigatures": {
+      "type": "boolean",
+      "title": "Show Ligature Demo Line",
+      "description": "Show the ligature preview sample inside Font settings.",
+      "default": false,
+      "x-uniconfig-group": "Fonts"
+    },
+    "terminalShell": {
+      "type": "string",
+      "title": "Repository Shell",
+      "description": "Preferred shell (auto picks Nushell when nu is on PATH).",
+      "enum": ["auto", "nushell", "powershell", "cmd", "bash", "zsh", "fish", "sh"],
+      "default": "auto",
+      "x-uniconfig-group": "Terminal"
+    },
+    "envRefreshAutoRun": {
+      "type": "boolean",
+      "title": "Auto-Run Env Refresh",
+      "description": "Inject and immediately execute the env-refresh command without waiting for Enter.",
+      "default": false,
+      "x-uniconfig-group": "Terminal"
+    },
+    "autoCheckUpdates": {
+      "type": "boolean",
+      "title": "Check for Updates on Launch",
+      "description": "Automatically check update feeds when Vibrato starts.",
+      "default": true,
+      "x-uniconfig-group": "Updates & Diagnostics"
+    }
+  }
+}

@@ -34,6 +34,7 @@ installer {
         file "dist/payload/content-types.kdl"
         file "dist/payload/ai_stack_domain_pack.kdl"
         file "dist/payload/agent_shell_registry.kdl"
+        file "dist/payload/schemas/vibrato-settings.schema.json"
         file "dist/payload/languages/flutter.kdl"
         file "dist/payload/languages/node.kdl"
         file "dist/payload/fonts/GoogleSans.ttf"

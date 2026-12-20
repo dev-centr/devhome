@@ -186,12 +186,18 @@ $assetCopies = @(
     @{ Src = "app\src\modules\wsl_manager\distro-guide.kdl"; Dest = "distro-guide.kdl" },
     @{ Src = "app\src\modules\content_create\content-types.kdl"; Dest = "content-types.kdl" },
     @{ Src = "app\src\modules\services\ai_stack_domain_pack.kdl"; Dest = "ai_stack_domain_pack.kdl" },
-    @{ Src = "app\src\modules\services\agent_shell_registry.kdl"; Dest = "agent_shell_registry.kdl" }
+    @{ Src = "app\src\modules\services\agent_shell_registry.kdl"; Dest = "agent_shell_registry.kdl" },
+    @{ Src = "app\assets\schemas\vibrato-settings.schema.json"; Dest = "schemas\vibrato-settings.schema.json" }
 )
 foreach ($a in $assetCopies) {
     $src = Join-Path $root $a.Src
     if (Test-Path -LiteralPath $src -PathType Leaf) {
-        Copy-Item -LiteralPath $src -Destination (Join-Path $payload $a.Dest)
+        $destPath = Join-Path $payload $a.Dest
+        $destParent = Split-Path -Parent $destPath
+        if ($destParent -and -not (Test-Path -LiteralPath $destParent)) {
+            New-Item -ItemType Directory -Force -Path $destParent | Out-Null
+        }
+        Copy-Item -LiteralPath $src -Destination $destPath
     } else {
         Write-Warning "Optional asset missing: $src"
     }

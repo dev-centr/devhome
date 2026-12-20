@@ -12,9 +12,14 @@
 module ui.settings_window;
 
 import app_essentials : AppEssentials, UpdatesDiagnosticsSnapshot;
+import configui.dui.form : buildConfigForm, ConfigFormOptions;
+import configui.dui.registry : CustomWidgetRegistry;
 import dui;
+import dui.engine_defaults : defaultDuiEngineDefaultsPath;
 import dui.icons_lucide;
 import dui.updates_diagnostics;
+import modules.uniconfig.launch : openUniConfigHome, openWithUniConfig;
+import uniconfig.core;
 import std.algorithm : canFind, min;
 import std.conv : to;
 import std.format : format;
@@ -387,6 +392,12 @@ final class SettingsWindowController
             app.dew.renderPolicy = bindings.getRenderPolicy();
         if (bindings.getUserZoom !is null)
             app.dew.setUserZoom(bindings.getUserZoom());
+    }
+
+    void syncAppearanceFromApp() @trusted
+    {
+        syncFromBindings();
+        requestRebuild();
     }
 
     void syncTheme(bool dark, bool animate = true) @trusted
@@ -951,7 +962,17 @@ final class SettingsWindowController
                             if (bindings.onSetScrollbarStyle !is null)
                                 bindings.onSetScrollbarStyle(idx == 1 ? "macos" : "proximity");
                         }, w),
-                    Muted("UI Sans Font: " ~ uiFont ~ " (configurable in Font Comparison Lab).", w)
+                    Muted("UI Sans Font: " ~ uiFont ~ " (configurable in Font Comparison Lab).", w),
+                    Actions(
+                        Act("Edit Engine Defaults in UniConfig…", () @trusted {
+                            const dp = defaultDuiEngineDefaultsPath();
+                            if (!openWithUniConfig(dp))
+                                openUniConfigHome();
+                        }, ButtonVariant.bordered),
+                        Act("Open UniConfig Home", () @trusted {
+                            openUniConfigHome();
+                        })
+                    )
                 ));
             }
 

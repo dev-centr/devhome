@@ -1419,8 +1419,8 @@ final class Win32Host : UiHost
         }
 
         app.dew.backend = activeBackend;
-        app.scrollbars.smoothWheelEnabled = true;
-        app.scrollbars.smoothWheelDurationMs = 100.0f;
+        import dui.engine_defaults : loadAndApplyDuiEngineDefaults;
+        loadAndApplyDuiEngineDefaults(*app);
         if (app !is null)
             syncWindowBackground(app.theme.current.colors.windowBackground);
         syncSize();

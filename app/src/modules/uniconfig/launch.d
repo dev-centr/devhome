@@ -1,28 +1,59 @@
 module modules.uniconfig.launch;
 
 import std.file : exists;
-import std.path : baseName, extension;
-import std.process : execute, spawnProcess, Config;
-import std.string : toLower, strip;
+import std.path : baseName, buildPath, extension;
+import std.process : Config, environment, execute, spawnProcess;
+import std.string : strip, toLower;
 
-/// True when `uniconfig` resolves on PATH.
-bool uniConfigOnPath()
+/// Locate the installed UniConfig Config Panel executable (without flashing a console).
+string findUniConfigExe() @trusted
 {
+    version (Windows)
+    {
+        auto localApp = environment.get("LOCALAPPDATA", "");
+        if (localApp.length)
+        {
+            auto p = buildPath(localApp, "Programs", "UniConfig Config Panel", "uniconfig.exe");
+            if (exists(p))
+                return p;
+        }
+    }
     try
     {
         version (Windows)
             auto r = execute(["where", "uniconfig"], null, Config.suppressConsole);
         else
             auto r = execute(["which", "uniconfig"], null, Config.suppressConsole);
-        return r.status == 0 && r.output.strip.length > 0;
+        if (r.status == 0 && r.output.strip.length > 0)
+        {
+            import std.string : splitLines;
+            foreach (line; r.output.splitLines)
+            {
+                auto cand = line.strip;
+                if (cand.length && exists(cand))
+                    return cand;
+            }
+        }
     }
     catch (Exception)
     {
-        return false;
     }
+    version (Windows)
+    {
+        enum devFallback = `Z:\code\github.com\dev-centr\uniconfig\uniconfig.exe`;
+        if (exists(devFallback))
+            return devFallback;
+    }
+    return "";
 }
 
-bool looksLikeConfigFile(string path)
+/// True when `uniconfig` is installed locally or available on PATH.
+bool uniConfigOnPath() @trusted
+{
+    return findUniConfigExe().length > 0;
+}
+
+bool looksLikeConfigFile(string path) @safe pure
 {
     auto ext = extension(path).toLower;
     switch (ext)
@@ -35,14 +66,32 @@ bool looksLikeConfigFile(string path)
     }
 }
 
-/// Spawn the standalone UniConfig Config Panel. Returns false if the binary is missing.
-bool openWithUniConfig(string path)
+/// Spawn the standalone UniConfig Config Panel Home UI detached with no console window.
+bool openUniConfigHome() @trusted
 {
-    if (!exists(path) || !uniConfigOnPath())
+    auto exe = findUniConfigExe();
+    if (!exe.length)
         return false;
     try
     {
-        spawnProcess(["uniconfig", path], null, Config.suppressConsole);
+        spawnProcess([exe], null, Config.suppressConsole | Config.detached);
+        return true;
+    }
+    catch (Exception)
+    {
+        return false;
+    }
+}
+
+/// Spawn the standalone UniConfig Config Panel targeting a specific config file.
+bool openWithUniConfig(string path) @trusted
+{
+    auto exe = findUniConfigExe();
+    if (!exists(path) || !exe.length)
+        return false;
+    try
+    {
+        spawnProcess([exe, path], null, Config.suppressConsole | Config.detached);
         return true;
     }
     catch (Exception)

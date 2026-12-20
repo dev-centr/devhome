@@ -6,6 +6,7 @@ import std.path : buildPath, dirName;
 import std.json : JSONValue, parseJSON, JSONType;
 import std.process : environment;
 import std.string : strip, toLower;
+import uniconfig.core.atomic_io : atomicWriteFile;
 
 /// Allowed code / terminal monospace faces in DevCentr.
 enum string CODE_FONT_CASCADIA_MONO = "Cascadia Mono";
@@ -224,5 +225,5 @@ void saveAppearanceSettings(string dataRoot, AppearanceSettings s)
     j["fontSmoothing"] = JSONValue(s.fontSmoothing);
     j["vectorSmoothing"] = JSONValue(s.vectorSmoothing);
     j["autoCheckUpdates"] = JSONValue(s.autoCheckUpdates);
-    write(path, j.toPrettyString());
+    atomicWriteFile(path, j.toPrettyString());
 }
