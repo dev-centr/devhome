@@ -1240,7 +1240,7 @@ class DevCenterApp
             rightKids ~= IconLabelButton(&iconFeedback, "Feedback", () @trusted { reportIssue(); }, ButtonVariant.plain);
         else
             rightKids ~= themedIconButton(ChromeIcon.feedback, () @trusted { reportIssue(); });
-        rightKids ~= themedIconButton(isDark ? ChromeIcon.sun : ChromeIcon.moon, () @trusted { toggleTheme(); });
+        rightKids ~= ThemeToggleButton(isDark, () @trusted { toggleTheme(); });
         rightKids ~= themedIconButton(ChromeIcon.settings, () @trusted { openSettingsWindow(); });
 
         WindowChromeMode mode;

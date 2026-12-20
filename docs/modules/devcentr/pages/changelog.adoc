@@ -1,5 +1,15 @@
 = Changelog
 
+== 2026-12-20 (0.3.6)
+
+=== Unified 44px top bar, ThemeToggleButton, `dui.kit`, GDI+ high-zoom fallback & display zoom bounds
+
+* Standardized top bar height to `44px` (`StandardTopBarHeight` / `topBarHeightPx` re-exported from `dui.components`) across main, Settings, and Font Browser windows.
+* Adopted icon-only `ThemeToggleButton` in `buildTopBar()` and re-exported unified `dui.kit` helpers (`Col`, `Row`, `WideRow`, `LongCol`, `ClickRow`, `PageHeader`, `ButtonWrap`) from `ui.kit`.
+* Wired `dew.backend.win32_text` (`registerWin32SmoothFontFile` + `drawWin32SmoothTextW`) into the Win32 `GdiBackend` fallback for `px >= 28` so variable fonts stay smooth at high UI zoom levels.
+* Added `WM_DISPLAYCHANGE` and monitor-resolution syncing (`dew.App.setDisplayResolution`) on window creation, `WM_DPICHANGED`, and `WM_DISPLAYCHANGE` so high-DPI/4K/8K displays get extended UI zoom bounds.
+* Pinned `dew` (`v0.1.22`), `dui` (`v0.1.20`), and `vello-d` (`0.1.8`).
+
 == 2026-12-19 (0.3.5)
 
 === Zero-stretch DX12 resize, Settings polish, Font Browser window & smooth wheel scroll

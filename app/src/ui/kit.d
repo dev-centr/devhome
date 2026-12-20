@@ -52,7 +52,7 @@ enum float chromeHorizontalInsetPx = 56f;
 enum float modalHorizontalInsetPx = 48f;
 enum float masterDetailBreakpointPx = 900f;
 enum float masterDetailGapPx = 16f;
-enum float topBarHeightPx = 48f;
+public import dui.components : topBarHeightPx;
 enum float statusBarHeightPx = 32f;
 enum float fieldHeightPx = 32f;
 
@@ -286,39 +286,8 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
 // Composition helpers
 // ---------------------------------------------------------------------------
 
-/// Vertical stack that stretches children to full width.
-Widget Col(Widget[] kids...) @safe
-{
-    return VStack(kids).spacing(8).alignItems(AlignItems.Stretch).width(Length.percent(100));
-}
-
-/// Horizontal row of controls, vertically centred.
-Widget Row(Widget[] kids...) @safe
-{
-    return HStack(kids).spacing(8).alignItems(AlignItems.Center);
-}
-
-/// Full-width row (spacers work inside).
-Widget WideRow(Widget[] kids...) @safe
-{
-    return HStack(kids).spacing(8).alignItems(AlignItems.Center).width(Length.percent(100));
-}
-
-/// Column that splits >128 children into nested groups (dew per-node child cap).
-Widget LongCol(Widget[] kids, float spacing = 6) @safe
-{
-    enum chunk = 100;
-    if (kids.length <= chunk)
-        return VStack(kids).spacing(spacing).alignItems(AlignItems.Stretch).width(Length.percent(100));
-    Widget[] groups;
-    for (size_t i = 0; i < kids.length; i += chunk)
-    {
-        const end = min(kids.length, i + chunk);
-        groups ~= VStack(kids[i .. end]).spacing(spacing).alignItems(AlignItems.Stretch)
-            .width(Length.percent(100));
-    }
-    return LongCol(groups, spacing);
-}
+// Col, Row, WideRow, LongCol, ClickRow, PageHeader, ButtonWrap are unified in `dui.kit` (publicly imported by `dui`).
+public import dui.kit : ButtonWrap, ClickRow, Col, LongCol, PageHeader, Row, WideRow;
 
 /// Button with a click handler (secondary variant by default).
 Widget Btn(const(char)[] label, ClickHandler onClick, ButtonVariant v = ButtonVariant.secondary,
@@ -393,13 +362,7 @@ Widget Muted(const(char)[] text, float width = 0) @trusted
     return Para(text, LabelStyle.secondary, width);
 }
 
-/// Page title + optional lede.
-Widget PageHeader(const(char)[] title, const(char)[] lede = null) @trusted
-{
-    if (!lede.length)
-        return Label(title, LabelStyle.title1);
-    return Col(Label(title, LabelStyle.title1), Muted(lede)).spacing(4);
-}
+// PageHeader is unified in `dui.kit` (re-exported above via public import).
 
 /// `Label: value` row.
 Widget KeyValue(const(char)[] key, const(char)[] value) @trusted
@@ -594,13 +557,7 @@ Widget MultiField(State!string* text, float height = 160, const(char)[] placehol
     return boundTextArea(*text, placeholder, height);
 }
 
-/// Clickable list row with arbitrary content.
-Widget ClickRow(Widget content, bool selected, ClickHandler onClick) @trusted
-{
-    auto row = HStack(content).padding(6).spacing(8).alignItems(AlignItems.Center)
-        .width(Length.percent(100)).focusable().onClick(onClick);
-    return hintSurface(row, selected ? SurfaceRole.listRowSelected : SurfaceRole.listRow, false, 6);
-}
+// ClickRow is unified in `dui.kit` (re-exported above via public import).
 
 /// Simple text row (selectable).
 Widget TextRow(const(char)[] text, bool selected, ClickHandler onClick, LabelStyle style = LabelStyle.body) @trusted
@@ -649,33 +606,7 @@ Widget Chips(const(char)[][] options, size_t selected, void delegate(size_t) @sa
     return VStack(rows).spacing(6).alignItems(AlignItems.Start);
 }
 
-/// Button row wrapped to the content width (labels estimated via text measure).
-Widget ButtonWrap(Widget[] buttons, const(char)[][] labels, float maxWidth = 0) @trusted
-{
-    const limit = maxWidth > 0 ? maxWidth : contentWidth() - 24;
-    Widget[] rows;
-    Widget[] cur;
-    float used = 0;
-    foreach (i, b; buttons)
-    {
-        const w = (i < labels.length ? measureText(labels[i], 13, false) : 80) + 36;
-        if (cur.length && used + w > limit)
-        {
-            rows ~= HStack(cur).spacing(6).alignItems(AlignItems.Center);
-            cur = null;
-            used = 0;
-        }
-        cur ~= b;
-        used += w + 6;
-    }
-    if (cur.length)
-        rows ~= HStack(cur).spacing(6).alignItems(AlignItems.Center);
-    if (!rows.length)
-        return Container().height(0);
-    if (rows.length == 1)
-        return rows[0];
-    return VStack(rows).spacing(6).alignItems(AlignItems.Start);
-}
+// ButtonWrap is unified in `dui.kit` (re-exported above via public import).
 
 /// Labelled action button spec for `Actions`.
 struct Act

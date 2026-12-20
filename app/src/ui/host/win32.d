@@ -42,6 +42,7 @@ private enum UINT WM_MBUTTONUP_ = 0x0208;
 private enum UINT WM_XBUTTONDOWN_ = 0x020B;
 private enum UINT WM_XBUTTONUP_ = 0x020C;
 private enum UINT WM_EXITSIZEMOVE_ = 0x0232;
+private enum UINT WM_DISPLAYCHANGE_ = 0x007E;
 private enum UINT WM_DPICHANGED_ = 0x02E0;
 private enum UINT WM_APPCOMMAND_ = 0x0319;
 private enum UINT WM_COPYDATA_ = 0x004A;
@@ -346,6 +347,7 @@ void loadBundledFonts() @trusted nothrow
                 if (exists(p))
                 {
                     AddFontResourceExW(p.toUTF16z, FR_PRIVATE_, null);
+                    registerWin32SmoothFontFile(p);
                     if (fname == "GoogleSans.ttf")
                     {
                         try
@@ -1019,9 +1021,26 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
         syncGdiClip();
         wchar[4096] buf = void;
         const n = utf8ToUtf16(cmd.text, buf[]);
-        SelectObject(memDc, fontFor(cast(int)(cmd.fontSize + 0.5f), cmd.bold, cmd.fontFamily));
-        SetTextColor(memDc, RGB(cmd.color.r, cmd.color.g, cmd.color.b));
-        TextOutW(memDc, cast(int)(cmd.x + 0.5f), cast(int)(cmd.y + 0.5f), buf.ptr, cast(int) n);
+        const int px = cast(int)(cmd.fontSize + 0.5f);
+        const int tx = cast(int)(cmd.x + 0.5f);
+        const int ty = cast(int)(cmd.y + 0.5f);
+        bool drewSmooth = false;
+        if (px >= Win32GdiVariableFontSmoothCutoffPx && gFontSmoothingMode != FontSmoothingMode.aliased)
+        {
+            const fam = cmd.fontFamily.length ? cmd.fontFamily : (gDefaultUiFont.length ? gDefaultUiFont : "Segoe UI");
+            drewSmooth = drawWin32SmoothTextW(
+                memDc, tx, ty, buf[0 .. n], px, fam, cmd.bold,
+                cmd.color.r, cmd.color.g, cmd.color.b,
+                gFontSmoothingMode != FontSmoothingMode.grayscale, false,
+                cl.x0, cl.y0, cl.x1 - cl.x0, cl.y1 - cl.y0
+            );
+        }
+        if (!drewSmooth)
+        {
+            SelectObject(memDc, fontFor(px, cmd.bold, cmd.fontFamily));
+            SetTextColor(memDc, RGB(cmd.color.r, cmd.color.g, cmd.color.b));
+            TextOutW(memDc, tx, ty, buf.ptr, cast(int) n);
+        }
         const int tx0 = max(cl.x0, bx - 4);
         const int ty0 = max(cl.y0, baseline - approxAscent);
         const int tx1 = min(cl.x1, bx + cast(int)(cmd.text.length * cmd.fontSize * 2.0f + 16));
@@ -1350,6 +1369,7 @@ final class Win32Host : UiHost
                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
         scale = dpiScaleFor(hwnd);
+        syncMonitorResolution();
         gMeasureScale = effectiveScale();
         backend.overlayScale = effectiveScale();
         backend.overlays = null;
@@ -1740,6 +1760,23 @@ final class Win32Host : UiHost
     private static string errText() @trusted nothrow
     {
         return "error " ~ toStringErr(GetLastError());
+    }
+
+    private void syncMonitorResolution() @trusted nothrow
+    {
+        if (hwnd is null || app is null)
+            return;
+        auto mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST_);
+        if (mon is null)
+            return;
+        MONITORINFO_ mi;
+        mi.cbSize = MONITORINFO_.sizeof;
+        if (!GetMonitorInfoW(mon, &mi))
+            return;
+        const int mw = mi.rcMonitor.right - mi.rcMonitor.left;
+        const int mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        if (mw > 0 && mh > 0)
+            app.dew.setDisplayResolution(cast(uint) mw, cast(uint) mh);
     }
 
     private void syncSize() @trusted
@@ -2159,12 +2196,18 @@ final class Win32Host : UiHost
             if (usingGpuBackend && velloBackend !is null)
                 velloBackend.trimResizeBuffers();
             return 0;
+        case WM_DISPLAYCHANGE_:
+            syncMonitorResolution();
+            syncSize();
+            invalidate();
+            return 0;
         case WM_DPICHANGED_:
             {
                 scale = HIWORD(wp) / 96.0f;
                 auto r = cast(RECT*) lp;
                 SetWindowPos(hwnd, null, r.left, r.top, r.right - r.left, r.bottom - r.top,
                     SWP_NOZORDER | SWP_NOACTIVATE);
+                syncMonitorResolution();
                 syncSize();
                 invalidate();
             }
