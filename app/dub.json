@@ -119,6 +119,7 @@
                 "src/modules/helpers/registry.d",
                 "src/modules/helpers/scm_adapter.d",
                 "src/modules/helpers/monitor.d",
+                "src/modules/storage/volume.d",
                 "src/modules/system_overview/windows_path_setup.d",
                 "src/modules/infra/console_attach.d"
             ],

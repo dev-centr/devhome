@@ -3,6 +3,8 @@ module modules.helpers.registry;
 import modules.helpers.model;
 import modules.helpers.probes : applyPersistedVerification, currentOsBuildSignature, loadAttestations;
 import modules.helpers.scm_adapter : WatchedServiceSpec, probeWindowsService;
+import modules.storage.volume : formatBytes, loadCachedStorageSummary, loadStorageThresholds,
+    probeVolumeUsage, StorageSeverity;
 import modules.system_overview.windows_path_setup : probeWindowsPathSetup;
 import std.algorithm : canFind;
 import std.datetime.systime : Clock, SysTime;
@@ -82,6 +84,66 @@ SystemCondition[] collectSystemConditions()
         }
         conds ~= c;
     }
+
+    // Independent condition: workspace drive capacity & stale build-cache pressure.
+    {
+        string userHome = environment.get("USERPROFILE", "");
+        if (!userHome.length)
+            userHome = environment.get("HOME", ".");
+        string dataRoot = buildPath(userHome, ".dev-center");
+        string codeRoot = environment.get("CODE_ROOT", "");
+        if (!codeRoot.length)
+        {
+            version (Windows)
+                codeRoot = `Z:\code`;
+            else
+                codeRoot = buildPath(userHome, "code");
+        }
+        auto storageThresholds = loadStorageThresholds(dataRoot);
+        auto vol = probeVolumeUsage(codeRoot, storageThresholds);
+        if (vol.valid)
+        {
+            auto cached = loadCachedStorageSummary(dataRoot);
+            SystemCondition sc;
+            sc.id = "workspace-disk-space";
+            sc.title = "Workspace Drive & Build Cache Pressure";
+            sc.fallbackAction = "Open Vibrato Storage to inspect ecosystem build caches, stale worktrees, legacy package stores, and Recycle Bin.";
+            sc.docsUrl = "https://docs.devcentr.org/";
+
+            if (vol.severity == StorageSeverity.critical || (storageThresholds.warningsEnabled && cached.criticalCount > 0))
+            {
+                sc.severity = ConditionSeverity.critical;
+                sc.badge = "CRITICAL";
+            }
+            else if (vol.severity == StorageSeverity.warning || (storageThresholds.warningsEnabled && cached.warningCount > 0))
+            {
+                sc.severity = ConditionSeverity.warning;
+                sc.badge = "WARNING";
+            }
+            else
+            {
+                sc.severity = ConditionSeverity.ok;
+                sc.badge = "OK";
+            }
+
+            if (cached.available)
+            {
+                sc.summary = format("Drive %s is %.1f%% full (%s free) — %d alert(s), %s reclaimable.",
+                    vol.volumeRoot, vol.usedPercent, formatBytes(vol.freeBytes),
+                    cached.warningCount + cached.criticalCount, formatBytes(cached.totalReclaimableBytes));
+            }
+            else
+            {
+                sc.summary = format("Drive %s is %.1f%% full (%s free of %s). Run a Vibrato Storage scan for ecosystem breakdown.",
+                    vol.volumeRoot, vol.usedPercent, formatBytes(vol.freeBytes), formatBytes(vol.totalBytes));
+            }
+            sc.detail = format("Thresholds: drive warn >= %u%% / crit >= %u%%, stale artifacts >= %s & idle >= %ud.",
+                storageThresholds.driveWarnPercent, storageThresholds.driveCriticalPercent,
+                formatBytes(storageThresholds.artifactWarnSizeMb * 1024UL * 1024UL), storageThresholds.staleWarnDays);
+            conds ~= sc;
+        }
+    }
+
     sortConditionsBySeverity(conds);
     return conds;
 }

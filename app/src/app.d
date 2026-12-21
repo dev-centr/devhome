@@ -76,6 +76,9 @@ import modules.uniconfig.launch : openUniConfigHome;
 import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
 import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
+import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
+import modules.storage.ui : StorageMonitorPanel;
+import modules.storage.volume : probeVolumeUsage, storageSeverityBadge;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
@@ -119,12 +122,13 @@ enum Page : size_t
     fonts,
     chatSearch,
     scripting,
+    storage,
 }
 
 immutable string[] pageLabels = [
     "Home", "Browse Projects", "Project Analysis", "Tool Status", "Workflow templates", "Infra",
     "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions", "Helpers",
-    "Fonts", "Chat Search", "Scripting & Resample",
+    "Fonts", "Chat Search", "Scripting & Resample", "Storage",
 ];
 
 /// Background job state for a lazily loaded page section.
@@ -215,6 +219,11 @@ class DevCenterApp
     ExtensionsStorePanel extensionsStorePanel;
     HelpersStatusPanel helpersPanel;
     size_t helpersAttention;
+    StorageMonitorPanel storagePanel;
+    size_t storageAttention;
+    StorageSeverity storageWorstSeverity = StorageSeverity.ok;
+    bool storageBannerDismissed;
+    VolumeUsage startupVolume;
     WorkflowTemplateRef[] workflowTemplateList;
     size_t selectedWorkflow = size_t.max;
     InfraDiscoveryPanel infraPanel;
@@ -280,6 +289,8 @@ class DevCenterApp
             logWarning("VCS profiles not loaded: " ~ e.msg);
         installed = runningFromInstallDir();
         initEssentials();
+        startupVolume = probeVolumeUsage(codeRoot, currentStorageThresholds());
+        storageWorstSeverity = startupVolume.severity;
         registerRebuildBroadcaster(() @trusted nothrow {
             rebuildAllWindows();
         });
@@ -353,6 +364,7 @@ class DevCenterApp
             checkForUpdatesAsync(false);
         helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
         helpersPanel.refresh();
+        ensureStoragePanel();
         if (pendingOpenHelpers)
         {
             showPage(Page.helpers);
@@ -843,6 +855,7 @@ class DevCenterApp
             rp.vectorSmoothing = parseVectorSmoothingMode(uiSettings.vectorSmoothing);
             return rp;
         };
+        b.getStorageThresholds = () @trusted => currentStorageThresholds();
 
         b.onApplyCodeRoot = (string next) @trusted { applyCodeRootPath(next); };
         b.onResetCodeRoot = () @trusted {
@@ -993,7 +1006,68 @@ class DevCenterApp
         b.onToggleInspector = () @trusted { uiToggleInspector(); };
         b.onOpenUrl = (string url) @trusted { openUrlInBrowser(url); };
         b.onOpenPath = (string path) @trusted { openPath(path); };
+        b.onSaveStorageThresholds = (StorageThresholds next) @trusted {
+            uiSettings.storageWarningsEnabled = next.warningsEnabled;
+            uiSettings.storageDriveWarnPercent = cast(int) next.driveWarnPercent;
+            uiSettings.storageDriveCriticalPercent = cast(int) next.driveCriticalPercent;
+            uiSettings.storageArtifactWarnSizeMb = cast(int) next.artifactWarnSizeMb;
+            uiSettings.storageStaleWarnDays = cast(int) next.staleWarnDays;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            storageBannerDismissed = false;
+            startupVolume = probeVolumeUsage(codeRoot, currentStorageThresholds());
+            if (storagePanel !is null)
+                storagePanel.refreshQuick();
+            else
+                storageWorstSeverity = startupVolume.severity;
+            rebuildAllWindows();
+        };
+        b.onOpenStoragePage = () @trusted {
+            showPage(Page.storage);
+            rebuildAllWindows();
+        };
         return b;
+    }
+
+    StorageThresholds currentStorageThresholds() const @safe pure nothrow
+    {
+        StorageThresholds t;
+        t.warningsEnabled = uiSettings.storageWarningsEnabled;
+        t.driveWarnPercent = cast(uint) (uiSettings.storageDriveWarnPercent >= 50 ? uiSettings.storageDriveWarnPercent : 85);
+        t.driveCriticalPercent = cast(uint) (uiSettings.storageDriveCriticalPercent > t.driveWarnPercent ? uiSettings.storageDriveCriticalPercent : 95);
+        t.artifactWarnSizeMb = cast(ulong) (uiSettings.storageArtifactWarnSizeMb >= 128 ? uiSettings.storageArtifactWarnSizeMb : 2048);
+        t.staleWarnDays = cast(uint) (uiSettings.storageStaleWarnDays >= 1 ? uiSettings.storageStaleWarnDays : 14);
+        return t;
+    }
+
+    void ensureStoragePanel() @trusted
+    {
+        if (storagePanel is null)
+        {
+            storagePanel = new StorageMonitorPanel(
+                dataRootPath,
+                () @trusted => codeRoot,
+                () @trusted => currentStorageThresholds(),
+                (size_t alerts, StorageSeverity worst) @trusted {
+                    storageAttention = alerts;
+                    storageWorstSeverity = worst;
+                    startupVolume = storagePanel !is null ? storagePanel.liveVolume() : startupVolume;
+                },
+                () @trusted { openSettingsWindow("workspace.storage"); }
+            );
+        }
+    }
+
+    private string storageBannerSummary() const @trusted
+    {
+        if (startupVolume.valid && startupVolume.severity != StorageSeverity.ok)
+        {
+            string base = format("Drive %s is %.1f%% full (%s free)",
+                startupVolume.volumeRoot, startupVolume.usedPercent, formatBytes(startupVolume.freeBytes));
+            if (storageAttention > 0)
+                base ~= format(" · %d stale cache alert(s)", storageAttention);
+            return base;
+        }
+        return format("%d storage threshold alert(s) exceed your size + age limits", storageAttention);
     }
 
     void probeSettingsAsync()
@@ -1151,6 +1225,10 @@ class DevCenterApp
         case Page.scripting:
             if (scriptingLab is null)
                 scriptingLab = new ScriptingLabPanel();
+            break;
+        case Page.storage:
+            ensureStoragePanel();
+            storagePanel.refreshQuick();
             break;
         }
         resetScroll("page");
@@ -1374,6 +1452,34 @@ class DevCenterApp
                 })
             ).spacing(8).padding(10).alignItems(AlignItems.Center).width(Length.percent(100)),
                 SurfaceRole.alertInfo, true);
+        if (uiSettings.storageWarningsEnabled && !storageBannerDismissed
+            && (storageWorstSeverity != StorageSeverity.ok || storageAttention > 0))
+        {
+            const bannerMsg = storageBannerSummary();
+            const isCrit = storageWorstSeverity == StorageSeverity.critical;
+            Widget[] bActs = [
+                PrimaryBtn("Inspect & Clean…", () @trusted { showPage(Page.storage); }),
+                Btn("Thresholds…", () @trusted { openSettingsWindow("workspace.storage"); }),
+                Btn("Dismiss", () @trusted { storageBannerDismissed = true; uiRebuild(); }, ButtonVariant.plain),
+            ];
+            Widget bannerInner;
+            if (vw >= 1040f)
+            {
+                bannerInner = HStack(
+                    VStack(Para(bannerMsg, LabelStyle.headline)).flexGrow(1).alignItems(AlignItems.Stretch),
+                    HStack(bActs).spacing(6).alignItems(AlignItems.Center)
+                ).spacing(10).padding(10).alignItems(AlignItems.Center).width(Length.percent(100));
+            }
+            else
+            {
+                const float wrapW = vw - sidebarW - 40f;
+                bannerInner = VStack(
+                    Para(bannerMsg, LabelStyle.headline, wrapW > 120f ? wrapW : 120f),
+                    ButtonWrap(bActs, ["Inspect & Clean…", "Thresholds…", "Dismiss"], wrapW > 120f ? wrapW : 120f)
+                ).spacing(6).padding(10).alignItems(AlignItems.Stretch).width(Length.percent(100));
+            }
+            main ~= hintSurface(bannerInner, isCrit ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
+        }
         auto sidebar = buildSidebar(sidebarW);
         main ~= ScrollArea_("page", VStack(buildPage()).padding(pagePaddingPx).spacing(16)
             .alignItems(AlignItems.Stretch).width(Length.percent(100)), true);
@@ -1493,6 +1599,10 @@ class DevCenterApp
             string text = label;
             if (i == Page.helpers && helpersAttention > 0)
                 text = "Helpers (" ~ to!string(helpersAttention) ~ ")";
+            else if (i == Page.storage && storageAttention > 0)
+                text = "Storage (" ~ to!string(storageAttention) ~ ")";
+            else if (i == Page.storage && startupVolume.valid && startupVolume.severity != StorageSeverity.ok)
+                text = "Storage (!)";
             navItems ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), i == Page.chatSearch);
         }
         auto navList = VStack(navItems)
@@ -1503,8 +1613,8 @@ class DevCenterApp
         auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
         auto pinnedFooter = VStack(
             Separator(),
-            sidebarNavRow(18, "UniConfig", false, () @trusted { openUniConfigHome(); }, true),
-            sidebarNavRow(17, "Settings", false, () @trusted { openSettingsWindow(); }, true)
+            sidebarNavRow(19, "UniConfig", false, () @trusted { openUniConfigHome(); }, true),
+            sidebarNavRow(18, "Settings", false, () @trusted { openSettingsWindow(); }, true)
         ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
 
         return hintSurface(
@@ -1743,6 +1853,9 @@ class DevCenterApp
             if (scriptingLab is null)
                 scriptingLab = new ScriptingLabPanel();
             return scriptingLab.build();
+        case Page.storage:
+            ensureStoragePanel();
+            return storagePanel.build();
         }
     }
 
@@ -1889,6 +2002,7 @@ class DevCenterApp
             homeCard("Edit Workspace Rules", "Templates installed on this computer, and the rule layers for the open repository. Layers can be read with no repository selected.", Page.rules, cardWrapW),
             homeCard("Search Agent Chats", "Search local AI harness & chat sessions (Antigravity, Cursor, Codex, Claude, Hermes, Grok, Gemini) via Chat Atlas Named Pipe.", Page.chatSearch, cardWrapW, true),
             homeCard("Run Julia / D Scripts & Resample", "Composable Julia and D-lang script runner alongside dew:resample adaptive profiling.", Page.scripting, cardWrapW),
+            homeCard("Monitor Storage & Caches", "Analyze drive pressure, ecosystem dedup models, stale build caches, legacy pnpm stores, and cleanup actions.", Page.storage, cardWrapW),
         ];
         Widget[] rows;
         if (twoCol)
@@ -2062,6 +2176,28 @@ class DevCenterApp
                         ).spacing(8).alignItems(AlignItems.Center).width(Length.percent(100));
                     }
                     kids ~= Card(fbKids);
+                }
+                if (storagePanel !is null)
+                {
+                    auto repoFindings = storagePanel.findingsForRepo(selectedRepoPath);
+                    if (repoFindings.length)
+                    {
+                        Widget[] sfKids = [Label("Storage & Caches", LabelStyle.headline)];
+                        foreach (rf; repoFindings)
+                        {
+                            const copyRf = rf;
+                            sfKids ~= HStack(
+                                VStack(
+                                    Label(rf.label ~ "  ·  " ~ formatBytes(rf.logicalBytes), LabelStyle.body),
+                                    Label(format("%ud idle · %s", rf.ageDays, rf.deduped ? "deduped" : storageSeverityBadge(rf.severity)), LabelStyle.caption)
+                                ).spacing(2).flexGrow(1).alignItems(AlignItems.Start),
+                                StyledButton("Manage…", ButtonVariant.bordered, () @trusted {
+                                    showPage(Page.storage);
+                                })
+                            ).spacing(8).alignItems(AlignItems.Center).width(Length.percent(100));
+                        }
+                        kids ~= Card(sfKids);
+                    }
                 }
             }
             else
@@ -3379,6 +3515,9 @@ import modules.uniconfig.launch : openUniConfigHome;
 import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
 import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
+import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
+import modules.storage.ui : StorageMonitorPanel;
+import modules.storage.volume : probeVolumeUsage, storageSeverityBadge;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
@@ -3672,6 +3811,103 @@ private void runInteractionRegressionChecks() @trusted
         const footer = dc.app.dew.ui.store[footerId];
         assert(settingsNode.y + settingsNode.h <= footer.y + 0.5f);
         assert(footer.y + footer.h <= 820.5f);
+    }
+
+    // 6. Storage, Flutter, and Settings › Workspace layout audit (0 issues required).
+    void assertZeroLayoutIssues(string screen, float w, float h)
+    {
+        layoutAt(w, h);
+        auto iss = auditLayout(dc.app.dew.ui.store, dc.app.dew.root, dc.app.dew.list);
+        if (iss.length)
+        {
+            string msg = format("auditLayout reported %s issue(s) on %s (%.0fx%.0f):\n", iss.length, screen, w, h);
+            foreach (ref x; iss)
+                msg ~= format("  [%s] %s text=\"%s\"\n", x.kind, x.detail, x.text);
+            assert(false, msg);
+        }
+    }
+
+    dc.showPage(Page.storage);
+    assertZeroLayoutIssues("Storage (unscanned)", 1280f, 820f);
+    assertZeroLayoutIssues("Storage (unscanned)", 900f, 480f);
+
+    version (unittest)
+    {
+        import modules.storage.model : ArtifactKind, DedupModel, recomputeSnapshotTotals, StorageSnapshot;
+        StorageSnapshot synth;
+        synth.scannedAtIso = "2026-12-20T20:00:00Z";
+        synth.codeRoot = `Z:\code`;
+        synth.volume.valid = true;
+        synth.volume.volumeRoot = `Z:\`;
+        synth.volume.label = "Code";
+        synth.volume.fileSystem = "ReFS";
+        synth.volume.totalBytes = 250UL * 1024 * 1024 * 1024;
+        synth.volume.usedBytes = 248UL * 1024 * 1024 * 1024;
+        synth.volume.freeBytes = 2UL * 1024 * 1024 * 1024;
+        synth.volume.usedPercent = 99.2;
+        synth.volume.severity = StorageSeverity.critical;
+
+        StorageFinding f1;
+        f1.profileId = "rust";
+        f1.profileName = "Rust / Cargo";
+        f1.label = "Cargo build artifacts (target/)";
+        f1.kind = ArtifactKind.buildCache;
+        f1.dedupModel = DedupModel.isolated;
+        f1.path = `Z:\code\github.com\AMDphreak\.forks\zed\target`;
+        f1.logicalBytes = 27UL * 1024 * 1024 * 1024;
+        f1.fileCount = 46349;
+        f1.ageDays = 19;
+        f1.reclaimable = true;
+        f1.cleanCommand = "cargo clean";
+        f1.severity = StorageSeverity.critical;
+        f1.triggerReason = "27.0 GiB (>= 2.0 GiB) on critical drive (99.2% full)";
+
+        StorageFinding f2;
+        f2.profileId = "pnpm";
+        f2.profileName = "pnpm";
+        f2.label = "pnpm node_modules (hardlinked)";
+        f2.kind = ArtifactKind.dependencyTree;
+        f2.dedupModel = DedupModel.hardlinkStore;
+        f2.path = `Z:\code\github.com\AMDphreak\.forks\t3code\node_modules`;
+        f2.logicalBytes = 4UL * 1024 * 1024 * 1024;
+        f2.fileCount = 220345;
+        f2.ageDays = 40;
+        f2.deduped = true;
+        f2.severity = StorageSeverity.ok;
+        f2.triggerReason = "Hardlinked to shared store (4.00 GiB logical; not unique disk space)";
+
+        synth.findings = [f1, f2];
+        recomputeSnapshotTotals(synth, null);
+        dc.storagePanel.loadSnapshotForTest(synth);
+        assertZeroLayoutIssues("Storage (populated)", 1280f, 820f);
+        assertZeroLayoutIssues("Storage (populated)", 900f, 480f);
+    }
+
+    dc.mountFlutter();
+    dc.showPage(Page.flutter);
+    assertZeroLayoutIssues("Flutter", 1280f, 820f);
+
+    dc.ensureSettingsController();
+    auto swCheck = dc.settingsWin;
+    swCheck.testForceRimlessChrome = true;
+    swCheck.globalSearch = "";
+    swCheck.selectTopic(SettingsTopic.workspace);
+    swCheck.app.dew.resize(1040f, 720f);
+    host.width = 1040f;
+    host.height = 720f;
+    swCheck.app.rebuild();
+    fixIntrinsicSizes(swCheck.app.dew.ui.store, swCheck.app.dew.root);
+    layoutTree(swCheck.app.dew.ui.store, swCheck.app.dew.root, 1040f, 720f);
+    clampScrollAreas(swCheck.app.dew.ui.store);
+    layoutTree(swCheck.app.dew.ui.store, swCheck.app.dew.root, 1040f, 720f);
+    swCheck.app.frame(0);
+    auto swIss = auditLayout(swCheck.app.dew.ui.store, swCheck.app.dew.root, swCheck.app.dew.list);
+    if (swIss.length)
+    {
+        string msg = format("auditLayout reported %s issue(s) on Settings › Workspace (1040x720):\n", swIss.length);
+        foreach (ref x; swIss)
+            msg ~= format("  [%s] %s text=\"%s\"\n", x.kind, x.detail, x.text);
+        assert(false, msg);
     }
 
     runProbeRegressionChecks();

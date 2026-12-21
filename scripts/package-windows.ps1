@@ -208,6 +208,14 @@ New-Item -ItemType Directory -Force -Path $langDest | Out-Null
 Get-ChildItem -LiteralPath $langSrc -Filter *.kdl -File | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $langDest $_.Name)
 }
+$layoutSrc = Join-Path $root "app\src\modules\project-visualizer\interaction-layouts"
+if (Test-Path -LiteralPath $layoutSrc -PathType Container) {
+    $layoutDest = Join-Path $payload "interaction-layouts"
+    New-Item -ItemType Directory -Force -Path $layoutDest | Out-Null
+    Get-ChildItem -LiteralPath $layoutSrc -Filter *.kdl -File | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $layoutDest $_.Name)
+    }
+}
 $fontsSrc = Join-Path $root "app\assets\fonts"
 if (Test-Path -LiteralPath $fontsSrc -PathType Container) {
     $fontsDest = Join-Path $payload "fonts"

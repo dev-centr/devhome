@@ -24,6 +24,7 @@ struct VibratoProbeBridge
     @probeAnchor("nav.helpers") static immutable string anchorNavHelpers = "nav.helpers";
     @probeAnchor("nav.rules") static immutable string anchorNavRules = "nav.rules";
     @probeAnchor("nav.fonts") static immutable string anchorNavFonts = "nav.fonts";
+    @probeAnchor("nav.storage") static immutable string anchorNavStorage = "nav.storage";
     @probeAnchor("settings.window") static immutable string anchorSettingsWindow = "settings.window";
 
     DuiApp* app;

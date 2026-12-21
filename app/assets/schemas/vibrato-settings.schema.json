@@ -100,6 +100,49 @@
       "description": "Automatically check update feeds when Vibrato starts.",
       "default": true,
       "x-uniconfig-group": "Updates & Diagnostics"
+    },
+    "storageWarningsEnabled": {
+      "type": "boolean",
+      "title": "Storage & Cache Warnings",
+      "description": "Show warnings when workspace drive capacity or stale build caches exceed thresholds.",
+      "default": true,
+      "x-uniconfig-group": "Workspace"
+    },
+    "storageDriveWarnPercent": {
+      "type": "integer",
+      "title": "Drive Warning Threshold (%)",
+      "description": "Percent full before Vibrato flags the workspace volume as warning.",
+      "minimum": 50,
+      "maximum": 98,
+      "default": 85,
+      "x-uniconfig-group": "Workspace"
+    },
+    "storageDriveCriticalPercent": {
+      "type": "integer",
+      "title": "Drive Critical Threshold (%)",
+      "description": "Percent full before Vibrato flags the workspace volume as critical.",
+      "minimum": 60,
+      "maximum": 99,
+      "default": 95,
+      "x-uniconfig-group": "Workspace"
+    },
+    "storageArtifactWarnSizeMb": {
+      "type": "integer",
+      "title": "Stale Artifact Size Threshold (MiB)",
+      "description": "Minimum size in MiB (combined with stale age) before a build/dependency cache warns.",
+      "minimum": 128,
+      "maximum": 102400,
+      "default": 2048,
+      "x-uniconfig-group": "Workspace"
+    },
+    "storageStaleWarnDays": {
+      "type": "integer",
+      "title": "Stale Artifact Age Threshold (days)",
+      "description": "Minimum idle days (combined with size) before a build/dependency cache warns.",
+      "minimum": 1,
+      "maximum": 365,
+      "default": 14,
+      "x-uniconfig-group": "Workspace"
     }
   }
 }

@@ -20,6 +20,9 @@ import modules.infra.self_update : buildVibratoBuildInfo, vibratoVersion;
 import modules.repo_tools.repo_browser : RepoNode, scanCodeRoot;
 import modules.system_overview.tool_manager : ToolManager;
 import modules.appearance.settings : loadAppearanceSettings;
+import modules.storage.model;
+import modules.storage.profiles : loadStorageProfiles;
+import modules.storage.scanner : scanWorkspaceStorage;
 
 private struct CliTask
 {
@@ -44,6 +47,7 @@ bool isVibratoCliCommand(string arg) @safe pure nothrow
     case "tasks":
     case "tools":
     case "helpers":
+    case "storage":
     case "update":
         return true;
     default:
@@ -535,6 +539,118 @@ int runVibratoCli(string[] args) @trusted
             return 1;
         return (sub == "apply" && !applied) ? 1 : 0;
     }
+    case "storage":
+    {
+        auto codeRoot = resolveCodeRootForCli();
+        auto dataRoot = dirName(devcentrTasksPath());
+        auto t = loadStorageThresholds(dataRoot);
+        auto profs = loadStorageProfiles();
+        auto sub = pos.length ? pos[0] : "status";
+
+        if (sub == "profiles")
+        {
+            if (asJson)
+            {
+                JSONValue arr = JSONValue.emptyArray;
+                foreach (ref p; profs)
+                {
+                    JSONValue jp = JSONValue.emptyObject;
+                    jp["id"] = p.id;
+                    jp["name"] = p.name;
+                    jp["stackRef"] = p.stackRef;
+                    jp["dedupModel"] = cast(string) p.dedupModel;
+                    jp["dedupNotes"] = p.dedupNotes;
+                    jp["artifactRuleCount"] = cast(long) p.artifacts.length;
+                    jp["storeRuleCount"] = cast(long) p.stores.length;
+                    arr.array ~= jp;
+                }
+                JSONValue o = JSONValue.emptyObject;
+                o["count"] = cast(long) profs.length;
+                o["profiles"] = arr;
+                writeln(o.toPrettyString());
+            }
+            else
+            {
+                writefln("Loaded %d ecosystem storage profile(s):", profs.length);
+                foreach (ref p; profs)
+                    writefln("  %-14s [%-14s]  %d artifact(s), %d store(s)",
+                        p.id, dedupModelBadge(p.dedupModel), p.artifacts.length, p.stores.length);
+            }
+            return 0;
+        }
+
+        if (sub == "scan")
+        {
+            auto snap = scanWorkspaceStorage(codeRoot, dataRoot, t, profs, true, true, true);
+            if (asJson)
+            {
+                writeln(snapshotToJson(snap).toPrettyString());
+            }
+            else
+            {
+                writefln("Scanned %s on %s (%.1f%% full, %s free)",
+                    codeRoot, snap.volume.volumeRoot, snap.volume.usedPercent, formatBytes(snap.volume.freeBytes));
+                writefln("  Findings: %d  |  Reclaimable: %s  |  Deduped: %s  |  Warnings: %d  |  Critical: %d",
+                    snap.findings.length, formatBytes(snap.totalReclaimableBytes), formatBytes(snap.totalDedupedBytes),
+                    snap.warningCount, snap.criticalCount);
+                foreach (i, ref f; snap.findings)
+                {
+                    if (i >= 15) break;
+                    writefln("  [%-8s] %10s  %3ud  %s", storageSeverityBadge(f.severity),
+                        formatBytes(f.logicalBytes), f.ageDays, f.path);
+                }
+            }
+            return 0;
+        }
+
+        // Default: `storage status`
+        auto vol = probeVolumeUsage(codeRoot, t);
+        auto cached = loadCachedStorageSummary(dataRoot);
+        if (asJson)
+        {
+            JSONValue o = JSONValue.emptyObject;
+            o["codeRoot"] = codeRoot;
+            o["volumeRoot"] = vol.volumeRoot;
+            o["label"] = vol.label;
+            o["fileSystem"] = vol.fileSystem;
+            o["totalBytes"] = cast(long) vol.totalBytes;
+            o["usedBytes"] = cast(long) vol.usedBytes;
+            o["freeBytes"] = cast(long) vol.freeBytes;
+            o["usedPercent"] = vol.usedPercent;
+            o["severity"] = storageSeverityBadge(vol.severity);
+            o["profileCount"] = cast(long) profs.length;
+            JSONValue tj = JSONValue.emptyObject;
+            tj["warningsEnabled"] = t.warningsEnabled;
+            tj["driveWarnPercent"] = cast(long) t.driveWarnPercent;
+            tj["driveCriticalPercent"] = cast(long) t.driveCriticalPercent;
+            tj["artifactWarnSizeMb"] = cast(long) t.artifactWarnSizeMb;
+            tj["staleWarnDays"] = cast(long) t.staleWarnDays;
+            o["thresholds"] = tj;
+            JSONValue cj = JSONValue.emptyObject;
+            cj["available"] = cached.available;
+            cj["scannedAtIso"] = cached.scannedAtIso;
+            cj["totalReclaimableBytes"] = cast(long) cached.totalReclaimableBytes;
+            cj["warningCount"] = cast(long) cached.warningCount;
+            cj["criticalCount"] = cast(long) cached.criticalCount;
+            cj["findingCount"] = cast(long) cached.findingCount;
+            o["cachedScan"] = cj;
+            writeln(o.toPrettyString());
+        }
+        else
+        {
+            writefln("Volume: %s (%s, %s) — %.1f%% full [%s]",
+                vol.volumeRoot, vol.label, vol.fileSystem, vol.usedPercent, storageSeverityBadge(vol.severity));
+            writefln("  Used: %s / %s  |  Free: %s  |  Profiles: %d",
+                formatBytes(vol.usedBytes), formatBytes(vol.totalBytes), formatBytes(vol.freeBytes), profs.length);
+            if (cached.available)
+                writefln("  Last scan: %s (%d findings, %s reclaimable, %d warn, %d crit)",
+                    cached.scannedAtIso, cached.findingCount, formatBytes(cached.totalReclaimableBytes),
+                    cached.warningCount, cached.criticalCount);
+            else
+                writeln("  Last scan: none yet (run `vibrato storage scan`)");
+        }
+        return 0;
+    }
     default:
         printCliHelp();
         return 2;
@@ -578,6 +694,7 @@ private void printCliHelp() @trusted
     writeln("  vibrato tasks path|list|add|set|clear [--id=...] [--title=...] [--status=...] [--json]");
     writeln("  vibrato tools [--installed] [--json]");
     writeln("  vibrato helpers status|check [--json]");
+    writeln("  vibrato storage status|scan|profiles [--json]");
     writeln("  vibrato update check|apply [--feed=<url>] [--yes] [--json]");
     writeln("  vibrato open <path>");
     writeln("  vibrato --version | --help | --self-test");

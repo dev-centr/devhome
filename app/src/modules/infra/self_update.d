@@ -144,6 +144,16 @@ string installSelf(out string err)
                         copy(e.name, buildPath(dst, "languages", baseName(e.name)));
                 break;
             }
+            foreach (layouts; [buildPath(src, "interaction-layouts"), buildPath(src, "src", "modules", "project-visualizer", "interaction-layouts")])
+            {
+                if (!exists(layouts))
+                    continue;
+                mkdirRecurse(buildPath(dst, "interaction-layouts"));
+                foreach (e; dirEntries(layouts, "*.kdl", SpanMode.shallow))
+                    if (e.isFile)
+                        copy(e.name, buildPath(dst, "interaction-layouts", baseName(e.name)));
+                break;
+            }
             const exe = buildPath(dst, "Vibrato.exe");
             if (!exists(exe))
             {

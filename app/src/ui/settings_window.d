@@ -19,6 +19,7 @@ import dui.engine_defaults : defaultDuiEngineDefaultsPath;
 import dui.icons_lucide;
 import dui.updates_diagnostics;
 import modules.uniconfig.launch : openUniConfigHome, openWithUniConfig;
+import modules.storage.volume : formatBytes, StorageThresholds;
 import uniconfig.core;
 import std.algorithm : canFind, min;
 import std.conv : to;
@@ -128,6 +129,10 @@ static immutable SettingsEntryMeta[] settingsCatalogMeta = [
         "Catalog & Advisor Sources",
         "Git repository URLs for Stack Advisor and CLI equivalence rule definitions.",
         "stack advisor cli tools catalog definitions git repo url immutable source"),
+    SettingsEntryMeta("workspace.storage", SettingsTopic.workspace,
+        "Storage Monitoring & Thresholds",
+        "Drive capacity warning limits and time + size thresholds for stale build caches and package stores.",
+        "storage disk space drive full cleanup target node_modules pnpm store threshold stale age size cache warn critical"),
     SettingsEntryMeta("appearance.theme", SettingsTopic.appearance,
         "Theme & Scaling",
         "Switch System, Light, or Dark theme, adjust UI zoom, and toggle layout inspector.",
@@ -200,6 +205,7 @@ SettingsTopic topicForSettingId(string settingId) @safe pure nothrow
     {
     case "workspace.code_root":
     case "workspace.sources":
+    case "workspace.storage":
         return SettingsTopic.workspace;
     case "appearance.theme":
     case "appearance.scrollbars":
@@ -270,6 +276,7 @@ struct SettingsWindowBindings
     string delegate() @trusted getCliToolsRepoUrl;
     bool delegate() @trusted getCliToolsPreferImmutable;
     RenderPolicy delegate() @trusted getRenderPolicy;
+    StorageThresholds delegate() @trusted getStorageThresholds;
 
     void delegate(string path) @trusted onApplyCodeRoot;
     void delegate() @trusted onResetCodeRoot;
@@ -303,6 +310,8 @@ struct SettingsWindowBindings
     void delegate() @trusted onToggleInspector;
     void delegate(string url) @trusted onOpenUrl;
     void delegate(string path) @trusted onOpenPath;
+    void delegate(StorageThresholds t) @trusted onSaveStorageThresholds;
+    void delegate() @trusted onOpenStoragePage;
 }
 
 /// Separate searchable Settings window (supports both native Win32Host and headless tests).
@@ -912,6 +921,76 @@ final class SettingsWindowController
                         if (bindings.onOpenAdvisorSources !is null)
                             bindings.onOpenAdvisorSources();
                     }))
+                ));
+            }
+
+        case "workspace.storage":
+            {
+                auto st = bindings.getStorageThresholds !is null ? bindings.getStorageThresholds() : StorageThresholds.init;
+                static immutable uint[] driveWarnOpts = [75, 80, 85, 90];
+                static immutable const(char)[][] driveWarnLabels = ["75%", "80%", "85%", "90%"];
+                static immutable uint[] driveCritOpts = [90, 95, 98];
+                static immutable const(char)[][] driveCritLabels = ["90%", "95%", "98%"];
+                static immutable ulong[] sizeOpts = [512, 1024, 2048, 5120, 10240];
+                static immutable const(char)[][] sizeLabels = ["512 MiB", "1 GiB", "2 GiB", "5 GiB", "10 GiB"];
+                static immutable uint[] ageOpts = [7, 14, 30, 60, 90];
+                static immutable const(char)[][] ageLabels = ["7d", "14d", "30d", "60d", "90d"];
+
+                size_t warnSel = 2;
+                foreach (i, v; driveWarnOpts) if (st.driveWarnPercent == v) warnSel = i;
+                size_t critSel = 1;
+                foreach (i, v; driveCritOpts) if (st.driveCriticalPercent == v) critSel = i;
+                size_t sizeSel = 2;
+                foreach (i, v; sizeOpts) if (st.artifactWarnSizeMb == v) sizeSel = i;
+                size_t ageSel = 1;
+                foreach (i, v; ageOpts) if (st.staleWarnDays == v) ageSel = i;
+
+                void saveNext(StorageThresholds next) @trusted
+                {
+                    if (next.driveCriticalPercent <= next.driveWarnPercent)
+                        next.driveCriticalPercent = next.driveWarnPercent + 5 <= 99 ? next.driveWarnPercent + 5 : 99;
+                    if (bindings.onSaveStorageThresholds !is null)
+                        bindings.onSaveStorageThresholds(next);
+                }
+
+                return settingAnchor(deepLink, "workspace.storage", Card(
+                    Label("Storage Monitoring & Thresholds", LabelStyle.title3),
+                    Muted("Warn when workspace drive fills up or when an unshared build/dependency cache exceeds BOTH size and idle-age thresholds.", w),
+                    Toggle("Enable storage & cache threshold warnings", st.warningsEnabled, (bool on) @trusted {
+                        auto next = st;
+                        next.warningsEnabled = on;
+                        saveNext(next);
+                    }),
+                    Label(format("Drive warning threshold: %u%%", st.driveWarnPercent), LabelStyle.headline),
+                    Chips(cast(const(char)[][]) driveWarnLabels, warnSel, (size_t idx) @trusted {
+                        auto next = st;
+                        next.driveWarnPercent = driveWarnOpts[idx];
+                        saveNext(next);
+                    }, w),
+                    Label(format("Drive critical threshold: %u%%", st.driveCriticalPercent), LabelStyle.headline),
+                    Chips(cast(const(char)[][]) driveCritLabels, critSel, (size_t idx) @trusted {
+                        auto next = st;
+                        next.driveCriticalPercent = driveCritOpts[idx];
+                        saveNext(next);
+                    }, w),
+                    Label(format("Artifact size threshold: %s", formatBytes(st.artifactWarnSizeMb * 1024UL * 1024UL)), LabelStyle.headline),
+                    Chips(cast(const(char)[][]) sizeLabels, sizeSel, (size_t idx) @trusted {
+                        auto next = st;
+                        next.artifactWarnSizeMb = sizeOpts[idx];
+                        saveNext(next);
+                    }, w),
+                    Label(format("Stale age threshold: %u days idle", st.staleWarnDays), LabelStyle.headline),
+                    Chips(cast(const(char)[][]) ageLabels, ageSel, (size_t idx) @trusted {
+                        auto next = st;
+                        next.staleWarnDays = ageOpts[idx];
+                        saveNext(next);
+                    }, w),
+                    Actions(
+                        Act("Open Storage Monitor", () @trusted {
+                            if (bindings.onOpenStoragePage !is null)
+                                bindings.onOpenStoragePage();
+                        }, ButtonVariant.accent)
+                    )
                 ));
             }
 

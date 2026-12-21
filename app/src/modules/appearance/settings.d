@@ -42,6 +42,16 @@ struct AppearanceSettings
     string vectorSmoothing = "os-default";
     /// Check for updates automatically when Vibrato launches.
     bool autoCheckUpdates = true;
+    /// Enable volume pressure and stale build-cache threshold warnings.
+    bool storageWarningsEnabled = true;
+    /// Volume usage percent threshold for warning alerts (50–98).
+    int storageDriveWarnPercent = 85;
+    /// Volume usage percent threshold for critical alerts (60–99).
+    int storageDriveCriticalPercent = 95;
+    /// Artifact size threshold in MiB (combined with stale age for warnings).
+    int storageArtifactWarnSizeMb = 2048;
+    /// Idle age threshold in days (combined with size for warnings).
+    int storageStaleWarnDays = 14;
 }
 
 string normalizeScrollbarStyle(string pref)
@@ -187,6 +197,39 @@ AppearanceSettings loadAppearanceSettings(string dataRoot = null)
             else if (j["autoCheckUpdates"].type == JSONType.false_)
                 s.autoCheckUpdates = false;
         }
+        if ("storageWarningsEnabled" in j)
+        {
+            if (j["storageWarningsEnabled"].type == JSONType.true_)
+                s.storageWarningsEnabled = true;
+            else if (j["storageWarningsEnabled"].type == JSONType.false_)
+                s.storageWarningsEnabled = false;
+        }
+        if ("storageDriveWarnPercent" in j && j["storageDriveWarnPercent"].type == JSONType.integer)
+        {
+            const v = cast(int) j["storageDriveWarnPercent"].integer;
+            if (v >= 50 && v <= 98)
+                s.storageDriveWarnPercent = v;
+        }
+        if ("storageDriveCriticalPercent" in j && j["storageDriveCriticalPercent"].type == JSONType.integer)
+        {
+            const v = cast(int) j["storageDriveCriticalPercent"].integer;
+            if (v >= 60 && v <= 99)
+                s.storageDriveCriticalPercent = v;
+        }
+        if (s.storageDriveCriticalPercent <= s.storageDriveWarnPercent)
+            s.storageDriveCriticalPercent = s.storageDriveWarnPercent + 5 <= 99 ? s.storageDriveWarnPercent + 5 : 99;
+        if ("storageArtifactWarnSizeMb" in j && j["storageArtifactWarnSizeMb"].type == JSONType.integer)
+        {
+            const v = cast(int) j["storageArtifactWarnSizeMb"].integer;
+            if (v >= 128 && v <= 102400)
+                s.storageArtifactWarnSizeMb = v;
+        }
+        if ("storageStaleWarnDays" in j && j["storageStaleWarnDays"].type == JSONType.integer)
+        {
+            const v = cast(int) j["storageStaleWarnDays"].integer;
+            if (v >= 1 && v <= 365)
+                s.storageStaleWarnDays = v;
+        }
     }
     catch (Exception) { }
     return s;
@@ -225,5 +268,10 @@ void saveAppearanceSettings(string dataRoot, AppearanceSettings s)
     j["fontSmoothing"] = JSONValue(s.fontSmoothing);
     j["vectorSmoothing"] = JSONValue(s.vectorSmoothing);
     j["autoCheckUpdates"] = JSONValue(s.autoCheckUpdates);
+    j["storageWarningsEnabled"] = JSONValue(s.storageWarningsEnabled);
+    j["storageDriveWarnPercent"] = JSONValue(s.storageDriveWarnPercent);
+    j["storageDriveCriticalPercent"] = JSONValue(s.storageDriveCriticalPercent);
+    j["storageArtifactWarnSizeMb"] = JSONValue(s.storageArtifactWarnSizeMb);
+    j["storageStaleWarnDays"] = JSONValue(s.storageStaleWarnDays);
     atomicWriteFile(path, j.toPrettyString());
 }

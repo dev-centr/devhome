@@ -189,6 +189,17 @@ static immutable IconGlyph iconFonts = IconGlyph("fonts", 24f, [
     ]),
 ]);
 
+static immutable IconGlyph iconStorage = IconGlyph("storage", 24f, [
+    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
+        IconPrim.rect(4f, 4.5f, 16f, 6f, 2f),
+        IconPrim.rect(4f, 13.5f, 16f, 6f, 2f),
+    ]),
+    IconLayer(IconColorSlot.accent, true, 0f, true, ColorRgba.init, [
+        IconPrim.circle(16.5f, 7.5f, 1.2f),
+        IconPrim.circle(16.5f, 16.5f, 1.2f),
+    ]),
+]);
+
 static immutable IconGlyph iconVibratoMark = IconGlyph("vibrato-mark", 24f, [
     IconLayer(IconColorSlot.accent, false, 2.1f, true, ColorRgba.init, [
         IconPrim.moveTo(3f, 7f),
@@ -239,6 +250,7 @@ const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
         &iconFonts,      // fonts
         &iconAnalysis,   // chatSearch
         null,            // scripting
+        &iconStorage,    // storage
         &iconSettingsCog,// settings
     ];
     if (pageIndex == 16)
@@ -269,7 +281,8 @@ const(IconGlyph)* pageFeatureIcon(size_t pageIndex) @trusted
     case 14: return lucideType();
     case 15: return lucideMessageSquare();
     case 16: return lucideCpu();
-    case 17: return lucideSettings();
+    case 17: return &iconStorage;
+    case 18: return lucideSettings();
     default: return pageIcon(pageIndex);
     }
 }
@@ -283,7 +296,7 @@ Widget themedIconButton(ChromeIcon icon, ClickHandler onClick,
 
 string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
 {
-    static immutable string[18] keys = [
+    static immutable string[20] keys = [
         "nav:home",
         "nav:browse",
         "nav:project",
@@ -301,7 +314,9 @@ string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
         "nav:fonts",
         "nav:chatSearch",
         "nav:scripting",
+        "nav:storage",
         "nav:settings",
+        "nav:uniconfig",
     ];
     return pageIndex < keys.length ? keys[pageIndex] : "nav:unknown";
 }
@@ -324,7 +339,7 @@ Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, Click
 unittest
 {
     bool[string] seen;
-    foreach (idx; 0 .. 18)
+    foreach (idx; 0 .. 20)
     {
         const k = sidebarFocusKey(idx);
         assert(k.length > 4 && k[0 .. 4] == "nav:");
@@ -333,5 +348,7 @@ unittest
     }
     assert(sidebarFocusKey(5) == "nav:infra");
     assert(sidebarFocusKey(3) == "nav:tools");
+    assert(sidebarFocusKey(17) == "nav:storage");
+    assert(sidebarFocusKey(18) == "nav:settings");
     assert(sidebarFocusKey(99) == "nav:unknown");
 }
