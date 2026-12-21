@@ -40,4 +40,24 @@ interactionLayout {
             fields "dependencies.react-native" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "React Native builds native Android/iOS outputs inside each app repo."
+
+        artifact {
+            id "rn-android-build"
+            label "RN Android build (android/app/build/)"
+            kind "build-cache"
+            path "android/app/build"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Compiled Android Gradle outputs for React Native."
+        }
+    }
 }

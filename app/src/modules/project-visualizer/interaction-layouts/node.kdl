@@ -42,4 +42,41 @@ interactionLayout {
             fields "engines.node" "scripts"
         }
     }
+
+    storage {
+        dedupModel "none"
+        dedupNotes "Fallback Node.js storage profile when no lockfile-specific package manager matches; prefer pnpm for per-volume hardlink deduplication."
+
+        artifact {
+            id "node-modules"
+            label "Node.js node_modules"
+            kind "dependency-tree"
+            path "node_modules"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Project dependency tree; checked for hardlinks at scan time so pnpm-linked trees are marked deduped."
+        }
+
+        artifact {
+            id "node-dist"
+            label "Node.js build output (dist/)"
+            kind "build-cache"
+            path "dist"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Compiled JS/TS bundle output; rebuilds from source."
+        }
+    }
 }

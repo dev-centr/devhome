@@ -40,4 +40,24 @@ interactionLayout {
             fields "project"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "PDM caches packages centrally and links or copies into __pypackages__ or .venv."
+
+        artifact {
+            id "pdm-packages"
+            label "PDM packages (__pypackages__/)"
+            kind "virtualenv"
+            path "__pypackages__"
+            detectBy "pdm.lock"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "PDM PEP 582 package directory."
+        }
+    }
 }

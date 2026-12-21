@@ -39,4 +39,36 @@ interactionLayout {
             fields "tasks" "imports"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Deno uses a single global module cache (DENO_DIR) shared across projects."
+
+        artifact {
+            id "deno-vendor"
+            label "Deno vendor cache (vendor/)"
+            kind "dependency-tree"
+            path "vendor"
+            detectBy "deno.json|deno.jsonc"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Optional local vendored Deno dependencies."
+        }
+
+        store {
+            id "deno-dir"
+            label "Deno global module cache"
+            scope "user-home"
+            pathPattern "AppData/Local/deno"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Shared Deno module and compiled script cache."
+        }
+    }
 }

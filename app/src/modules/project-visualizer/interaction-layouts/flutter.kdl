@@ -45,4 +45,52 @@ interactionLayout {
             fields "name" "dependencies"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Pub shares downloaded packages in the user pub cache; compiled build/ and .dart_tool/ are isolated per project."
+
+        artifact {
+            id "flutter-build"
+            label "Flutter build (build/)"
+            kind "build-cache"
+            path "build"
+            detectBy "pubspec.yaml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "flutter clean"
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Compiled Flutter Android/iOS/desktop outputs."
+        }
+
+        artifact {
+            id "flutter-dart-tool"
+            label "Dart tool cache (.dart_tool/)"
+            kind "build-cache"
+            path ".dart_tool"
+            detectBy "pubspec.yaml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Generated Dart/Flutter package metadata and build cache."
+        }
+
+        store {
+            id "pub-cache"
+            label "Dart/Flutter pub cache"
+            scope "user-home"
+            pathPattern "AppData/Local/Pub/Cache"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Shared downloaded Dart and Flutter packages."
+        }
+    }
 }

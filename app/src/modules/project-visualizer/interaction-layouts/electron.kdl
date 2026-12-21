@@ -34,4 +34,36 @@ interactionLayout {
             fields "devDependencies.electron" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Electron bundles Chromium runtimes per project/packaging output."
+
+        artifact {
+            id "electron-release"
+            label "Electron release output (release/)"
+            kind "build-cache"
+            path "release"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Packaged Electron installers and unpacked Chromium bundles."
+        }
+
+        store {
+            id "electron-cache"
+            label "Electron binary cache"
+            scope "user-home"
+            pathPattern "AppData/Local/electron/Cache"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Downloaded Electron runtime zips."
+        }
+    }
 }

@@ -37,4 +37,40 @@ interactionLayout {
     extract {
         manifest "mix.exs"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Mix compiles dependencies and release artifacts per project in _build/ and deps/."
+
+        artifact {
+            id "elixir-build"
+            label "Mix build (_build/)"
+            kind "build-cache"
+            path "_build"
+            detectBy "mix.exs"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "mix clean"
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Compiled BEAM bytecode and release artifacts."
+        }
+
+        artifact {
+            id "elixir-deps"
+            label "Mix dependencies (deps/)"
+            kind "dependency-tree"
+            path "deps"
+            detectBy "mix.exs"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Fetched Elixir dependencies."
+        }
+    }
 }

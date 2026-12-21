@@ -38,4 +38,36 @@ interactionLayout {
     extract {
         manifest "playwright.config.ts"
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Playwright shares downloaded browser binaries under ms-playwright; test reports stay per repo."
+
+        artifact {
+            id "playwright-report"
+            label "Playwright report (playwright-report/)"
+            kind "build-cache"
+            path "playwright-report"
+            detectBy "playwright.config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Generated Playwright HTML reports and traces."
+        }
+
+        store {
+            id "playwright-browsers"
+            label "Playwright browser binaries"
+            scope "user-home"
+            pathPattern "AppData/Local/ms-playwright"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Downloaded Chromium/Firefox/WebKit binaries."
+        }
+    }
 }

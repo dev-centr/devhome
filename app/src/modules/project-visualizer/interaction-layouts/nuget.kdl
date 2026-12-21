@@ -32,4 +32,20 @@ interactionLayout {
     extract {
         manifest "nuget.config"
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "NuGet uses a global package store (~/.nuget/packages) shared across solutions."
+
+        store {
+            id "nuget-global"
+            label "NuGet global packages"
+            scope "user-home"
+            pathPattern ".nuget/packages"
+            multiVersionCheck #false
+            pruneCommand "dotnet nuget locals global-packages --clear"
+            warnSizeMb 8192
+            warnStaleDays 60
+            notes "Global NuGet package store."
+        }
+    }
 }

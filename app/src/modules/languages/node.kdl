@@ -56,4 +56,10 @@ node {
         id vite
         name Vite
     }
+    storage {
+        dedupModel "hardlink-store"
+        dedupNotes "Prefer pnpm for per-volume content-addressable hardlink/reflink deduplication. Legacy .pnpm-store versions (e.g. v3, v10) are not shared with active v11."
+        artifactPaths "node_modules" "dist" ".next" ".vite" ".output"
+        cleanHint "Run pnpm store prune for stale blobs; remove inactive node_modules/build outputs."
+    }
 }

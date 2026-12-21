@@ -34,4 +34,40 @@ interactionLayout {
             fields "devDependencies.vitepress" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "VitePress outputs cached dev/build artifacts under .vitepress/cache and .vitepress/dist."
+
+        artifact {
+            id "vitepress-cache"
+            label "VitePress cache (.vitepress/cache/)"
+            kind "build-cache"
+            path ".vitepress/cache"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "VitePress bundler cache."
+        }
+
+        artifact {
+            id "vitepress-dist"
+            label "VitePress dist (.vitepress/dist/)"
+            kind "build-cache"
+            path ".vitepress/dist"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "VitePress static build output."
+        }
+    }
 }

@@ -34,4 +34,36 @@ interactionLayout {
             fields "site"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Antora writes generated sites to build/ and caches content repos in user cache."
+
+        artifact {
+            id "antora-build"
+            label "Antora build output (build/)"
+            kind "build-cache"
+            path "build"
+            detectBy "antora-playbook.yml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Generated Antora documentation site output."
+        }
+
+        store {
+            id "antora-cache"
+            label "Antora content cache"
+            scope "user-home"
+            pathPattern "AppData/Local/antora"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 2048
+            warnStaleDays 60
+            notes "Cloned content source git mirrors used by Antora."
+        }
+    }
 }

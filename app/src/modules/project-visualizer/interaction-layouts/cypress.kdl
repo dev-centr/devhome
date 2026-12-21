@@ -38,4 +38,36 @@ interactionLayout {
     extract {
         manifest "cypress.config.ts"
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Cypress shares downloaded binaries under AppData/Local/Cypress/Cache."
+
+        artifact {
+            id "cypress-videos"
+            label "Cypress videos (cypress/videos/)"
+            kind "build-cache"
+            path "cypress/videos"
+            detectBy "cypress.config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Recorded Cypress E2E test videos."
+        }
+
+        store {
+            id "cypress-cache"
+            label "Cypress binary cache"
+            scope "user-home"
+            pathPattern "AppData/Local/Cypress/Cache"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Shared Cypress Electron/binary versions."
+        }
+    }
 }

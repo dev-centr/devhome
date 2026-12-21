@@ -40,4 +40,24 @@ interactionLayout {
             fields "tool.hatch"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Hatch manages isolated per-project test/build environments."
+
+        artifact {
+            id "hatch-env"
+            label "Hatch virtualenv (.venv/)"
+            kind "virtualenv"
+            path ".venv"
+            detectBy "hatch.toml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Hatch virtual environment."
+        }
+    }
 }

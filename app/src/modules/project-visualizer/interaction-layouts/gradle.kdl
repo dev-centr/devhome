@@ -39,4 +39,52 @@ interactionLayout {
             fields "include"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Gradle shares dependencies and build caches in ~/.gradle/caches, while build/ is isolated per subproject."
+
+        artifact {
+            id "gradle-build"
+            label "Gradle build output (build/)"
+            kind "build-cache"
+            path "build"
+            detectBy "build.gradle|build.gradle.kts|settings.gradle|settings.gradle.kts"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "./gradlew clean"
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Compiled Gradle outputs and packaged artifacts."
+        }
+
+        artifact {
+            id "gradle-local"
+            label ".gradle project cache (.gradle/)"
+            kind "build-cache"
+            path ".gradle"
+            detectBy "settings.gradle|settings.gradle.kts"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Local Gradle task execution cache."
+        }
+
+        store {
+            id "gradle-caches"
+            label "Gradle global cache"
+            scope "user-home"
+            pathPattern ".gradle/caches"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 8192
+            warnStaleDays 60
+            notes "Shared Gradle dependencies and transforms."
+        }
+    }
 }

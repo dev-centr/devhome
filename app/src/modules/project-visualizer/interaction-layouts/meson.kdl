@@ -37,4 +37,24 @@ interactionLayout {
     extract {
         manifest "meson.build"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Meson isolates build outputs in builddir/ per repo."
+
+        artifact {
+            id "meson-builddir"
+            label "Meson build (builddir/)"
+            kind "build-cache"
+            path "builddir"
+            detectBy "meson.build"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Meson/Ninja compiled build directory."
+        }
+    }
 }

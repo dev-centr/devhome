@@ -34,4 +34,24 @@ interactionLayout {
             fields "scripts.storybook"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Storybook emits static builds under storybook-static/."
+
+        artifact {
+            id "storybook-static"
+            label "Storybook static build (storybook-static/)"
+            kind "build-cache"
+            path "storybook-static"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Static Storybook build output."
+        }
+    }
 }

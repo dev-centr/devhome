@@ -31,4 +31,24 @@ interactionLayout {
     extract {
         manifest "Podfile"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "CocoaPods installs pod sources and build products into Pods/ per workspace."
+
+        artifact {
+            id "cocoapods-pods"
+            label "CocoaPods directory (Pods/)"
+            kind "dependency-tree"
+            path "Pods"
+            detectBy "Podfile"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Installed iOS/macOS CocoaPods dependencies."
+        }
+    }
 }

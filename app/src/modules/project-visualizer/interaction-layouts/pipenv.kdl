@@ -38,4 +38,24 @@ interactionLayout {
     extract {
         manifest "Pipfile"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Pipenv creates isolated virtualenvs per project under user home or .venv."
+
+        artifact {
+            id "pipenv-venv"
+            label "Pipenv virtualenv (.venv/)"
+            kind "virtualenv"
+            path ".venv"
+            detectBy "Pipfile"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Pipenv virtual environment."
+        }
+    }
 }

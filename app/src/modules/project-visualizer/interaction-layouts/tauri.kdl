@@ -40,4 +40,24 @@ interactionLayout {
             fields "productName"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Tauri compiles its Rust/WebView backend into src-tauri/target/, isolated per repo and worktree."
+
+        artifact {
+            id "tauri-target"
+            label "Tauri Rust target (src-tauri/target/)"
+            kind "build-cache"
+            path "src-tauri/target"
+            detectBy "src-tauri/tauri.conf.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "cargo clean"
+            warnSizeMb 2048
+            warnStaleDays 14
+            notes "Compiled Tauri desktop binaries, crates, and PDB debug symbols."
+        }
+    }
 }

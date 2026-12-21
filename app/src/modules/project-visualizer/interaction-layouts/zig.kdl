@@ -37,4 +37,40 @@ interactionLayout {
     extract {
         manifest "build.zig"
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Zig shares a global package/build cache alongside per-project .zig-cache/ and zig-out/."
+
+        artifact {
+            id "zig-cache"
+            label "Zig local cache (.zig-cache/)"
+            kind "build-cache"
+            path ".zig-cache"
+            detectBy "build.zig"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Per-project Zig build cache."
+        }
+
+        artifact {
+            id "zig-out"
+            label "Zig install output (zig-out/)"
+            kind "build-cache"
+            path "zig-out"
+            detectBy "build.zig"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Compiled Zig binaries and installed artifacts."
+        }
+    }
 }

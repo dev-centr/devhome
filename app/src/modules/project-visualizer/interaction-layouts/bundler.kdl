@@ -31,4 +31,24 @@ interactionLayout {
     extract {
         manifest "Gemfile"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Bundler installs gems per project when configured with vendor/bundle."
+
+        artifact {
+            id "bundler-vendor"
+            label "Bundler vendor (vendor/bundle/)"
+            kind "dependency-tree"
+            path "vendor/bundle"
+            detectBy "Gemfile"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Local project-scoped Ruby gems."
+        }
+    }
 }

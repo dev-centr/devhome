@@ -40,4 +40,24 @@ interactionLayout {
             fields "dependencies.astro" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Astro keeps per-project build caches under .astro/ and dist/."
+
+        artifact {
+            id "astro-cache"
+            label "Astro cache (.astro/)"
+            kind "build-cache"
+            path ".astro"
+            detectBy "astro.config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Astro content collections and dev cache."
+        }
+    }
 }

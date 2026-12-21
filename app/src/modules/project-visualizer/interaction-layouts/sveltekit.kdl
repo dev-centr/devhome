@@ -40,4 +40,24 @@ interactionLayout {
             fields "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "SvelteKit generates per-project route types and build outputs under .svelte-kit/."
+
+        artifact {
+            id "sveltekit-build"
+            label "SvelteKit build (.svelte-kit/)"
+            kind "build-cache"
+            path ".svelte-kit"
+            detectBy "svelte.config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Generated SvelteKit manifests and build cache."
+        }
+    }
 }

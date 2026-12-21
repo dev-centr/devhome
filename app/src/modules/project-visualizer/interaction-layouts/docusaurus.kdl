@@ -40,4 +40,24 @@ interactionLayout {
             fields "dependencies.@docusaurus/core" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Docusaurus caches site data under .docusaurus/ and build/."
+
+        artifact {
+            id "docusaurus-cache"
+            label "Docusaurus cache (.docusaurus/)"
+            kind "build-cache"
+            path ".docusaurus"
+            detectBy "docusaurus.config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Generated Docusaurus metadata cache."
+        }
+    }
 }

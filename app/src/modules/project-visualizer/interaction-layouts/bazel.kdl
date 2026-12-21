@@ -37,4 +37,24 @@ interactionLayout {
     extract {
         manifest "MODULE.bazel"
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Bazel caches outputs in an external output base (bazel-out/ is typically a symlink into it)."
+
+        artifact {
+            id "bazel-out"
+            label "Bazel output (bazel-out/)"
+            kind "build-cache"
+            path "bazel-out"
+            detectBy "MODULE.bazel|WORKSPACE"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "bazel clean"
+            warnSizeMb 2048
+            warnStaleDays 30
+            notes "Bazel build outputs symlinked from the output base."
+        }
+    }
 }

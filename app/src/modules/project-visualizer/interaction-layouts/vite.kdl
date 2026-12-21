@@ -49,4 +49,25 @@ interactionLayout {
             fields "server.port" "root"
         }
     }
+
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Vite pre-bundles dependency caches per project under .vite (or node_modules/.vite)."
+
+        artifact {
+            id "vite-cache"
+            label "Vite cache (.vite/)"
+            kind "build-cache"
+            path ".vite"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Pre-bundled dev dependency cache regenerated automatically on next dev/build."
+        }
+    }
 }

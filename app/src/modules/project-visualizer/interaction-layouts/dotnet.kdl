@@ -39,4 +39,52 @@ interactionLayout {
             fields "sdk"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "NuGet packages are shared globally under ~/.nuget/packages; bin/ and obj/ are isolated per project."
+
+        artifact {
+            id "dotnet-bin"
+            label ".NET bin output (bin/)"
+            kind "build-cache"
+            path "bin"
+            detectBy "*.csproj|*.fsproj|*.sln"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "dotnet clean"
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Compiled .NET assemblies and runtime outputs."
+        }
+
+        artifact {
+            id "dotnet-obj"
+            label ".NET obj intermediates (obj/)"
+            kind "build-cache"
+            path "obj"
+            detectBy "*.csproj|*.fsproj|*.sln"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "dotnet clean"
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Intermediate MSBuild/NuGet restore outputs."
+        }
+
+        store {
+            id "nuget-packages"
+            label "NuGet global package cache"
+            scope "user-home"
+            pathPattern ".nuget/packages"
+            multiVersionCheck #false
+            pruneCommand "dotnet nuget locals all --clear"
+            warnSizeMb 8192
+            warnStaleDays 60
+            notes "Shared NuGet package store."
+        }
+    }
 }

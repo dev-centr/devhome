@@ -32,4 +32,36 @@ interactionLayout {
     extract {
         manifest "requirements.txt"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "pip caches downloaded wheels globally, but installs independent copies into each virtualenv."
+
+        artifact {
+            id "pip-venv"
+            label "pip virtualenv (.venv/)"
+            kind "virtualenv"
+            path ".venv"
+            detectBy "requirements.txt"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Unshared pip virtual environment."
+        }
+
+        store {
+            id "pip-cache"
+            label "pip wheel cache"
+            scope "user-home"
+            pathPattern "AppData/Local/pip/Cache"
+            multiVersionCheck #false
+            pruneCommand "pip cache purge"
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Downloaded Python wheels and HTTP cache."
+        }
+    }
 }

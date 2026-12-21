@@ -39,4 +39,48 @@ interactionLayout {
             fields "module"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Go shares immutable downloaded modules in GOPATH/pkg/mod and compiled artifacts in the Go build cache."
+
+        artifact {
+            id "go-vendor"
+            label "Go vendor directory (vendor/)"
+            kind "dependency-tree"
+            path "vendor"
+            detectBy "go.mod"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Vendored Go module sources checked in or generated locally."
+        }
+
+        store {
+            id "go-mod-cache"
+            label "Go module cache"
+            scope "user-home"
+            pathPattern "go/pkg/mod"
+            multiVersionCheck #false
+            pruneCommand "go clean -modcache"
+            warnSizeMb 8192
+            warnStaleDays 60
+            notes "Shared immutable Go module cache."
+        }
+
+        store {
+            id "go-build-cache"
+            label "Go build cache"
+            scope "user-home"
+            pathPattern "AppData/Local/go-build"
+            multiVersionCheck #false
+            pruneCommand "go clean -cache"
+            warnSizeMb 4096
+            warnStaleDays 30
+            notes "Shared compiled Go build cache."
+        }
+    }
 }

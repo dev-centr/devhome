@@ -40,4 +40,24 @@ interactionLayout {
             fields "tasks"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Turborepo caches task outputs under .turbo/ per project or remote cache."
+
+        artifact {
+            id "turbo-cache"
+            label "Turborepo cache (.turbo/)"
+            kind "build-cache"
+            path ".turbo"
+            detectBy "turbo.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Local Turborepo task output cache."
+        }
+    }
 }

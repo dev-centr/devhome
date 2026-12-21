@@ -37,4 +37,24 @@ interactionLayout {
     extract {
         manifest ".git/config"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Separate Git clones keep full independent packfile histories unless using --filter=blob:none or --reference."
+
+        artifact {
+            id "git-history"
+            label "Git object history (.git/)"
+            kind "vcs-history"
+            path ".git"
+            detectBy ""
+            recursive #false
+            reclaimable #false
+            rebuildsAutomatically #false
+            deduped #false
+            cleanCommand "git gc --auto"
+            warnSizeMb 1024
+            warnStaleDays 60
+            notes "Full repository history and packfiles. Never auto-deleted"
+        }
+    }
 }

@@ -34,4 +34,24 @@ interactionLayout {
             fields "tool.pytest"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "pytest stores small test metadata caches under .pytest_cache/."
+
+        artifact {
+            id "pytest-cache"
+            label "pytest cache (.pytest_cache/)"
+            kind "build-cache"
+            path ".pytest_cache"
+            detectBy "pyproject.toml|pytest.ini"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 256
+            warnStaleDays 30
+            notes "pytest last-failed and cache metadata."
+        }
+    }
 }

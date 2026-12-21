@@ -40,4 +40,24 @@ interactionLayout {
             fields "targetDefaults"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Nx caches task outputs locally under .nx/cache/ (or node_modules/.cache/nx)."
+
+        artifact {
+            id "nx-cache"
+            label "Nx local cache (.nx/)"
+            kind "build-cache"
+            path ".nx"
+            detectBy "nx.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Nx task graph and computation cache."
+        }
+    }
 }

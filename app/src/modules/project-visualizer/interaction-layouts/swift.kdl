@@ -37,4 +37,24 @@ interactionLayout {
     extract {
         manifest "Package.swift"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Swift Package Manager isolates compiled artifacts per package under .build/."
+
+        artifact {
+            id "swift-build"
+            label "SwiftPM build (.build/)"
+            kind "build-cache"
+            path ".build"
+            detectBy "Package.swift"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "swift package clean"
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Compiled SwiftPM objects and fetched checkouts."
+        }
+    }
 }

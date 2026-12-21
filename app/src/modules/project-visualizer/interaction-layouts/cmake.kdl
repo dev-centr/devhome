@@ -37,4 +37,56 @@ interactionLayout {
     extract {
         manifest "CMakeLists.txt"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "CMake keeps out-of-source build trees isolated per repo (enable ccache/sccache to share object compiles)."
+
+        artifact {
+            id "cmake-build"
+            label "CMake build (build/)"
+            kind "build-cache"
+            path "build"
+            detectBy "CMakeLists.txt"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "CMake/Ninja/MSVC compiled object and binary outputs."
+        }
+
+        artifact {
+            id "cmake-build-debug"
+            label "CMake debug build (cmake-build-debug/)"
+            kind "build-cache"
+            path "cmake-build-debug"
+            detectBy "CMakeLists.txt"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "CLion/CMake debug build directory."
+        }
+
+        artifact {
+            id "cmake-build-release"
+            label "CMake release build (cmake-build-release/)"
+            kind "build-cache"
+            path "cmake-build-release"
+            detectBy "CMakeLists.txt"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "CLion/CMake release build directory."
+        }
+    }
 }

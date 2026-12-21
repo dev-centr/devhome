@@ -80,4 +80,37 @@ interactionLayout {
             fields "scripts" "name"
         }
     }
+
+    storage {
+        dedupModel "hardlink-store"
+        dedupNotes "pnpm hardlinks or reflinks node_modules/ from a per-volume content-addressable .pnpm-store. Logical size double-counts shared files; legacy store versions (e.g. v3, v10) are not shared with active v11."
+
+        artifact {
+            id "pnpm-node-modules"
+            label "pnpm node_modules (hardlinked)"
+            kind "dependency-tree"
+            path "node_modules"
+            detectBy "pnpm-lock.yaml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #true
+            cleanCommand ""
+            warnSizeMb 2048
+            warnStaleDays 30
+            notes "Mostly hardlinked to the per-volume .pnpm-store; removing only frees space for unreferenced blobs after pnpm store prune."
+        }
+
+        store {
+            id "pnpm-store"
+            label "pnpm content-addressable store"
+            scope "per-volume"
+            pathPattern ".pnpm-store"
+            multiVersionCheck #true
+            pruneCommand "pnpm store prune"
+            warnSizeMb 10240
+            warnStaleDays 30
+            notes "One store per filesystem volume so hardlinks/reflinks work; legacy versions are not deduplicated with the active version."
+        }
+    }
 }

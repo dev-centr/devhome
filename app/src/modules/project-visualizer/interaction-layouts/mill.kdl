@@ -31,4 +31,24 @@ interactionLayout {
     extract {
         manifest "build.sc"
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Mill stores task outputs under out/ per workspace."
+
+        artifact {
+            id "mill-out"
+            label "Mill output (out/)"
+            kind "build-cache"
+            path "out"
+            detectBy "build.sc"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Mill build task cache and outputs."
+        }
+    }
 }

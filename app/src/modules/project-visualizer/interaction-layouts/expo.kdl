@@ -34,4 +34,24 @@ interactionLayout {
             fields "expo"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Expo caches Metro/config artifacts under .expo/."
+
+        artifact {
+            id "expo-cache"
+            label "Expo cache (.expo/)"
+            kind "build-cache"
+            path ".expo"
+            detectBy "app.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Local Expo CLI state and Metro cache."
+        }
+    }
 }

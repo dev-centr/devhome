@@ -43,4 +43,24 @@ interactionLayout {
     extract {
         manifest "main.tf"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Terraform downloads provider binaries into .terraform/ per root module unless a plugin_cache_dir is configured."
+
+        artifact {
+            id "terraform-dir"
+            label "Terraform providers (.terraform/)"
+            kind "dependency-tree"
+            path ".terraform"
+            detectBy "*.tf"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Downloaded Terraform provider plugins and module cache."
+        }
+    }
 }

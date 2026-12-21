@@ -40,4 +40,24 @@ interactionLayout {
             fields "devDependencies.webpack" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Webpack caches persistent packs per project inside build/ or dist/."
+
+        artifact {
+            id "webpack-cache"
+            label "Webpack cache (.webpack/)"
+            kind "build-cache"
+            path ".webpack"
+            detectBy "webpack.config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Webpack build cache."
+        }
+    }
 }

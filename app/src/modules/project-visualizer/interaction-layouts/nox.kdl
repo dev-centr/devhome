@@ -32,4 +32,24 @@ interactionLayout {
     extract {
         manifest "noxfile.py"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "nox builds separate virtualenvs per session under .nox/."
+
+        artifact {
+            id "nox-sessions"
+            label "nox sessions (.nox/)"
+            kind "virtualenv"
+            path ".nox"
+            detectBy "noxfile.py"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "nox test session virtual environments."
+        }
+    }
 }

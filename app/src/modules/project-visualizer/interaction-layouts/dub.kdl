@@ -61,4 +61,37 @@ interactionLayout {
             fields "name" "configurations" "dependencies"
         }
     }
+
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "DUB caches downloaded package sources globally under AppData/Local/dub/packages (or ~/.dub/packages), while per-project build objects live in .dub/."
+
+        artifact {
+            id "dub-cache"
+            label "DUB build cache (.dub/)"
+            kind "build-cache"
+            path ".dub"
+            detectBy "dub.json|dub.sdl"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "dub clean"
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Per-project DUB object/library build cache. Safe to clean when idle."
+        }
+
+        store {
+            id "dub-packages"
+            label "DUB global package cache"
+            scope "user-home"
+            pathPattern "AppData/Local/dub/packages"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Shared downloaded D package sources across projects."
+        }
+    }
 }

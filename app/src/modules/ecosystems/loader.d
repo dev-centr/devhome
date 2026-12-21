@@ -76,6 +76,14 @@ EcosystemDefinition loadEcosystemFromKdl(string path, string ecosystemId)
             f.name = kdlStr(&rt, "name");
             def.frameworks ~= f;
         }
+        else if (rt.name == "storage")
+        {
+            def.storage.present = true;
+            def.storage.dedupModel = kdlStr(&rt, "dedupModel");
+            def.storage.dedupNotes = kdlStr(&rt, "dedupNotes");
+            def.storage.artifactPaths = kdlStrList(&rt, "artifactPaths");
+            def.storage.cleanHint = kdlStr(&rt, "cleanHint");
+        }
     }
 
     return def;

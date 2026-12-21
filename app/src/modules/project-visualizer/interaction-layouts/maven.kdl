@@ -39,4 +39,36 @@ interactionLayout {
             fields "modules" "artifactId"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Maven shares downloaded JARs in ~/.m2/repository, while target/ outputs are isolated per module."
+
+        artifact {
+            id "maven-target"
+            label "Maven target (target/)"
+            kind "build-cache"
+            path "target"
+            detectBy "pom.xml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "mvn clean"
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Compiled Maven classes, JARs, and test reports."
+        }
+
+        store {
+            id "maven-repo"
+            label "Maven local repository"
+            scope "user-home"
+            pathPattern ".m2/repository"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 8192
+            warnStaleDays 60
+            notes "Shared downloaded Maven artifacts."
+        }
+    }
 }

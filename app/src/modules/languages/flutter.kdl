@@ -21,4 +21,10 @@ flutter {
         id flutter
         name Flutter
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Pub shares downloaded packages in the user-level pub cache; compiled build/ and .dart_tool/ folders are isolated per project."
+        artifactPaths "build" ".dart_tool"
+        cleanHint "Run flutter clean in idle Flutter projects."
+    }
 }

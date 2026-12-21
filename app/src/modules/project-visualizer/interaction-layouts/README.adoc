@@ -146,11 +146,16 @@ interactionLayout {
 * `routing` → contextual callouts when detection matches `preferWhen`
 * `preset` → action chips (copy / run in repo terminal)
 * `extract` → hints for repo overlay parsers
+* `storage` → ecosystem disk-usage profile consumed by Vibrato Storage Monitor (`dedupModel`, `dedupNotes`, `artifact` rules, and `store` rules)
 
-Parser: not wired yet. Profiles are authoritative stubs for the Project Visualizer spec.
+== Storage profile catalog (`_storage-catalog.tsv`)
+
+Generated tool profiles receive canonical `storage { ... }` blocks from `_storage-catalog.tsv` when `_generate-from-tsv.ps1` runs. The 8 hand-maintained starter profiles (`node`, `npm`, `pnpm`, `vite`, `next`, `solid`, `dub`, `rust`) carry their `storage` blocks directly inside their `.kdl` files.
+
+Each `artifact` entry declares `id`, `label`, `kind` (`build-cache`, `dependency-tree`, `package-store`, `vcs-history`, `virtualenv`), `path`, `detectBy` (pipe-separated markers with `*` globs), `recursive`, `reclaimable`, `rebuildsAutomatically`, `deduped`, `cleanCommand`, `warnSizeMb`, `warnStaleDays`, and `notes`. Each `store` entry declares `scope` (`per-volume` or `user-home`), `pathPattern`, `multiVersionCheck`, `pruneCommand`, `warnSizeMb`, `warnStaleDays`, and `notes`.
 
 == Maintainer workflow
 
-1. Add or edit a row in `_catalog.tsv` (tab-separated; see header row).
+1. Add or edit a row in `_catalog.tsv` (and optionally `_storage-catalog.tsv`) — tab-separated; see header row.
 2. Run `_generate-from-tsv.ps1` — overwrites generated stubs only.
-3. For high-traffic tools (`pnpm`, `next`, …), enrich the hand-maintained `.kdl` directly instead of TSV-only stubs.
+3. For high-traffic tools (`pnpm`, `rust`, `next`, …), enrich the hand-maintained `.kdl` directly instead of TSV-only stubs.

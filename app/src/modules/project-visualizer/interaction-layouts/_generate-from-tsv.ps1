@@ -2,11 +2,83 @@
 $ErrorActionPreference = "Stop"
 $dir = $PSScriptRoot
 $tsv = Join-Path $dir "_catalog.tsv"
+$storageTsv = Join-Path $dir "_storage-catalog.tsv"
 $preserve = @("node", "npm", "pnpm", "vite", "next", "solid", "dub", "rust")
+
+$storageById = @{}
+if (Test-Path -LiteralPath $storageTsv) {
+    foreach ($sr in (Import-Csv -Path $storageTsv -Delimiter "`t")) {
+        $sid = $sr.id.Trim()
+        if ($sid) { $storageById[$sid] = $sr }
+    }
+}
 
 function Escape-Kdl([string]$s) {
     if ($null -eq $s) { return "" }
     return $s.Replace('\', '\\').Replace('"', '\"')
+}
+
+function Format-KdlBool([string]$s) {
+    if ($s -and $s.Trim().ToLower() -eq "true") { return "#true" }
+    return "#false"
+}
+
+function Build-StorageBlock($sr) {
+    if ($null -eq $sr) { return "" }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("")
+    $lines.Add("    storage {")
+    $lines.Add("        dedupModel `"$(Escape-Kdl $sr.dedupModel)`"")
+    $lines.Add("        dedupNotes `"$(Escape-Kdl $sr.dedupNotes)`"")
+
+    if ($sr.artifacts) {
+        foreach ($entry in ($sr.artifacts -split '\s*\|\|\s*')) {
+            if (-not $entry.Trim()) { continue }
+            $f = $entry -split ';'
+            if ($f.Count -lt 12) { continue }
+            $lines.Add("")
+            $lines.Add("        artifact {")
+            $lines.Add("            id `"$(Escape-Kdl $f[0])`"")
+            $lines.Add("            label `"$(Escape-Kdl $f[1])`"")
+            $lines.Add("            kind `"$(Escape-Kdl $f[2])`"")
+            $lines.Add("            path `"$(Escape-Kdl $f[3])`"")
+            $lines.Add("            detectBy `"$(Escape-Kdl $f[4])`"")
+            $lines.Add("            recursive $(Format-KdlBool $f[5])")
+            $lines.Add("            reclaimable $(Format-KdlBool $f[6])")
+            $lines.Add("            rebuildsAutomatically $(Format-KdlBool $f[7])")
+            $lines.Add("            deduped $(Format-KdlBool $f[8])")
+            $lines.Add("            cleanCommand `"$(Escape-Kdl $f[9])`"")
+            $lines.Add("            warnSizeMb $($f[10].Trim())")
+            $lines.Add("            warnStaleDays $($f[11].Trim())")
+            $note = if ($f.Count -gt 12) { $f[12] } else { "" }
+            $lines.Add("            notes `"$(Escape-Kdl $note)`"")
+            $lines.Add("        }")
+        }
+    }
+
+    if ($sr.stores) {
+        foreach ($entry in ($sr.stores -split '\s*\|\|\s*')) {
+            if (-not $entry.Trim()) { continue }
+            $f = $entry -split ';'
+            if ($f.Count -lt 8) { continue }
+            $lines.Add("")
+            $lines.Add("        store {")
+            $lines.Add("            id `"$(Escape-Kdl $f[0])`"")
+            $lines.Add("            label `"$(Escape-Kdl $f[1])`"")
+            $lines.Add("            scope `"$(Escape-Kdl $f[2])`"")
+            $lines.Add("            pathPattern `"$(Escape-Kdl $f[3])`"")
+            $lines.Add("            multiVersionCheck $(Format-KdlBool $f[4])")
+            $lines.Add("            pruneCommand `"$(Escape-Kdl $f[5])`"")
+            $lines.Add("            warnSizeMb $($f[6].Trim())")
+            $lines.Add("            warnStaleDays $($f[7].Trim())")
+            $note = if ($f.Count -gt 8) { $f[8] } else { "" }
+            $lines.Add("            notes `"$(Escape-Kdl $note)`"")
+            $lines.Add("        }")
+        }
+    }
+
+    $lines.Add("    }")
+    return ($lines -join "`n")
 }
 
 $rows = Import-Csv -Path $tsv -Delimiter "`t"
@@ -65,6 +137,11 @@ $($extractLines -join "`n")
 "@
     }
 
+    $storageBlock = ""
+    if ($storageById.ContainsKey($id)) {
+        $storageBlock = Build-StorageBlock $storageById[$id]
+    }
+
     $kdl = @"
 // $($r.name) - interaction layout profile (Project Visualizer).
 interactionLayout {
@@ -90,7 +167,7 @@ $parentLine
         notes "$(Escape-Kdl $r.notes)"
     }
 
-$($presetBlocks -join "`n")$extractBlock
+$($presetBlocks -join "`n")$extractBlock$storageBlock
 }
 "@
     $utf8 = New-Object System.Text.UTF8Encoding $false

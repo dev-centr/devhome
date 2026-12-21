@@ -46,4 +46,41 @@ interactionLayout {
             fields "scripts" "dependencies.solid-js" "dependencies.@solidjs/start"
         }
     }
+
+    storage {
+        dedupModel "isolated"
+        dedupNotes "SolidStart/Vinxi stores per-project build artifacts under .vinxi/ and .output/."
+
+        artifact {
+            id "vinxi-cache"
+            label "Vinxi build cache (.vinxi/)"
+            kind "build-cache"
+            path ".vinxi"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Intermediate SolidStart/Vinxi build cache; regenerated on next dev/build."
+        }
+
+        artifact {
+            id "solid-output"
+            label "SolidStart server output (.output/)"
+            kind "build-cache"
+            path ".output"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Nitro/SolidStart production bundle output; regenerated on next build."
+        }
+    }
 }

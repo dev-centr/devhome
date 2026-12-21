@@ -39,4 +39,24 @@ interactionLayout {
             fields "name"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Dart pub shares downloaded packages globally; .dart_tool/ is per project."
+
+        artifact {
+            id "dart-tool"
+            label "Dart tool cache (.dart_tool/)"
+            kind "build-cache"
+            path ".dart_tool"
+            detectBy "pubspec.yaml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Local Dart analyzer and package config cache."
+        }
+    }
 }

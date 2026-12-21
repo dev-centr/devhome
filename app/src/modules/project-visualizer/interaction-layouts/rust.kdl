@@ -72,4 +72,37 @@ interactionLayout {
             fields "workspace.members" "package.name" "bin" "lib"
         }
     }
+
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Cargo caches crate source under ~/.cargo/registry, but compiled target/ outputs are isolated per repo and worktree. Use sccache or a shared CARGO_TARGET_DIR to reduce rebuilds and duplication."
+
+        artifact {
+            id "cargo-target"
+            label "Cargo build artifacts (target/)"
+            kind "build-cache"
+            path "target"
+            detectBy "Cargo.toml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand "cargo clean"
+            warnSizeMb 2048
+            warnStaleDays 14
+            notes "Compiled crates, incremental cache, and PDB debug symbols. Safe to clean when idle."
+        }
+
+        store {
+            id "cargo-registry"
+            label "Cargo crate registry cache"
+            scope "user-home"
+            pathPattern ".cargo/registry"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Downloaded crate sources shared across Rust projects on this machine."
+        }
+    }
 }

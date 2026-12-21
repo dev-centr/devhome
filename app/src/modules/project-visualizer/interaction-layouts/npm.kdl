@@ -44,4 +44,37 @@ interactionLayout {
             fields "scripts" "name"
         }
     }
+
+    storage {
+        dedupModel "none"
+        dedupNotes "npm copies/extracts packages independently into each project's node_modules/. Migrating to pnpm shares package files via a per-volume hardlink store."
+
+        artifact {
+            id "npm-node-modules"
+            label "npm node_modules"
+            kind "dependency-tree"
+            path "node_modules"
+            detectBy "package-lock.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Unshared per-project dependency tree; reinstalls cleanly with npm ci / npm install."
+        }
+
+        store {
+            id "npm-cache"
+            label "npm download cache"
+            scope "user-home"
+            pathPattern "AppData/Local/npm-cache"
+            multiVersionCheck #false
+            pruneCommand "npm cache verify"
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Cached tarballs and integrity index downloaded by npm."
+        }
+    }
 }

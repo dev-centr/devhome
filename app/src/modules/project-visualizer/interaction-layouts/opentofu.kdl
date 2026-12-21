@@ -37,4 +37,24 @@ interactionLayout {
     extract {
         manifest "main.tf"
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "OpenTofu downloads provider binaries into .terraform/ per root module unless a plugin_cache_dir is configured."
+
+        artifact {
+            id "opentofu-dir"
+            label "OpenTofu providers (.terraform/)"
+            kind "dependency-tree"
+            path ".terraform"
+            detectBy "*.tf"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Downloaded OpenTofu provider plugins and module cache."
+        }
+    }
 }

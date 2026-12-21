@@ -34,4 +34,24 @@ interactionLayout {
             fields "devDependencies.parcel" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Parcel stores persistent transform caches under .parcel-cache/."
+
+        artifact {
+            id "parcel-cache"
+            label "Parcel cache (.parcel-cache/)"
+            kind "build-cache"
+            path ".parcel-cache"
+            detectBy "package.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Parcel bundler cache regenerated automatically."
+        }
+    }
 }

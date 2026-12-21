@@ -40,4 +40,24 @@ interactionLayout {
             fields "projects"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Angular CLI writes incremental compiler caches under .angular/ and dist/."
+
+        artifact {
+            id "angular-cache"
+            label "Angular cache (.angular/)"
+            kind "build-cache"
+            path ".angular"
+            detectBy "angular.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Angular CLI incremental build cache."
+        }
+    }
 }

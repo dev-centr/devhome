@@ -33,4 +33,24 @@ interactionLayout {
             fields "name"
         }
     }
+    storage {
+        dedupModel "hardlink-store"
+        dedupNotes "Conda hardlinks packages from its global pkgs/ cache into environments on the same volume."
+
+        artifact {
+            id "conda-env"
+            label "Conda local env (.conda/)"
+            kind "virtualenv"
+            path ".conda"
+            detectBy "environment.yml"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #true
+            cleanCommand ""
+            warnSizeMb 2048
+            warnStaleDays 30
+            notes "Local Conda environment directory."
+        }
+    }
 }

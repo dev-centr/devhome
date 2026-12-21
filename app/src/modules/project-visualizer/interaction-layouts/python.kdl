@@ -33,4 +33,40 @@ interactionLayout {
             fields "project"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Standard Python virtual environments (.venv, venv) duplicate installed packages per project unless managed by uv."
+
+        artifact {
+            id "python-venv"
+            label "Python virtualenv (.venv/)"
+            kind "virtualenv"
+            path ".venv"
+            detectBy "pyproject.toml|requirements.txt"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Isolated Python environment (ML packages like PyTorch can exceed 2-4 GiB)."
+        }
+
+        artifact {
+            id "python-venv-alt"
+            label "Python virtualenv (venv/)"
+            kind "virtualenv"
+            path "venv"
+            detectBy "pyproject.toml|requirements.txt"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Isolated Python virtual environment."
+        }
+    }
 }

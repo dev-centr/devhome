@@ -40,4 +40,36 @@ interactionLayout {
             fields "project"
         }
     }
+    storage {
+        dedupModel "hardlink-store"
+        dedupNotes "uv shares packages via a global wheel/package cache using hardlinks or reflinks on the same volume."
+
+        artifact {
+            id "uv-venv"
+            label "uv virtualenv (.venv/)"
+            kind "virtualenv"
+            path ".venv"
+            detectBy "uv.lock"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #true
+            cleanCommand ""
+            warnSizeMb 2048
+            warnStaleDays 30
+            notes "uv-managed virtual environment (hardlinked/reflinked to uv cache on the same volume)."
+        }
+
+        store {
+            id "uv-cache"
+            label "uv global package cache"
+            scope "user-home"
+            pathPattern "AppData/Local/uv/cache"
+            multiVersionCheck #false
+            pruneCommand "uv cache prune"
+            warnSizeMb 8192
+            warnStaleDays 30
+            notes "Shared uv wheel and extracted package store."
+        }
+    }
 }

@@ -37,6 +37,15 @@ struct EcosystemFramework
     string name;
 }
 
+struct EcosystemStorageInfo
+{
+    string dedupModel;
+    string dedupNotes;
+    string[] artifactPaths;
+    string cleanHint;
+    bool present;
+}
+
 /// Parsed language ecosystem definition (`languages/<id>.kdl`).
 struct EcosystemDefinition
 {
@@ -46,6 +55,7 @@ struct EcosystemDefinition
     EcosystemRuntime[] runtimes;
     EcosystemPackageManager[] packageManagers;
     EcosystemFramework[] frameworks;
+    EcosystemStorageInfo storage;
 
     /// True when the management UI should show the Toolchain Management gap advisory.
     bool showAdvisory() const

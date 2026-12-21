@@ -40,4 +40,40 @@ interactionLayout {
             fields "dependencies.nuxt" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Nuxt stores per-project build caches under .nuxt/ and .output/."
+
+        artifact {
+            id "nuxt-build"
+            label "Nuxt build cache (.nuxt/)"
+            kind "build-cache"
+            path ".nuxt"
+            detectBy "nuxt.config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 14
+            notes "Generated Nuxt dev/build cache."
+        }
+
+        artifact {
+            id "nuxt-output"
+            label "Nuxt server output (.output/)"
+            kind "build-cache"
+            path ".output"
+            detectBy "nuxt.config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Nitro production bundle output."
+        }
+    }
 }

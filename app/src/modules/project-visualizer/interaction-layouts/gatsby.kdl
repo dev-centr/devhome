@@ -34,4 +34,40 @@ interactionLayout {
             fields "dependencies.gatsby" "scripts"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Gatsby caches GraphQL/image transforms per site under .cache/ and public/."
+
+        artifact {
+            id "gatsby-cache"
+            label "Gatsby cache (.cache/)"
+            kind "build-cache"
+            path ".cache"
+            detectBy "gatsby-config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Gatsby build/image transform cache."
+        }
+
+        artifact {
+            id "gatsby-public"
+            label "Gatsby public output (public/)"
+            kind "build-cache"
+            path "public"
+            detectBy "gatsby-config.*"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Built static site output."
+        }
+    }
 }

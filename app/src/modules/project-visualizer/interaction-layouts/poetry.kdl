@@ -40,4 +40,24 @@ interactionLayout {
             fields "tool.poetry"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "Poetry caches downloads globally, while virtualenvs isolate installed site-packages per project."
+
+        artifact {
+            id "poetry-venv"
+            label "Poetry virtualenv (.venv/)"
+            kind "virtualenv"
+            path ".venv"
+            detectBy "poetry.lock"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Poetry in-project virtual environment."
+        }
+    }
 }

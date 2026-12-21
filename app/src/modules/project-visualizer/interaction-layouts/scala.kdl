@@ -37,4 +37,24 @@ interactionLayout {
     extract {
         manifest "build.sbt"
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "sbt/Coursier shares JARs globally; target/ directories are isolated per project."
+
+        artifact {
+            id "scala-target"
+            label "sbt target (target/)"
+            kind "build-cache"
+            path "target"
+            detectBy "build.sbt"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "Compiled Scala bytecode and incremental analysis cache."
+        }
+    }
 }

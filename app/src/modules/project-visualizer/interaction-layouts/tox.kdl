@@ -34,4 +34,24 @@ interactionLayout {
             fields "envlist"
         }
     }
+    storage {
+        dedupModel "isolated"
+        dedupNotes "tox builds separate virtualenvs per test matrix environment under .tox/."
+
+        artifact {
+            id "tox-envs"
+            label "tox environments (.tox/)"
+            kind "virtualenv"
+            path ".tox"
+            detectBy "tox.ini"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 14
+            notes "tox test matrix virtual environments."
+        }
+    }
 }

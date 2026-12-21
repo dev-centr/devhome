@@ -60,6 +60,25 @@ class EcosystemManagerPanel
             }
             kids ~= Card(b);
         }
+        if (def.storage.present)
+        {
+            const w = contentWidth() - 48f;
+            Widget[] b = [Label("Storage & Cache Profile", LabelStyle.headline)];
+            if (def.storage.dedupModel.length)
+                b ~= Label("Deduplication model: " ~ def.storage.dedupModel);
+            if (def.storage.dedupNotes.length)
+                b ~= Muted(def.storage.dedupNotes, w);
+            if (def.storage.artifactPaths.length)
+            {
+                string joined;
+                foreach (i, ap; def.storage.artifactPaths)
+                    joined ~= (i > 0 ? ", " : "") ~ ap;
+                b ~= Muted("Tracked artifact folders: " ~ joined, w);
+            }
+            if (def.storage.cleanHint.length)
+                b ~= Muted("Cleanup: " ~ def.storage.cleanHint, w);
+            kids ~= Card(b);
+        }
         return Col(kids).spacing(10);
     }
 }

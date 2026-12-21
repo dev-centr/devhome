@@ -39,4 +39,24 @@ interactionLayout {
             fields "scripts" "require"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Composer caches zip archives globally, while vendor/ holds extracted copies per project."
+
+        artifact {
+            id "composer-vendor"
+            label "Composer vendor (vendor/)"
+            kind "dependency-tree"
+            path "vendor"
+            detectBy "composer.json"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 512
+            warnStaleDays 30
+            notes "Per-project PHP Composer dependencies."
+        }
+    }
 }

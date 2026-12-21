@@ -40,4 +40,52 @@ interactionLayout {
             fields "scripts" "name" "workspaces"
         }
     }
+    storage {
+        dedupModel "shared-cache"
+        dedupNotes "Yarn caches downloaded archives globally; Classic node_modules/ trees are unshared while Berry uses PnP/.yarn cache."
+
+        artifact {
+            id "yarn-node-modules"
+            label "Yarn node_modules"
+            kind "dependency-tree"
+            path "node_modules"
+            detectBy "yarn.lock"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Yarn dependency tree (reinstalls from yarn cache)."
+        }
+
+        artifact {
+            id "yarn-cache-dir"
+            label "Yarn local cache (.yarn/)"
+            kind "build-cache"
+            path ".yarn"
+            detectBy "yarn.lock"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #false
+            cleanCommand ""
+            warnSizeMb 1024
+            warnStaleDays 30
+            notes "Yarn Berry local cache and plug-and-play artifacts."
+        }
+
+        store {
+            id "yarn-global-cache"
+            label "Yarn global cache"
+            scope "user-home"
+            pathPattern "AppData/Local/Yarn/Cache"
+            multiVersionCheck #false
+            pruneCommand "yarn cache clean"
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Shared Yarn archive cache."
+        }
+    }
 }

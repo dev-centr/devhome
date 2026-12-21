@@ -40,4 +40,36 @@ interactionLayout {
             fields "scripts"
         }
     }
+    storage {
+        dedupModel "hardlink-store"
+        dedupNotes "Bun caches packages globally and uses hardlinks/clones on supported volumes."
+
+        artifact {
+            id "bun-node-modules"
+            label "Bun node_modules"
+            kind "dependency-tree"
+            path "node_modules"
+            detectBy "bun.lockb|bun.lock"
+            recursive #true
+            reclaimable #true
+            rebuildsAutomatically #true
+            deduped #true
+            cleanCommand ""
+            warnSizeMb 2048
+            warnStaleDays 30
+            notes "Bun-installed dependency tree (hardlinked/cloned where supported)."
+        }
+
+        store {
+            id "bun-cache"
+            label "Bun install cache"
+            scope "user-home"
+            pathPattern ".bun/install/cache"
+            multiVersionCheck #false
+            pruneCommand ""
+            warnSizeMb 4096
+            warnStaleDays 60
+            notes "Global Bun package download cache."
+        }
+    }
 }
