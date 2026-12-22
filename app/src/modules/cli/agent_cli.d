@@ -22,7 +22,8 @@ import modules.system_overview.tool_manager : ToolManager;
 import modules.appearance.settings : loadAppearanceSettings;
 import modules.storage.model;
 import modules.storage.profiles : loadStorageProfiles;
-import modules.storage.scanner : scanWorkspaceStorage;
+import modules.storage.scanner : BatchCleanupOptions, CleanupPlanItem, executeFindingCleanup,
+    planBatchCleanup, scanWorkspaceStorage;
 
 private struct CliTask
 {
@@ -184,6 +185,13 @@ int runVibratoCli(string[] args) @trusted
     string feedUrl = "";
     bool installedOnly = false;
     bool assumeYes = false;
+    bool dryRun = false;
+    bool allTargets = false;
+    bool allStale = false;
+    bool includeRecycleBin = false;
+    bool includeLegacyStores = false;
+    bool pruneStores = false;
+    ulong minSizeMb = 100;
     string[] pos;
 
     for (size_t i = 0; i < rest.length; i++)
@@ -195,6 +203,34 @@ int runVibratoCli(string[] args) @trusted
             installedOnly = true;
         else if (a == "--yes" || a == "-y")
             assumeYes = true;
+        else if (a == "--dry-run")
+            dryRun = true;
+        else if (a == "--all-targets")
+            allTargets = true;
+        else if (a == "--all-stale")
+            allStale = true;
+        else if (a == "--include-recycle-bin")
+            includeRecycleBin = true;
+        else if (a == "--include-legacy-stores")
+            includeLegacyStores = true;
+        else if (a == "--prune-stores")
+            pruneStores = true;
+        else if (a.startsWith("--min-size-mb="))
+        {
+            try
+                minSizeMb = to!ulong(a["--min-size-mb=".length .. $]);
+            catch (Exception)
+            {
+            }
+        }
+        else if (a == "--min-size-mb" && i + 1 < rest.length)
+        {
+            try
+                minSizeMb = to!ulong(rest[++i]);
+            catch (Exception)
+            {
+            }
+        }
         else if (a.startsWith("--feed="))
             feedUrl = a["--feed=".length .. $];
         else if (a == "--feed" && i + 1 < rest.length)
@@ -603,6 +639,156 @@ int runVibratoCli(string[] args) @trusted
             return 0;
         }
 
+        if (sub == "clean")
+        {
+            // Safe default: mock-run unless --yes is passed, and --dry-run always wins.
+            const bool isDryRun = dryRun || !assumeYes;
+            StorageSnapshot snap;
+            if (!loadStorageSnapshot(dataRoot, snap, profs))
+                snap = scanWorkspaceStorage(codeRoot, dataRoot, t, profs, true, true, true);
+            else
+                reevaluateSnapshot(snap, probeVolumeUsage(codeRoot, t), t, profs);
+
+            BatchCleanupOptions opts;
+            opts.allTargets = allTargets;
+            opts.includeRecycleBin = includeRecycleBin;
+            opts.includeLegacyStores = includeLegacyStores;
+            opts.pruneStores = pruneStores;
+            opts.minSizeMb = minSizeMb;
+            opts.filterText = filter;
+            opts.findingId = id;
+
+            // If no explicit selector flags were given, default to stale alerting targets.
+            if (!allTargets && !allStale && !includeRecycleBin && !includeLegacyStores
+                && !pruneStores && !filter.length && !id.length)
+            {
+                opts.allTargets = false;
+            }
+
+            auto plan = planBatchCleanup(snap, codeRoot, opts);
+            ulong estBytes = 0;
+            size_t allowedCount = 0;
+            foreach (ref item; plan)
+            {
+                if (item.allowed)
+                {
+                    allowedCount++;
+                    estBytes += item.estimatedBytes;
+                }
+            }
+
+            if (isDryRun)
+            {
+                if (asJson)
+                {
+                    JSONValue items = JSONValue.emptyArray;
+                    foreach (ref item; plan)
+                    {
+                        JSONValue ji = JSONValue.emptyObject;
+                        ji["findingId"] = item.findingId;
+                        ji["profileId"] = item.profileId;
+                        ji["label"] = item.label;
+                        ji["path"] = item.path;
+                        ji["action"] = item.action;
+                        ji["command"] = item.command;
+                        ji["workingDir"] = item.workingDir;
+                        ji["estimatedBytes"] = cast(long) item.estimatedBytes;
+                        ji["allowed"] = item.allowed;
+                        ji["reason"] = item.reason;
+                        items.array ~= ji;
+                    }
+                    JSONValue o = JSONValue.emptyObject;
+                    o["dryRun"] = true;
+                    o["codeRoot"] = codeRoot;
+                    o["plannedCount"] = cast(long) plan.length;
+                    o["allowedCount"] = cast(long) allowedCount;
+                    o["estimatedReclaimBytes"] = cast(long) estBytes;
+                    o["items"] = items;
+                    writeln(o.toPrettyString());
+                }
+                else
+                {
+                    writefln("DRY RUN (no files deleted) — %d planned item(s), %d eligible, ~%s logical",
+                        plan.length, allowedCount, formatBytes(estBytes));
+                    foreach (ref item; plan)
+                    {
+                        writefln("  [%-17s] %10s  %s  (%s)",
+                            item.allowed ? item.action : ("blocked:" ~ item.action),
+                            formatBytes(item.estimatedBytes), item.path,
+                            item.command.length ? item.command : item.reason);
+                    }
+                    if (!assumeYes)
+                        writeln("\nPass --yes (without --dry-run) to execute eligible actions.");
+                }
+                return 0;
+            }
+
+            // Real execution mode (--yes without --dry-run)
+            auto beforeVol = probeVolumeUsage(codeRoot, t);
+            StorageFinding[string] byId;
+            foreach (ref f; snap.findings)
+                byId[f.id] = f;
+
+            size_t okCount = 0;
+            size_t failCount = 0;
+            size_t skipCount = 0;
+            JSONValue results = JSONValue.emptyArray;
+            foreach (ref item; plan)
+            {
+                if (!item.allowed)
+                {
+                    skipCount++;
+                    continue;
+                }
+                auto fp = item.findingId in byId;
+                if (fp is null)
+                {
+                    skipCount++;
+                    continue;
+                }
+                string msg;
+                bool ok = executeFindingCleanup(*fp, codeRoot, msg);
+                if (ok) okCount++; else failCount++;
+                if (asJson)
+                {
+                    JSONValue jr = JSONValue.emptyObject;
+                    jr["path"] = item.path;
+                    jr["action"] = item.action;
+                    jr["ok"] = ok;
+                    jr["message"] = msg;
+                    results.array ~= jr;
+                }
+                else
+                {
+                    writefln("  [%s] %s — %s", ok ? "OK" : "FAIL", item.path, msg);
+                }
+            }
+            auto afterVol = probeVolumeUsage(codeRoot, t);
+            long reclaimed = cast(long) afterVol.freeBytes - cast(long) beforeVol.freeBytes;
+
+            if (asJson)
+            {
+                JSONValue o = JSONValue.emptyObject;
+                o["dryRun"] = false;
+                o["succeeded"] = cast(long) okCount;
+                o["failed"] = cast(long) failCount;
+                o["skipped"] = cast(long) skipCount;
+                o["beforeFreeBytes"] = cast(long) beforeVol.freeBytes;
+                o["afterFreeBytes"] = cast(long) afterVol.freeBytes;
+                o["reclaimedBytes"] = reclaimed;
+                o["results"] = results;
+                writeln(o.toPrettyString());
+            }
+            else
+            {
+                writefln("\nCleanup done: %d succeeded, %d failed, %d skipped.", okCount, failCount, skipCount);
+                writefln("Drive %s free: %s -> %s (delta %s%s)",
+                    afterVol.volumeRoot, formatBytes(beforeVol.freeBytes), formatBytes(afterVol.freeBytes),
+                    reclaimed >= 0 ? "+" : "-", formatBytes(reclaimed >= 0 ? cast(ulong) reclaimed : cast(ulong) -reclaimed));
+            }
+            return failCount > 0 ? 1 : 0;
+        }
+
         // Default: `storage status`
         auto vol = probeVolumeUsage(codeRoot, t);
         auto cached = loadCachedStorageSummary(dataRoot);
@@ -695,6 +881,9 @@ private void printCliHelp() @trusted
     writeln("  vibrato tools [--installed] [--json]");
     writeln("  vibrato helpers status|check [--json]");
     writeln("  vibrato storage status|scan|profiles [--json]");
+    writeln("  vibrato storage clean [--dry-run] [--all-stale|--all-targets] [--include-recycle-bin]");
+    writeln("                        [--include-legacy-stores] [--prune-stores] [--min-size-mb=<N>]");
+    writeln("                        [--filter=<text>] [--id=<id>] [--yes] [--json]");
     writeln("  vibrato update check|apply [--feed=<url>] [--yes] [--json]");
     writeln("  vibrato open <path>");
     writeln("  vibrato --version | --help | --self-test");

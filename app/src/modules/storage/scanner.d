@@ -698,16 +698,215 @@ private void clearReadOnlyAndRemoveDir(string dirPath) @trusted
     rmdirRecurse(dirPath);
 }
 
-/// Safely execute cleanup for a single finding (never deletes `.git` or arbitrary paths outside scope).
-bool executeFindingCleanup(const ref StorageFinding f, string codeRoot, out string message) @trusted
+/// Dry-run plan entry returned by `planFindingCleanup` and `planBatchCleanup`.
+struct CleanupPlanItem
 {
+    string findingId;
+    string profileId;
+    string label;
+    string path;
+    string action;        /// "empty-recycle-bin" | "run-command" | "remove-dir" | "skip" | "refused"
+    string command;
+    string workingDir;
+    ulong estimatedBytes;
+    bool allowed;
+    string reason;
+}
+
+/// Options controlling batch storage cleanup selection.
+struct BatchCleanupOptions
+{
+    bool allTargets = false;           /// Select all reclaimable build-cache/virtualenv targets >= minSizeMb
+    bool includeRecycleBin = false;
+    bool includeLegacyStores = false;
+    bool pruneStores = false;          /// Run prune commands on active stores (e.g. `pnpm store prune`)
+    ulong minSizeMb = 100;
+    string filterText;
+    string findingId;
+}
+
+private bool isPathWithinSafeScope(string targetPath, string codeRoot) @trusted
+{
+    auto normTarget = buildNormalizedPath(targetPath).replace(`\`, "/").toLower();
+    auto normCode = buildNormalizedPath(codeRoot).replace(`\`, "/").toLower();
+    auto volRoot = volumeRootForPath(codeRoot).replace(`\`, "/").toLower();
+    return normTarget.startsWith(normCode ~ "/")
+        || normTarget.startsWith(volRoot ~ ".pnpm-store/");
+}
+
+/// Evaluate cleanup eligibility and exact action without modifying the filesystem.
+CleanupPlanItem planFindingCleanup(const ref StorageFinding f, string codeRoot) @trusted
+{
+    CleanupPlanItem p;
+    p.findingId = f.id;
+    p.profileId = f.profileId;
+    p.label = f.label;
+    p.path = f.path;
+    p.estimatedBytes = f.deduped ? 0 : f.logicalBytes;
+
     if (!f.path.length)
     {
-        message = "Refused: empty target path.";
-        return false;
+        p.action = "refused";
+        p.allowed = false;
+        p.reason = "Refused: empty target path.";
+        return p;
     }
 
     if (f.kind == ArtifactKind.recycleBin)
+    {
+        version (Windows)
+        {
+            p.action = "empty-recycle-bin";
+            p.allowed = true;
+            p.workingDir = volumeRootForPath(f.path);
+            p.reason = "Empty Recycle Bin on " ~ p.workingDir ~ " via SHEmptyRecycleBinW.";
+        }
+        else
+        {
+            p.action = "refused";
+            p.allowed = false;
+            p.reason = "Recycle Bin emptying is Windows-only.";
+        }
+        return p;
+    }
+
+    if (f.kind == ArtifactKind.vcsHistory)
+    {
+        if (!f.cleanCommand.length)
+        {
+            p.action = "refused";
+            p.allowed = false;
+            p.reason = "Refused: .git histories are never auto-deleted.";
+            return p;
+        }
+        p.action = "run-command";
+        p.command = f.cleanCommand;
+        p.workingDir = dirName(f.path);
+        p.allowed = exists(p.workingDir) && isDir(p.workingDir);
+        p.reason = p.allowed ? ("Run `" ~ f.cleanCommand ~ "` safely (preserves history).") : ("Missing working dir: " ~ p.workingDir);
+        return p;
+    }
+
+    if (f.deduped)
+    {
+        p.action = "skip";
+        p.allowed = false;
+        p.estimatedBytes = 0;
+        p.reason = "Hardlinked/reflinked to shared store; prune store instead.";
+        return p;
+    }
+
+    if (f.cleanCommand.length)
+    {
+        string workDir = f.path;
+        if (f.kind == ArtifactKind.buildCache || f.kind == ArtifactKind.dependencyTree)
+            workDir = dirName(f.path);
+        p.action = "run-command";
+        p.command = f.cleanCommand;
+        p.workingDir = workDir;
+        p.allowed = exists(workDir) && isDir(workDir);
+        p.reason = p.allowed
+            ? ("Run `" ~ f.cleanCommand ~ "` in " ~ workDir ~ ".")
+            : ("Target working directory no longer exists: " ~ workDir);
+        return p;
+    }
+
+    if (!f.reclaimable)
+    {
+        p.action = "refused";
+        p.allowed = false;
+        p.reason = "Refused: finding is marked non-reclaimable.";
+        return p;
+    }
+
+    if (!isPathWithinSafeScope(f.path, codeRoot))
+    {
+        p.action = "refused";
+        p.allowed = false;
+        p.reason = "Refused: path is outside workspace root and per-volume store (" ~ f.path ~ ").";
+        return p;
+    }
+
+    p.action = "remove-dir";
+    p.allowed = true;
+    p.workingDir = dirName(f.path);
+    p.reason = f.isLegacyStoreVersion
+        ? "Remove legacy store version (hardlinked files in active node_modules remain intact on ReFS/NTFS)."
+        : "Remove reclaimable directory within workspace scope.";
+    return p;
+}
+
+/// Build a non-destructive batch cleanup plan from a `StorageSnapshot`.
+CleanupPlanItem[] planBatchCleanup(const ref StorageSnapshot snap, string codeRoot, BatchCleanupOptions opts) @trusted
+{
+    CleanupPlanItem[] plan;
+    const ulong minBytes = opts.minSizeMb * 1024UL * 1024UL;
+    const q = opts.filterText.strip().toLower();
+
+    foreach (ref f; snap.findings)
+    {
+        if (opts.findingId.length)
+        {
+            if (f.id != opts.findingId)
+                continue;
+            plan ~= planFindingCleanup(f, codeRoot);
+            continue;
+        }
+
+        if (q.length)
+        {
+            auto hay = (f.label ~ " " ~ f.path ~ " " ~ f.profileId ~ " " ~ f.profileName).toLower();
+            if (!hay.canFind(q))
+                continue;
+        }
+
+        bool selected = false;
+        if (f.kind == ArtifactKind.recycleBin)
+        {
+            selected = opts.includeRecycleBin && f.logicalBytes > 0;
+        }
+        else if (f.kind == ArtifactKind.vcsHistory)
+        {
+            selected = false; // Never included in automated batch cleanup
+        }
+        else if (f.isLegacyStoreVersion)
+        {
+            selected = opts.includeLegacyStores && f.logicalBytes >= minBytes;
+        }
+        else if (f.kind == ArtifactKind.packageStore)
+        {
+            selected = opts.pruneStores && f.cleanCommand.length > 0 && f.logicalBytes >= minBytes;
+        }
+        else if (f.deduped)
+        {
+            selected = false; // Shared via hardlinks; never batch-delete
+        }
+        else if (f.reclaimable && (f.kind == ArtifactKind.buildCache || f.kind == ArtifactKind.virtualenv))
+        {
+            if (opts.allTargets)
+                selected = f.logicalBytes >= minBytes;
+            else
+                selected = f.severity != StorageSeverity.ok && f.logicalBytes >= minBytes;
+        }
+
+        if (selected)
+            plan ~= planFindingCleanup(f, codeRoot);
+    }
+
+    return plan;
+}
+
+/// Safely execute cleanup for a single finding (never deletes `.git` or arbitrary paths outside scope).
+bool executeFindingCleanup(const ref StorageFinding f, string codeRoot, out string message) @trusted
+{
+    auto plan = planFindingCleanup(f, codeRoot);
+    if (!plan.allowed)
+    {
+        message = plan.reason;
+        return false;
+    }
+
+    if (plan.action == "empty-recycle-bin")
     {
         version (Windows)
         {
@@ -729,64 +928,51 @@ bool executeFindingCleanup(const ref StorageFinding f, string codeRoot, out stri
         }
     }
 
-    // Never delete a .git directory directly — only allow cleanCommand (e.g. `git gc --auto`).
-    if (f.kind == ArtifactKind.vcsHistory)
+    if (plan.action == "run-command")
     {
-        if (!f.cleanCommand.length)
-        {
-            message = "Refused: .git histories are never auto-deleted.";
-            return false;
-        }
-    }
-
-    // Run safe CLI command when declared (e.g. `cargo clean`, `pnpm store prune`, `dub clean`, `git gc --auto`).
-    if (f.cleanCommand.length)
-    {
-        string workDir = f.path;
-        if (f.kind == ArtifactKind.buildCache || f.kind == ArtifactKind.vcsHistory || f.kind == ArtifactKind.dependencyTree)
-            workDir = dirName(f.path);
-        if (!exists(workDir) || !isDir(workDir))
-        {
-            message = "Target working directory no longer exists: " ~ workDir;
-            return false;
-        }
-
         import std.string : split;
-        auto argv = f.cleanCommand.split(" ");
+        auto argv = plan.command.split(" ");
         try
         {
-            auto res = execute(argv, null, Config.suppressConsole, size_t.max, workDir);
+            auto res = execute(argv, null, Config.suppressConsole, size_t.max, plan.workingDir);
             if (res.status == 0)
             {
-                message = format("Ran `%s` in %s.", f.cleanCommand, workDir);
+                message = format("Ran `%s` in %s.", plan.command, plan.workingDir);
                 return true;
             }
-            message = format("`%s` exited %d: %s", f.cleanCommand, res.status, res.output.strip());
+            // Safe fallback for reclaimable build-cache dirs (e.g. broken Cargo workspace members)
+            if (f.kind == ArtifactKind.buildCache && f.reclaimable && !f.deduped
+                && isPathWithinSafeScope(f.path, codeRoot) && exists(f.path))
+            {
+                clearReadOnlyAndRemoveDir(f.path);
+                message = format("`%s` exited %d; fell back to safe removal of %s (%s).",
+                    plan.command, res.status, f.path, formatBytes(f.logicalBytes));
+                return true;
+            }
+            message = format("`%s` exited %d: %s", plan.command, res.status, res.output.strip());
             return false;
         }
         catch (Exception e)
         {
-            message = format("Failed to run `%s`: %s", f.cleanCommand, e.msg);
+            if (f.kind == ArtifactKind.buildCache && f.reclaimable && !f.deduped
+                && isPathWithinSafeScope(f.path, codeRoot) && exists(f.path))
+            {
+                try
+                {
+                    clearReadOnlyAndRemoveDir(f.path);
+                    message = format("`%s` failed (%s); fell back to safe removal of %s (%s).",
+                        plan.command, e.msg, f.path, formatBytes(f.logicalBytes));
+                    return true;
+                }
+                catch (Exception re)
+                {
+                    message = "Fallback removal failed: " ~ re.msg;
+                    return false;
+                }
+            }
+            message = format("Failed to run `%s`: %s", plan.command, e.msg);
             return false;
         }
-    }
-
-    // Direct removal safety boundary: must reside under `codeRoot` or volume `.pnpm-store`.
-    if (!f.reclaimable)
-    {
-        message = "Refused: finding is marked non-reclaimable.";
-        return false;
-    }
-
-    auto normTarget = buildNormalizedPath(f.path).replace(`\`, "/").toLower();
-    auto normCode = buildNormalizedPath(codeRoot).replace(`\`, "/").toLower();
-    auto volRoot = volumeRootForPath(codeRoot).replace(`\`, "/").toLower();
-    bool allowed = normTarget.startsWith(normCode ~ "/")
-        || normTarget.startsWith(volRoot ~ ".pnpm-store/");
-    if (!allowed)
-    {
-        message = "Refused: path is outside workspace root and per-volume store (" ~ f.path ~ ").";
-        return false;
     }
 
     if (!exists(f.path))
@@ -868,7 +1054,27 @@ unittest
     fakeGit.kind = ArtifactKind.vcsHistory;
     fakeGit.path = buildPath(rustRepo, ".git");
     string msg;
+    assert(!planFindingCleanup(fakeGit, buildPath(tmpRoot, "github.com")).allowed);
     assert(!executeFindingCleanup(fakeGit, buildPath(tmpRoot, "github.com"), msg));
+
+    // Refuse removing path outside workspace scope
+    StorageFinding outside;
+    outside.kind = ArtifactKind.buildCache;
+    outside.reclaimable = true;
+    outside.path = buildPath(tmpRoot, "outside-dir");
+    assert(!planFindingCleanup(outside, buildPath(tmpRoot, "github.com")).allowed);
+
+    // Dry-run planner selects rust target (cargo clean), skips deduped pnpm node_modules, leaves files on disk
+    BatchCleanupOptions opts;
+    opts.allTargets = true;
+    opts.minSizeMb = 1;
+    auto plan = planBatchCleanup(snap, buildPath(tmpRoot, "github.com"), opts);
+    assert(plan.length == 1);
+    assert(plan[0].profileId == "rust");
+    assert(plan[0].action == "run-command");
+    assert(plan[0].command == "cargo clean");
+    assert(plan[0].allowed);
+    assert(exists(rustTarget), "Dry-run plan must never modify disk");
 
     // Safe direct removal of a reclaimable folder inside codeRoot
     StorageFinding removable = rustFinding;
