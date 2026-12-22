@@ -1,0 +1,289 @@
+= 2026-12-22
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: maintainers
+:page-usage-context: Design and evaluation report
+
+== DevCentr app structure: launcher, Projects, tool management, and Task List vs Notorious
+
+This is a design and evaluation report. It does not change the app.
+On 2026-12-22 the owner said the main DevCentr window is "really just a launcher for the more heavy-weight apps, including the project browser", but also said he does *not* fully commit yet to turning the main app into a simpler launcher.
+Every recommendation below is therefore a proposal for him to accept, change, or reject.
+
+Source: the owner's "Christmas wish list" message of 2026-12-22 (04:24 America/Chicago) and his earlier naming notes from the same night.
+Code evidence comes from this repository at `9cad14d` (`main`), plus `Desktop-Tooling/notorious` at `b73ce63`.
+
+== 1. What exists today
+
+The main window is `dev-centr/vibrato` (product name "DevCentr Vibrato", executable `Vibrato.exe`).
+Its left sidebar is one flat list built from `pageLabels` in `app/src/app.d` (lines 106-132, rendered by `buildSidebar`, lines 1594-1612):
+
+[source,text]
+----
+Home | Browse Projects | Project Analysis | Tool Status | Workflow templates | Infra |
+Install or add | Stack Advisor | WSL | Flutter | Task list | Rules | Extensions | Helpers |
+Fonts | Chat Search | Scripting & Resample | Storage        (UniConfig, Settings pinned at the bottom)
+----
+
+Home (`buildHome`, `app/src/app.d` lines 1988-2023) is a grid of cards that open those same pages.
+So today the window is both a launcher (Home) and the host of every feature page.
+
+Browse Projects (`buildBrowse`, lines 2027-2059) is a master-detail view: a repository list grouped by host and owner on the left, and repository details on the right.
+Project Analysis (`buildProject`, lines 2276-2286) is a separate page that analyzes the current working directory and needs a "Re-analyze" button.
+Neither page has a separate right-hand sidebar; the detail pane is the right side of the master-detail split.
+
+== 2. Launcher direction (not decided)
+
+Proposal, for evaluation only:
+
+* Home becomes the launcher: a grid or list of the heavier apps (Projects, tool management, Pathman, perfalyzer, the MRU updater, Notorious or Task List, the new Vibrato, and so on), plus status summaries.
+* Pages that are really separate products move into their own processes and windows. Home launches them, and deep links (`vibrato://`, `devcentr://`) bring the user back.
+* Until the owner decides, nothing is split. The cheap, reversible step is to make Home able to launch external apps, which helps whichever way the decision goes.
+
+Trade-offs:
+
+[cols="1,2,2"]
+|===
+| | Keep one window with pages | Launcher plus separate apps
+
+| Navigation
+| One sidebar, everything one click away
+| Each app has its own window and state; switching costs a window change
+
+| Size and startup
+| One large binary that loads many modules
+| Home stays small; heavy apps load only when opened
+
+| Independent release
+| Every feature ships with the suite
+| Each app can version and update on its own
+
+| Shared UI
+| Same process, same theme automatically
+| Needs DUI/Dew shared components and a shared theme so apps look alike
+|===
+
+== 3. Projects as its own app
+
+The owner's points:
+
+* "Browse Projects" and "Project Analysis" should be usable together in the same view. Earlier on 2026-12-22 he also asked to label "Browse Projects" as "Projects", keep analysis inside it, and run core analyses automatically when a project is selected.
+* Most pages lack the right sidebar he has described many times, and he mentioned it for the Projects browser in particular.
+
+Proposal:
+
+* One Projects app with three columns: the navigation tree (left), the selected project or repository content in the middle, and the right sidebar for context actions and details (attached tools, git status, storage findings, detected fonts, quick actions).
+* Selecting an item runs the core analyses automatically and shows the results in the middle or the right sidebar, with no separate analysis page and no "Re-analyze" button for the core checks.
+* The middle pane keeps the existing repository details (Overview, Terminal) from `buildRepoDetails` (`app/src/app.d` lines 2130 onward); the right sidebar takes the context actions that are now mixed into that detail card.
+
+Whether Projects is a separate process or a page inside the main window depends on the launcher decision in section 2. The three-column layout is worth doing either way.
+
+== 4. Tool management as a distinct repo and process
+
+The owner called managing tools "candidate for being a distinct repo and process that communicates with Home or directly with the other processes/apps".
+
+Proposal:
+
+* Put the tool catalog, install profiles, install audit log, and tool status into one tool-management service with its own repo. It can expose a local IPC endpoint (named pipe on Windows, socket elsewhere), the same pattern Chat Atlas and Agent Rules Manager already use.
+* Home, Projects, Pathman, and Stack Advisor query it instead of each embedding catalog logic.
+* The UI can be a window of that service, launched from Home.
+
+This is a candidate, not a decision. It becomes more attractive if Home turns into a launcher, and less urgent if the suite stays one window.
+
+== 5. Rules Manager moves to the new Vibrato
+
+The owner said: "Rules manager is strictly for agentic use so it fits into [new] Vibrato app", where the new Vibrato is the vibe-coding parts of the current suite split into their own repo.
+
+Current state:
+
+* The in-app Rules page (`app/src/modules/rules_editor/panel.d`) has Templates and Layers modes and an "Open Agent Rules Manager" button (line 160).
+* `app/src/modules/rules_editor/manager_launch.d` finds and launches the standalone Agent Rules Manager desktop app (`AgentRulesManager.exe`).
+* The 2026-11-21 changelog detail "Rules editor stays in the app" recorded that the Rules page is the product rules editor.
+
+Proposal: when the new Vibrato repo exists, move the Rules page and the Agent Rules Manager launcher there. Until then leave them where they are. The earlier "stays in the app" decision would be superseded only when the owner confirms the split.
+
+== 6. Task List and Notorious: is a merge worth doing?
+
+=== What each one is
+
+*Task List* (DevCentr sidebar "Task list", `app/src/modules/control_plane/tasks_panel.d`) is a read-only viewer.
+Agents write a KDL file, `~/.dropin/sessions/devcentr/tasks.kdl` (legacy `tasks.sdl` fallback), through `dropin --session devcentr tasks write`.
+Each task has `id`, `title`, `status`, `owner`, and `detail`. The panel reloads when the file's modification time changes.
+It was added on 2026-11-10 ("Add a task list that reloads when an outside agent writes the SDL file").
+On this machine there is currently no `tasks.kdl` in that session folder.
+
+*Notorious* (`Desktop-Tooling/notorious`) is a TickTick-inspired desktop notes, checklists, and canvas app built with DUI/Dew and tgc.
+Notes live as JSON files in `%APPDATA%\Notorious\notes` (`source/notorious/store.d` lines 177-178).
+A note has a folder, tags, pinned state, checklist items, text, and canvas content (`source/notorious/model.d`, `NoteDoc`).
+It has an agent-facing CLI with `--json` (`notorious list|create|checklist|search|open`, `help.kdl`) and an agent skill, so agents can already create and update checklists.
+
+=== Comparison
+
+[cols="1,2,2"]
+|===
+| | Task List | Notorious
+
+| Purpose
+| Show what agents are working on in the DevCentr session
+| Personal notes, checklists, sticky notes, canvas
+
+| Who writes
+| Agents, through dropin
+| The user in the GUI, or agents through the CLI
+
+| Editing in the UI
+| None (view only)
+| Full editing
+
+| Data
+| One KDL file per dropin session
+| One JSON file per note, with folders and tags
+
+| Organization
+| dev-centr
+| Desktop-Tooling
+|===
+
+=== Verdict
+
+A full merge is *not* worth doing, but an integration *is*.
+
+* The two overlap in what the user wants to see (agent work next to personal tasks and notes), not in what they store. Task List is a live feed from the agent coordination file; Notorious is a general notes store.
+* Merging would pull a Desktop-Tooling product into the DevCentr suite (or the reverse), duplicate editing features, and tie agent task files to Notorious's JSON format.
+* The owner's real need, "agent work accessible in much the same way as other task lists and notes", is met by making Notorious show agent tasks:
+** Add a read-only "Agent tasks" folder in Notorious that reads dropin session task files (`~/.dropin/sessions/*/tasks.kdl`) and shows each task as a checklist item with its status.
+** Optionally let the user pin or copy an agent task into a normal Notorious checklist.
+** Keep the DevCentr Task List page as it is, or turn it into a launcher that opens Notorious on the Agent tasks folder. The owner said "Task List is good. It makes sense to be launched here."
+** This also gives him a local replacement for tracking agent work in TickTick.
+
+Open question for the owner: whether Notorious should also be able to write back task status (for example marking a task done), which would need a rule about who owns the dropin task file.
+
+== 7. Projects model
+
+The owner said a project is not always one repository: it can be a whole organization, and it can include chat logs from remote machines.
+He proposed requiring every user to set up a *Projects repository* that holds the model of their projects, synced between machines by git, with version history and optional extra backup targets.
+
+=== Proposed model
+
+* A *project* is a named record with members. Members can be repositories, folders, whole owners or organizations, worktrees, and chat-log sources (local harness sessions through Chat Atlas, or remote machines when they can be queried).
+* The model lives in the Projects repository as plain KDL or JSON5 files, so git gives sync, history, and backup.
+* Machine-specific paths are stored relative to the hive root (`CODE_ROOT`) where possible, so the same model works on different machines.
+
+=== Where the Projects repository lives
+
+Do not assume GitHub. Probe the remotes of the repositories already in the hive root, including folders that do not follow the schema, to learn which hosts the user uses.
+
+Probe results on this machine (2026-12-22, read-only):
+
+* Hive root `Z:\code` has `github.com`, `gitlab.com`, `sandbox`, and `tools`.
+* 427 git repositories under `github.com/*/*` and `gitlab.com/*/*`: 405 with a `github.com` origin, 6 with a `gitlab.com` origin, 16 with no origin.
+* No folder or repository named `projects` or `project` exists under `Z:\code` down to depth 4. Several orgs have a `project-plans` repo, which is a different name.
+* No repository named `projects` was found on GitHub under the owner's account or the orgs present in the hive (`gh repo list`), or on GitLab among the owner's membership projects (`glab api projects?membership=true`).
+
+So there is *no conflict today* for this user. The conflict handling below is for other users and for the future.
+
+=== Name conflict
+
+If a repository named `projects` already exists, tell the user about the conflict, explain what the Projects repository is for, and offer:
+
+. Use the existing repository and store DevCentr's project data in a subfolder of it (for example `devcentr/`), or
+. Rename the existing `projects` repository, both on disk and at its version-control provider, using the multi-forge tooling (forge credentials through `dev-centr/forge-auth`), so the name `projects` becomes free.
+
+=== No remotes at all
+
+If the user uses no remotes, create the Projects repository under the hive root plus a local-only folder, but only after:
+
+* getting the user's confirmation,
+* showing an explanation of what will be created and why,
+* offering to rename that local-only folder, and
+* giving a strong warning against putting repositories directly in the base folder.
+
+The default name in the schema would be `local`, but the owner calls his `sandbox` (`Z:\code\sandbox`). He wondered whether to rename it; `sandbox` is very clear, while `local` is clear but can be confusing. Offer both and let the user choose.
+
+=== When a remote is added or detected
+
+When the user sets up a remote inside DevCentr, or DevCentr detects on open, click, or browse that a remote now exists for a repository in the local-only folder, offer to move the folder to its schema location (`<host>/<owner>/<repo>`), explain the move, warn about anything that refers to the old path, and explain the folder schema.
+
+=== Browser layout
+
+For now the Projects browser stays a 1:1 view of the folder layout on disk (the hive schema or the user's own layout). The owner noted that projects may not follow the schema, and that connectome-fs may later provide a graph view; the logical project model in the Projects repository can be layered on top later without changing the folder view.
+
+=== Infrastructure as Code bootstrap becomes contextual
+
+The owner wants the IaC bootstrap reachable by right-click, and from the toolbar at the top of the projects list when an organization is selected. See section 9.4 for why "Install or add" exists today.
+
+== 8. Naming (recommendation already given, not confirmed)
+
+* Code name: *DevHome*, for the repository, the binary, and talk among developers.
+* Start menu and title bar: *DevCentr*, with DevHome and DevLaunch as Start menu search keywords.
+* Website: *DevCentr Home*.
+* Home was preferred over Launch.
+* Note: Microsoft retired its own "Dev Home" app, so the code name should stay internal.
+
+Separately, the current product name is "DevCentr Vibrato". If the vibe-coding parts become the new Vibrato, the launcher keeps the DevCentr name and the Vibrato name goes with the vibe-coding app. That depends on the same undecided split.
+
+== 9. Questions answered from the code
+
+=== 9.1 Why are WSL and Flutter in the top-level menu?
+
+Both were added as sidebar pages in commit `12688d8` (2026-07-24, "feat: Flutter ecosystem module with Toolchain Management advisory", co-authored by Cursor).
+That commit added the WSL manager (`app/src/modules/wsl_manager/`) and the Flutter ecosystem panel (`app/src/modules/ecosystems/`), with sidebar buttons `navWsl` and `navFlutter` and matching Home cards in the old DlangUI layout `app/src/ui/main.sdl`.
+The changelog detail `changelog-details/2026-07-24 - wsl-manager.adoc` says: "Home card + sidebar nav 'WSL'".
+
+When the UI was ported to DUI/Dew in `e4e95e5` (2026-12-01), the flat sidebar copied every old nav button into `pageLabels`, including WSL and Flutter.
+No later commit regrouped the sidebar; it is still one flat list (`buildSidebar`).
+
+So they are top-level because each new feature module got its own sidebar button in July, and the port carried that flat list forward. There is no grouping that would put them under Tools or Stack Advisor.
+They fit naturally as sub-pages or launch targets under tool and toolchain management.
+
+=== 9.2 Why does Rules Manager appear under agent, daemon, and devcentr?
+
+The Tool Status page has two tabs, "Installed" and "Catalog" (`buildTools`, `app/src/app.d` line 2304).
+Both group tools by category, and a tool with several categories is listed once in *each* category:
+
+* Installed tab: `ToolManager.getGroupedTools` (`app/src/modules/system_overview/tool_manager.d` lines 111-144) builds one group per category and puts the tool in every group whose category it lists. The categories come from the catalog entry (`scanTools`, line 58: `t.categories`).
+* Catalog tab: `CliToolsCatalogPanel.build` (`app/src/modules/cli_tools/ui.d` lines 116-148) does the same per category.
+
+The catalog this machine uses is the synced copy of `dev-centr/equivalence-rules-cli` at `%USERPROFILE%\.dev-center\equivalence-rules-cli\repo\catalog\tools.json` (and `tools.kdl`).
+Its entry `rules-manager`, named "Rules Manager", has `categories devcentr agent daemon` (`tools.kdl` line 1785).
+The bundled fallback `app/src/modules/cli_tools/fallback-tools.json` has the same three categories under the newer name "Agent Rules Manager" (lines 2002-2008).
+
+So the repetition comes from multi-category grouping, not from three different tools. Nothing was changed.
+Possible cleanups for the owner to consider: show each tool once with its categories as tags, or treat only the first category as the group.
+
+Also note the name mismatch: the live catalog still says "Rules Manager" and `rulesd`, while the bundled fallback and the standalone app say "Agent Rules Manager".
+
+=== 9.3 What does "available" mean for the Install Coordinator status?
+
+It means *not installed*.
+
+* `HelperHealth.available` is documented as "Not installed yet (installable via PlayTime / WinGet)" (`app/src/modules/helpers/model.d`, enum `HelperHealth`).
+* The Install Coordinator probe (`probeInstallCoordinatorHelper`, `app/src/modules/helpers/registry.d` lines 425-460) first checks the Windows service `DevCentrInstallCoordinator`. In `probeWindowsService` (`app/src/modules/helpers/scm_adapter.d` lines 47-57), when the service does not exist the badge is set to `AVAILABLE` with the detail "Windows Service 'DevCentrInstallCoordinator' is not installed."
+* If it is not a service, the probe looks for a running `install-coordinator` process (RUNNING), then for the binary on PATH (installed but idle: STOPPED). Only when none of these is found is the badge `AVAILABLE` ("Not installed on PATH or SCM.").
+
+The owner's reading was right: "available" sounds like available for install, and that is what it means. A clearer label would be "Not installed".
+
+=== 9.4 Why does the "Install or add" category exist separately in the left menu?
+
+"Install or add" was specified as a *contextual* workflow that starts from the repository browser, where the app knows whether the user is at a personal account, an organization, or a repository.
+The spec `docs/modules/specifications/pages/components/installation-workflow.adoc` says the repository browser exposes host, owner, and repository, and that the workflow adapts to personal vs organization and owner vs repo. It describes "Install or add..." as the entry point (line 35), with different offers at an org owner node (org-level infra repo, email bootstrap) and at a repo (project technologies, per-project IaC).
+
+The implementation turned that entry point into its own sidebar page (`buildInstall`, `app/src/app.d` lines 2383-2396). That page only offers "Add Infrastructure as Code (OpenTofu)", which bootstraps `infra/` in the current working directory (`bootstrapOpenTofuHere`, lines 2398-2428), and a "Project technologies" button that only shows a placeholder message.
+The label has been in the app since at least `cf5baae` (2026-03-12).
+
+So it exists separately because the contextual entry point was built as a standalone page instead of as actions on the browser selection. That matches the owner's feeling that it was "erroneously fragmented", and his request to reach IaC bootstrap by right-click and from the projects-list toolbar when an organization is selected.
+It has no separate purpose that requires its own sidebar entry.
+
+== 10. Summary of recommendations
+
+. Keep the launcher question open. As a reversible first step, let Home launch external apps.
+. Build Projects as one view: navigation tree, content, and the right sidebar, with "Projects" as the label, analysis run automatically on selection, and no separate Project Analysis page.
+. Treat tool management as a candidate separate service and repo with local IPC, decided together with the launcher question.
+. Move Rules Manager to the new Vibrato when that repo exists; leave it until then.
+. Do not merge Task List and Notorious. Add a read-only Agent tasks folder to Notorious fed by dropin task files, and let the DevCentr Task List open it.
+. Model a project as a named record that can hold repos, orgs, folders, and chat-log sources, stored in a git-backed Projects repository. No `projects` name conflict exists for this user today.
+. Keep the Projects browser 1:1 with the folder layout for now, and move IaC bootstrap into right-click and the org toolbar.
+. Naming stays as recommended: DevHome code name, "DevCentr" in the Start menu and title bar, "DevCentr Home" on the website.
+
+Contact:: DevCentr.org — support@devcentr.org
