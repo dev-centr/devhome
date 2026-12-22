@@ -1693,7 +1693,7 @@ final class Win32Host : UiHost
         }
     }
 
-    private void syncAnimTimer() @trusted nothrow
+    private void syncAnimTimer() @trusted
     {
         if (hwnd is null || app is null)
             return;

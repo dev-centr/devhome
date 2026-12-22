@@ -126,7 +126,7 @@ enum Page : size_t
 }
 
 immutable string[] pageLabels = [
-    "Home", "Browse Projects", "Project Analysis", "Tool Status", "Workflow templates", "Infra",
+    "Home", "Browse Projects", "Project Analysis", "Tools", "Workflow templates", "Infra",
     "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions", "Helpers",
     "Fonts", "Chat Search", "Scripting & Resample", "Storage",
 ];
@@ -380,6 +380,9 @@ class DevCenterApp
 
     void applyScrollbarStyle() @trusted
     {
+        import ui.page_scroll : registerPageScrollController;
+
+        registerPageScrollController(&app.scrollbars);
         app.scrollbars.style = uiSettings.scrollbarStyle == "macos"
             ? ScrollbarStyle.macOsOverlay : ScrollbarStyle.proximityExpand;
     }
@@ -1993,7 +1996,7 @@ class DevCenterApp
         const cardWrapW = cardColW > 80f ? cardColW - 44f : 80f;
         Widget[] cards = [
             homeCard("Open Project Browser", "Explore templates, discover local projects, and manage your workspace.", Page.browse, cardWrapW),
-            homeCard("Inspect Tool Status", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
+            homeCard("Inspect Tools", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
             homeCard("Browse Workflow Templates", "Browse full workflow files to copy. Not GitHub Marketplace actions — real templates.", Page.workflows, cardWrapW),
             homeCard("Install IaC or Tech", "Add Infrastructure as Code (OpenTofu) or project technologies (frameworks, runtimes) to this repo.", Page.install, cardWrapW),
             homeCard("Run Stack Advisor", "Choose host OS, target platform, and toolchain—WSL vs MinGW vs MSVC and cross-build paths explained.", Page.advisor, cardWrapW),
@@ -2296,12 +2299,12 @@ class DevCenterApp
             ctxText = "Host: " ~ contextLabel(cliToolsCatalog, ctx) ~ " | Profiles: dev-centr/equivalence-rules-cli | "
                 ~ to!string(cliToolsCatalog.tools.length) ~ " tools | Audit: ~/.dev-center/install-audit/";
             if (toolDashboard is null)
-                toolDashboard = new ToolStatusDashboard(toolManager, true, () { showPage(Page.helpers); });
+                toolDashboard = new ToolStatusDashboard(toolManager, true);
             if (cliCatalogPanel is null)
                 cliCatalogPanel = new CliToolsCatalogPanel(cliToolsCatalog, ctx, cliToolsSettings.preferImmutable,
                     dataRootPath, () { reloadCliToolsCatalogAsync(false); });
         }
-        static immutable const(char)[][] tabs = ["Installed", "Catalog"];
+        static immutable const(char)[][] tabs = ["Installed", "All tools"];
         Widget body;
         if (toolsLoad == Load.failed)
             body = Alert("Could not load tools", toolsError.length ? toolsError : "See the log for details.", AlertVariant.warning);
@@ -2312,7 +2315,7 @@ class DevCenterApp
             ], 10);
         else
             body = toolsTab == 0 ? toolDashboard.build() : cliCatalogPanel.build();
-        return Col(PageHeader("Tool Status Overview", ctxText),
+        return Col(PageHeader("Tools", ctxText),
             WideRow(Chips(cast(const(char)[][]) tabs, toolsTab, (size_t i) @trusted { toolsTab = i; uiRebuild(); }),
                 Spacer(), Btn("Refresh catalog", () @trusted { reloadCliToolsCatalogAsync(true); }, ButtonVariant.secondary,
                     toolsLoad == Load.loading)),
