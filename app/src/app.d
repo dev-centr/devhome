@@ -1318,8 +1318,13 @@ class DevCenterApp
         const root = codeRoot;
         runAsync("repo-scan", () {
             repos = scanCodeRoot(root);
+            // Build the stats map in a variable local to this worker, then publish it.
+            // Inserting into the outer stats (captured in the closure shared with the
+            // UI-thread callback) from the worker stalled the scan.
+            DiffStats[string] local;
             foreach (r; repos)
-                stats[r.fullPath] = computeDiffStats(r.fullPath);
+                local[r.fullPath] = computeDiffStats(r.fullPath);
+            stats = local;
         }, (string err) {
             if (err.length)
             {
