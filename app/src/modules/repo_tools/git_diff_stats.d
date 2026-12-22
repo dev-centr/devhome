@@ -24,7 +24,9 @@ private string[] runGit(string repoRoot, string[] args, out int status)
 
     try
     {
-        auto pipes = pipeProcess(["git"] ~ args, Redirect.stdout | Redirect.stderr, null, Config.suppressConsole, repoRoot);
+        // Merge stderr into stdout so git warnings (e.g. CRLF notices) are read
+        // together with the output instead of sitting unread in a separate pipe.
+        auto pipes = pipeProcess(["git"] ~ args, Redirect.stdout | Redirect.stderrToStdout, null, Config.suppressConsole, repoRoot);
         string output;
         foreach (line; pipes.stdout.byLine)
         {
