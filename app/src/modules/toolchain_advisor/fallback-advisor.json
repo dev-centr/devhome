@@ -4,13 +4,14 @@
     {
       "id": "host",
       "title": "Host environment",
-      "hint": "Where you sit and run your editor, terminal, and local builds.",
+      "hint": "Where you sit and run your editor, terminal, and local builds. Select every host you need the stack to support.",
+      "selectionMode": "multi",
       "options": [
         {
           "id": "windows-native",
           "label": "Windows (native shell)",
           "era": "modern",
-          "overview": "You work in PowerShell or CMD on Windows. Compilers and linkers run as native Windows\r\n                processes. This is still the default for shipping Windows desktop binaries and for MSVC.",
+          "overview": "You work in PowerShell or CMD on Windows. Compilers and linkers run as native Windows\nprocesses. This is still the default for shipping Windows desktop binaries and for MSVC.",
           "timeline": [
             {
               "period": "1990s–2000s",
@@ -37,7 +38,7 @@
           "id": "windows-wsl2",
           "label": "Windows with WSL2",
           "era": "modern",
-          "overview": "Windows 11 (and current Windows 10) run a real Linux kernel in WSL2. You get Linux\r\n                toolchains and package managers while staying on a Windows machine. Path and debugger\r\n                boundaries still matter when the *artifact* is a Windows .exe.",
+          "overview": "Windows 11 (and current Windows 10) run a real Linux kernel in WSL2. You get Linux\ntoolchains and package managers while staying on a Windows machine. Path and debugger\nboundaries still matter when the *artifact* is a Windows .exe.",
           "timeline": [
             {
               "period": "2016",
@@ -88,13 +89,22 @@
           "overview": "Editor local; build and run on a remote machine or cloud environment.",
           "timeline": [],
           "alternates": []
+        },
+        {
+          "id": "freebsd",
+          "label": "FreeBSD",
+          "era": "modern",
+          "overview": "Native FreeBSD host with the base clang toolchain, ports/pkg, and jails for isolation.",
+          "timeline": [],
+          "alternates": []
         }
       ]
     },
     {
       "id": "target",
       "title": "Target output",
-      "hint": "What you ship or run when the project is done.",
+      "hint": "What you ship or run when the project is done. Select every target the stack must cover.",
+      "selectionMode": "multi",
       "options": [
         {
           "id": "windows-desktop",
@@ -127,67 +137,220 @@
           "overview": "Runtime in the browser; host OS matters less than Node/runtime in CI.",
           "timeline": [],
           "alternates": []
+        },
+        {
+          "id": "linux-desktop",
+          "label": "Linux desktop app (GTK / Qt)",
+          "era": "modern",
+          "overview": "GUI apps for Linux desktops, usually built with GTK, Qt, or a cross-platform UI toolkit.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "macos-desktop",
+          "label": "macOS desktop app",
+          "era": "modern",
+          "overview": "GUI apps for macOS using AppKit, SwiftUI, or a cross-platform toolkit; signing and notarization apply.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "mobile",
+          "label": "Mobile app (Android / iOS)",
+          "era": "modern",
+          "overview": "Phone and tablet apps. Android builds use the Android SDK/NDK; iOS builds need macOS and Xcode.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "wasm",
+          "label": "WebAssembly module",
+          "era": "modern",
+          "overview": "Wasm output that runs in browsers or Wasm runtimes, produced by Emscripten, LLVM, or language-native Wasm targets.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "embedded",
+          "label": "Embedded / firmware",
+          "era": "modern",
+          "overview": "Firmware for microcontrollers and small devices, usually cross-compiled and flashed over USB or serial.",
+          "timeline": [],
+          "alternates": []
         }
       ]
     },
     {
       "id": "language",
       "title": "Primary language",
-      "hint": "Narrows toolchain families.",
+      "hint": "Narrows toolchain families. Pick one primary language.",
+      "selectionMode": "single",
       "options": [
         {
           "id": "cpp",
-          "label": "",
-          "era": "",
-          "overview": "",
+          "label": "C / C++",
+          "era": "modern",
+          "overview": "Native compilation; toolchain family choice is critical on Windows.",
           "timeline": [],
           "alternates": []
         },
         {
           "id": "dotnet",
-          "label": "",
-          "era": "",
-          "overview": "",
+          "label": "C# / .NET",
+          "era": "modern",
+          "overview": ".NET SDK and optional native AOT; WinUI often needs Windows.",
           "timeline": [],
           "alternates": []
         },
         {
           "id": "rust",
-          "label": "",
-          "era": "",
-          "overview": "",
+          "label": "Rust",
+          "era": "modern",
+          "overview": "rustup targets; MSVC vs GNU ABI on Windows.",
           "timeline": [],
           "alternates": []
         },
         {
           "id": "go",
-          "label": "",
-          "era": "",
-          "overview": "",
+          "label": "Go",
+          "era": "modern",
+          "overview": "Single binary cross-compile with GOOS/GOARCH.",
           "timeline": [],
           "alternates": []
         },
         {
           "id": "python",
-          "label": "",
-          "era": "",
-          "overview": "",
+          "label": "Python",
+          "era": "modern",
+          "overview": "Interpreter on host; packaging separate from compiler choice.",
           "timeline": [],
           "alternates": []
         },
         {
           "id": "node",
-          "label": "",
-          "era": "",
-          "overview": "",
+          "label": "JavaScript / TypeScript (Node)",
+          "era": "modern",
+          "overview": "Node LTS; container parity for production.",
           "timeline": [],
           "alternates": []
         },
         {
           "id": "other",
-          "label": "",
-          "era": "",
-          "overview": "",
+          "label": "Other / mixed stack",
+          "era": "modern",
+          "overview": "Document your stack in the repo README.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "c",
+          "label": "C",
+          "era": "modern",
+          "overview": "Portable systems language; the same compiler families as C++ apply, without ABI name-mangling concerns.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "d",
+          "label": "D",
+          "era": "modern",
+          "overview": "D compiles natively with DMD (reference), LDC (LLVM), or GDC (GCC). dub manages packages and builds; D can link with C and, via LDC, target many platforms.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "java",
+          "label": "Java / JVM",
+          "era": "modern",
+          "overview": "JVM bytecode built with the JDK and Maven or Gradle; runs anywhere a JVM is available.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "kotlin",
+          "label": "Kotlin",
+          "era": "modern",
+          "overview": "Kotlin targets the JVM, Android, native binaries (Kotlin/Native), and JavaScript.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "swift",
+          "label": "Swift",
+          "era": "modern",
+          "overview": "Swift is native on Apple platforms through Xcode and also supports Linux and Windows toolchains.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "dart",
+          "label": "Dart / Flutter",
+          "era": "modern",
+          "overview": "Dart builds CLI apps and, with Flutter, desktop, mobile, and web UIs from one codebase.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "zig",
+          "label": "Zig",
+          "era": "modern",
+          "overview": "Zig ships its own compiler and build system and can cross-compile C/C++ with zig cc.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "ruby",
+          "label": "Ruby",
+          "era": "modern",
+          "overview": "Interpreted language managed with RubyGems and Bundler; native extensions need a C toolchain.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "php",
+          "label": "PHP",
+          "era": "modern",
+          "overview": "Interpreted language usually deployed behind a web server or as a CLI tool; Composer manages packages.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "haskell",
+          "label": "Haskell",
+          "era": "modern",
+          "overview": "Compiled with GHC; GHCup installs GHC, cabal, and stack.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "elixir",
+          "label": "Elixir",
+          "era": "modern",
+          "overview": "Runs on the BEAM VM with Mix for builds and releases.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "lua",
+          "label": "Lua",
+          "era": "modern",
+          "overview": "Small embeddable scripting language, often shipped inside a host application.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "julia",
+          "label": "Julia",
+          "era": "modern",
+          "overview": "JIT-compiled language for numerical work, managed with juliaup.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "nim",
+          "label": "Nim",
+          "era": "modern",
+          "overview": "Nim compiles to C, C++, or JavaScript and then uses the platform C compiler.",
           "timeline": [],
           "alternates": []
         }
@@ -197,6 +360,7 @@
       "id": "toolchain",
       "title": "Toolchain family",
       "hint": "Compiler and linker stack.",
+      "selectionMode": "single",
       "options": [
         {
           "id": "auto",
@@ -210,7 +374,7 @@
           "id": "msvc",
           "label": "Microsoft MSVC (Visual Studio Build Tools)",
           "era": "modern",
-          "overview": "Microsoft's C/C++ toolchain (cl/link/lib). Default for most Windows commercial libraries,\r\n                WinUI, and Windows SDK samples. Produces MSVC-name-mangled binaries incompatible with MinGW.",
+          "overview": "Microsoft's C/C++ toolchain (cl/link/lib). Default for most Windows commercial libraries,\nWinUI, and Windows SDK samples. Produces MSVC-name-mangled binaries incompatible with MinGW.",
           "timeline": [
             {
               "period": "1990s–today",
@@ -239,7 +403,7 @@
           "id": "mingw",
           "label": "MinGW-w64 / MSYS2 (GCC on Windows)",
           "era": "modern",
-          "overview": "GNU toolchain on Windows, often via MSYS2. Popular for open-source C/C++ and for developers\r\n                who prefer GCC. UCRT-based mingw-w64 is the modern default over legacy mingw32.",
+          "overview": "GNU toolchain on Windows, often via MSYS2. Popular for open-source C/C++ and for developers\nwho prefer GCC. UCRT-based mingw-w64 is the modern default over legacy mingw32.",
           "timeline": [
             {
               "period": "2000s",
@@ -293,6 +457,102 @@
           "overview": "Rust toolchains and cross targets via rustup.",
           "timeline": [],
           "alternates": []
+        },
+        {
+          "id": "dmd",
+          "label": "DMD (reference D compiler)",
+          "era": "modern",
+          "overview": "The reference D compiler from the D Language Foundation. Fast compilation, ships with dub on Windows, Linux, and macOS.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "ldc",
+          "label": "LDC (LLVM D compiler)",
+          "era": "modern",
+          "overview": "D compiler using the LLVM backend for optimized code and broad cross-compilation targets, including WebAssembly.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "gdc",
+          "label": "GDC (GCC D compiler)",
+          "era": "modern",
+          "overview": "D front end for GCC, useful where GCC targets or distro GCC toolchains are preferred.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "go-toolchain",
+          "label": "Go toolchain (gc)",
+          "era": "modern",
+          "overview": "The official Go compiler; cross-compiles by setting GOOS/GOARCH.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "python-tools",
+          "label": "Python + uv / pip",
+          "era": "modern",
+          "overview": "CPython with virtual environments; uv or pip installs dependencies.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "node-tools",
+          "label": "Node.js + pnpm / npm",
+          "era": "modern",
+          "overview": "Node.js runtime with pnpm (preferred), npm, or bun for packages and scripts.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "jdk",
+          "label": "JDK (javac, Maven / Gradle)",
+          "era": "modern",
+          "overview": "Java Development Kit plus Maven or Gradle build tools.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "swift-toolchain",
+          "label": "Swift toolchain",
+          "era": "modern",
+          "overview": "Swift compiler and Swift Package Manager; Xcode on macOS.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "flutter-sdk",
+          "label": "Flutter SDK",
+          "era": "modern",
+          "overview": "Flutter SDK with Dart; builds desktop, mobile, and web targets.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "zig-toolchain",
+          "label": "Zig compiler (incl. zig cc)",
+          "era": "modern",
+          "overview": "Zig's compiler and build system, also usable as a cross C/C++ compiler.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "apple-clang",
+          "label": "Apple Clang (Xcode)",
+          "era": "modern",
+          "overview": "Apple's Clang build of LLVM, installed with Xcode or the Command Line Tools on macOS.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "emscripten",
+          "label": "Emscripten (WebAssembly)",
+          "era": "modern",
+          "overview": "LLVM-based toolchain that compiles C, C++, and other languages to WebAssembly.",
+          "timeline": [],
+          "alternates": []
         }
       ]
     },
@@ -300,6 +560,7 @@
       "id": "execution",
       "title": "Build & run model",
       "hint": "Where compilation happens vs where the binary runs.",
+      "selectionMode": "single",
       "options": [
         {
           "id": "native-host",
@@ -313,7 +574,7 @@
           "id": "wsl-build",
           "label": "Build inside WSL; artifacts for Windows or Linux",
           "era": "modern",
-          "overview": "Compile inside WSL2. For Linux targets, keep sources on the Linux filesystem. For Windows\r\n                targets, install mingw-w64 inside WSL or prefer native Windows toolchain for debugging.",
+          "overview": "Compile inside WSL2. For Linux targets, keep sources on the Linux filesystem. For Windows\ntargets, install mingw-w64 inside WSL or prefer native Windows toolchain for debugging.",
           "timeline": [
             {
               "period": "Pre-WSL",
@@ -349,6 +610,14 @@
           "label": "Local edit only; CI builds releases",
           "era": "modern",
           "overview": "Laptop for editing; authoritative builds on CI runners.",
+          "timeline": [],
+          "alternates": []
+        },
+        {
+          "id": "remote-build",
+          "label": "Build on a remote machine (SSH / build farm)",
+          "era": "modern",
+          "overview": "Edit locally and run builds on a remote host or build farm over SSH.",
           "timeline": [],
           "alternates": []
         }
@@ -402,7 +671,7 @@
         "WSL: mingw-w64 for Windows targets from Linux env"
       ],
       "caveats": [
-        "Path mixing across \\\\\\\\wsl$\\\\ and C:\\\\ confuses some tools",
+        "Path mixing across \\\\wsl$\\ and C:\\ confuses some tools",
         "GUI debugging across WSL boundary is awkward"
       ],
       "match": {
@@ -526,6 +795,71 @@
         "execution": [
           "wsl-build",
           "native-host"
+        ]
+      }
+    },
+    {
+      "id": "d-native-windows",
+      "title": "Native D on Windows with DMD or LDC",
+      "summary": "Install DMD or LDC (the installer bundles dub). Use the MSVC toolchain through the Visual Studio Build Tools for best Windows library compatibility, or LDC with its MinGW-based Windows builds.",
+      "docs": "https://dlang.org/download.html",
+      "tooling": [
+        "DMD or LDC",
+        "dub",
+        "Visual Studio Build Tools (MSVC)"
+      ],
+      "caveats": [
+        "Match the C library ABI (MSYS2/MinGW vs MSVC) when linking C libraries"
+      ],
+      "match": {
+        "host": [
+          "windows-native",
+          "windows-wsl2"
+        ],
+        "target": [
+          "windows-desktop",
+          "windows-console"
+        ],
+        "language": [
+          "d"
+        ],
+        "toolchain": [
+          "auto",
+          "dmd",
+          "ldc"
+        ]
+      }
+    },
+    {
+      "id": "d-linux",
+      "title": "D on Linux with LDC or DMD",
+      "summary": "Install LDC or DMD from the distro packages or the official install script, and use dub for builds. LDC gives the best optimized output.",
+      "docs": "https://dlang.org/download.html",
+      "tooling": [
+        "LDC or DMD",
+        "dub"
+      ],
+      "caveats": [
+        "Distro packages can lag behind upstream releases"
+      ],
+      "match": {
+        "host": [
+          "linux",
+          "windows-wsl2",
+          "remote"
+        ],
+        "target": [
+          "linux-server",
+          "linux-desktop"
+        ],
+        "language": [
+          "d"
+        ],
+        "toolchain": [
+          "auto",
+          "ldc",
+          "dmd",
+          "gdc"
         ]
       }
     },

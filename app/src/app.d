@@ -45,9 +45,9 @@ import modules.infra.self_update;
 import modules.infra.os_open : launchDetached;
 import modules.infra.console_attach : attachParentConsoleIfAny;
 import modules.infra.ui_probe : VibratoProbeBridge, VibratoProbeHost, uiRemoteControlEnabled, uiTestProbeEnabled;
-import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
+import modules.toolchain_advisor.ui : ToolchainAdvisorPanel, AdvisorPreviewVariant;
 import modules.toolchain_advisor.cache : ToolchainAdvisorCache;
-import modules.toolchain_advisor.settings : loadAdvisorSettings;
+import modules.toolchain_advisor.settings : loadAdvisorSettings, saveAdvisorSettings;
 import modules.toolchain_advisor.settings_dialog : showAdvisorSettingsDialog;
 import modules.wsl_manager.ui : WslManagerPanel;
 import modules.wsl_manager.guide_loader : loadDistroGuideFromKdl, bundledGuideKdlPath;
@@ -430,6 +430,7 @@ class DevCenterApp
             string kdlPath = cache.resolveCatalogKdlPath(toolchainFallbackPath);
             string jsonPath = cache.resolveCatalogJsonPath(ToolchainAdvisorPanel.bundledFallbackJsonPath());
             catalog = ToolchainAdvisorPanel.loadCatalog(kdlPath, jsonPath);
+            catalog = ToolchainAdvisorPanel.mergeMissingFromBundled(catalog, ToolchainAdvisorPanel.loadBundledCatalog());
         }, (string err) {
             if (err.length)
             {
@@ -438,6 +439,7 @@ class DevCenterApp
                 return;
             }
             advisorPanel = new ToolchainAdvisorPanel(catalog);
+            applyAdvisorPreviewSetting();
             advisorLoad = Load.ready;
             if (!ok && reportFailure)
                 uiMessage("Stack Advisor",
@@ -931,6 +933,7 @@ class DevCenterApp
             showAdvisorSettingsDialog(dataRootPath, toolchainCache.remoteUrl, (string url) {
                 toolchainCache = new ToolchainAdvisorCache(buildPath(dataRootPath, "toolchain-advisor"), url);
                 syncAdvisorAsync(true, true);
+                applyAdvisorPreviewSetting();
                 rebuildAllWindows();
             });
             version (Windows)
@@ -2429,17 +2432,34 @@ variable "example" {
 
     // --- Stack Advisor ----------------------------------------------------------------
 
+    /// Apply the saved Stack Advisor preview variant and persist later changes.
+    private void applyAdvisorPreviewSetting() @trusted
+    {
+        if (advisorPanel is null)
+            return;
+        const s = loadAdvisorSettings(dataRootPath);
+        advisorPanel.setPreviewVariant(s.previewVariant == "icon"
+            ? AdvisorPreviewVariant.largeIcon : AdvisorPreviewVariant.screenshot);
+        const root = dataRootPath;
+        advisorPanel.onPreviewChanged = (AdvisorPreviewVariant v) @trusted {
+            auto cur = loadAdvisorSettings(root);
+            cur.previewVariant = v == AdvisorPreviewVariant.largeIcon ? "icon" : "screenshot";
+            saveAdvisorSettings(root, cur);
+        };
+    }
+
     private Widget buildAdvisor()
     {
         return Col(PageHeader("Stack Advisor",
             "Definitions sync from github.com/dev-centr/stack-advisor. Walk through each step; recommendations update as you select."),
-            Actions(Act("Definitions source…", () @trusted {
+            Row(Btn("Advisor settings…", () @trusted {
                 showAdvisorSettingsDialog(dataRootPath, toolchainCache.remoteUrl, (string url) {
                     toolchainCache = new ToolchainAdvisorCache(buildPath(dataRootPath, "toolchain-advisor"), url);
                     syncAdvisorAsync(true, true);
+                    applyAdvisorPreviewSetting();
                 });
-            }), Act("Refresh definitions", () @trusted { syncAdvisorAsync(true, true); }, ButtonVariant.secondary,
-                advisorLoad == Load.loading)),
+            }), IconLabelButton(&iconRefresh, "Refresh", () @trusted { syncAdvisorAsync(true, true); },
+                ButtonVariant.secondary, advisorLoad == Load.loading)),
             loadingOr(advisorLoad, advisorError, advisorPanel !is null ? advisorPanel.build() : Muted(""),
                 "Stack Advisor definitions")).spacing(12);
     }
@@ -3137,6 +3157,26 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snap("vibrato_tools_loading_dark_100.png", Page.tools, true, 1.0f);
     snap("vibrato_fonts_light_100.png", Page.fonts, false, 1.0f);
     snap("vibrato_scripting_dark_100.png", Page.scripting, true, 1.0f);
+
+    // Stack Advisor: default preview (example screenshot) and the large-icon variant.
+    {
+        auto bundled = ToolchainAdvisorPanel.loadBundledCatalog();
+        dc.advisorPanel = new ToolchainAdvisorPanel(bundled);
+        dc.advisorLoad = Load.ready;
+    }
+    dc.advisorPanel.setPreviewVariant(AdvisorPreviewVariant.screenshot);
+    snap("vibrato_advisor_preview_screenshot_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
+    snap("vibrato_advisor_preview_screenshot_light_100.png", Page.advisor, false, 1.0f, 1500f, 1100f);
+    setScrollOffset("page", 640f);
+    snap("vibrato_advisor_scrolled_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
+    setScrollOffset("page", 1500f);
+    snap("vibrato_advisor_scrolled2_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
+    setScrollOffset("page", 0f);
+    snap("vibrato_advisor_narrow_dark_100.png", Page.advisor, true, 1.0f, 900f, 1100f);
+    dc.advisorPanel.setPreviewVariant(AdvisorPreviewVariant.largeIcon);
+    snap("vibrato_advisor_preview_icon_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
+    snap("vibrato_advisor_preview_icon_light_100.png", Page.advisor, false, 1.0f, 1500f, 1100f);
+    dc.advisorPanel.setPreviewVariant(AdvisorPreviewVariant.screenshot);
 
     // Separate Settings window screenshots (Light, Dark, Global Search)
     void snapSettings(string name, SettingsTopic topic, bool dark, string globalQ = "", string subQ = "")
