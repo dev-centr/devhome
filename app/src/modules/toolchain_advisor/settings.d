@@ -8,6 +8,8 @@ import modules.toolchain_advisor.cache : ToolchainAdvisorCache;
 struct AdvisorSettings
 {
     string definitionsRepoUrl = ToolchainAdvisorCache.defaults.repoUrl;
+    /// Stack Advisor preview to the right of each list: "screenshot" (default) or "icon".
+    string previewVariant = "screenshot";
 }
 
 AdvisorSettings loadAdvisorSettings(string dataRoot)
@@ -21,6 +23,9 @@ AdvisorSettings loadAdvisorSettings(string dataRoot)
         auto j = parseJSON(readText(path));
         if ("definitionsRepoUrl" in j && j["definitionsRepoUrl"].type == JSONType.string)
             s.definitionsRepoUrl = j["definitionsRepoUrl"].str;
+        if ("previewVariant" in j && j["previewVariant"].type == JSONType.string
+            && j["previewVariant"].str == "icon")
+            s.previewVariant = "icon";
     }
     catch (Exception) { }
     return s;
@@ -34,5 +39,6 @@ void saveAdvisorSettings(string dataRoot, AdvisorSettings s)
         mkdirRecurse(dir);
     JSONValue j;
     j["definitionsRepoUrl"] = JSONValue(s.definitionsRepoUrl);
+    j["previewVariant"] = JSONValue(s.previewVariant);
     write(path, j.toPrettyString());
 }

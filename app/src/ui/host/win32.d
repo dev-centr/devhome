@@ -1697,7 +1697,11 @@ final class Win32Host : UiHost
     {
         if (hwnd is null || app is null)
             return;
-        bool need = app.hasActiveAnimations();
+        bool need = false;
+        // DUI 0.1.24 (agent/wish-components) dropped nothrow from hasActiveAnimations.
+        try
+            need = app.hasActiveAnimations();
+        catch (Exception) { }
         if (!need && onAnimTick !is null)
         {
             try

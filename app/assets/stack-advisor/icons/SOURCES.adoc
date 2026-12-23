@@ -1,0 +1,90 @@
+= Stack Advisor icon sources and licenses
+
+Brand and term icons used by the Stack Advisor page in Vibrato.
+Section icons (house, grid, code, wrench, cpu, layers), the Refresh icon and the breadcrumb chevrons are Lucide icons (ISC license) drawn from DUI's built-in Lucide set.
+The example-app preview screenshots in `../previews/` are original mock-ups drawn for DevCentr with Pillow; they contain no third-party artwork.
+
+Simple Icons releases its own SVG files under CC0-1.0; the per-icon license below is the license recorded by Simple Icons for the underlying brand logo.
+Brand logos remain trademarks of their owners.
+
+[cols="2,4,2,3", options="header"]
+|===
+| File | Source | License | Brand source
+
+| `alpinelinux.svg` | simple-icons 16.1.0 (npm) slug 'alpinelinux' | CC0-1.0 | https://alpinelinux.org
+| `android.svg` | simple-icons 16.1.0 (npm) slug 'android' | CC-BY-3.0 | https://partnermarketinghub.withgoogle.com/brands/android/visual-identity/visual-identity/logo-lock-ups
+| `apple.svg` | simple-icons 16.1.0 (npm) slug 'apple' | CC0-1.0 | https://www.apple.com
+| `archlinux.svg` | simple-icons 16.1.0 (npm) slug 'archlinux' | CC0-1.0 | https://www.archlinux.org/art
+| `astro.svg` | simple-icons 16.1.0 (npm) slug 'astro' | CC0-1.0 | https://astro.build/press
+| `bun.svg` | simple-icons 16.1.0 (npm) slug 'bun' | CC0-1.0 | https://bun.sh/press-kit
+| `c.svg` | simple-icons 16.1.0 (npm) slug 'c' | CC0-1.0 | https://commons.wikimedia.org/wiki/File:The_C_Programming_Language_logo.svg
+| `cmake.svg` | simple-icons 16.1.0 (npm) slug 'cmake' | CC0-1.0 | https://www.kitware.com/platforms/
+| `cplusplus.svg` | simple-icons 16.1.0 (npm) slug 'cplusplus' | CC0-1.0 | https://github.com/isocpp/logos/tree/64ef037049f87ac74875dbe72695e59118b52186
+| `crystal.svg` | simple-icons 16.1.0 (npm) slug 'crystal' | CC0-1.0 | https://crystal-lang.org/media/
+| `d.svg` | simple-icons 16.1.0 (npm) slug 'd' | CC0-1.0 | https://github.com/dlang/dlang.org/blob/6d0e2e5f6a8249031cfd010e389b99ff014cd320/images/dlogo.svg
+| `dart.svg` | simple-icons 16.1.0 (npm) slug 'dart' | CC0-1.0 | https://github.com/dart-lang/site-shared/tree/18458ff440afd3d06f04e5cb871c4c5eda29c9d5/src/_assets/image/dart/logo
+| `debian.svg` | simple-icons 16.1.0 (npm) slug 'debian' | CC-BY-SA-3.0 | https://www.debian.org/logos
+| `deno.svg` | simple-icons 16.1.0 (npm) slug 'deno' | MIT | https://github.com/denoland/docs/blob/5dee713844c7447f80acd4093caa9d350d80bf36/static/img/logo.svg
+| `docker.svg` | simple-icons 16.1.0 (npm) slug 'docker' | CC0-1.0 | https://www.docker.com/company/newsroom/media-resources
+| `dotnet.svg` | simple-icons 16.1.0 (npm) slug 'dotnet' | CC0-1.0 | https://github.com/dotnet/brand/blob/c7d0f51b8ec59531332d05fb27a5b758a7a3d689/logo/dotnet-logo.svg
+| `electron.svg` | simple-icons 16.1.0 (npm) slug 'electron' | CC0-1.0 | https://www.electronjs.org
+| `elixir.svg` | simple-icons 16.1.0 (npm) slug 'elixir' | CC0-1.0 | https://github.com/elixir-lang/elixir-lang.github.com/tree/031746384ee23b9be19298c92a9699c56cc05845/images/logo
+| `erlang.svg` | simple-icons 16.1.0 (npm) slug 'erlang' | CC0-1.0 | https://github.com/erlang/erlide_eclipse/blob/99d1d61fde8e32ef1630ca0e1b05a6822b3d6489/meta/media/erlang-logo.svg
+| `fedora.svg` | simple-icons 16.1.0 (npm) slug 'fedora' | custom | https://docs.fedoraproject.org/en-US/project/brand/
+| `flutter.svg` | simple-icons 16.1.0 (npm) slug 'flutter' | CC0-1.0 | https://flutter.dev/brand
+| `freebsd.svg` | simple-icons 16.1.0 (npm) slug 'freebsd' | CC0-1.0 | https://www.freebsdfoundation.org/about/project/
+| `git.svg` | simple-icons 16.1.0 (npm) slug 'git' | CC-BY-3.0 | https://git-scm.com/downloads/logos
+| `github.svg` | simple-icons 16.1.0 (npm) slug 'github' | CC0-1.0 | https://github.com/logos
+| `gitlab.svg` | simple-icons 16.1.0 (npm) slug 'gitlab' | CC0-1.0 | https://about.gitlab.com/press/press-kit/
+| `gleam.svg` | simple-icons 16.1.0 (npm) slug 'gleam' | Apache-2.0 | https://gleam.run
+| `gnome.svg` | simple-icons 16.1.0 (npm) slug 'gnome' | CC0-1.0 | https://wiki.gnome.org/Engagement/BrandGuidelines
+| `gnu.svg` | simple-icons 16.1.0 (npm) slug 'gnu' | CC-BY-SA-2.0 | https://gnu.org
+| `gnubash.svg` | simple-icons 16.1.0 (npm) slug 'gnubash' | MIT | https://github.com/odb/official-bash-logo/tree/61eff022f2dad3c7468f5deb4f06652d15f2c143
+| `go.svg` | simple-icons 16.1.0 (npm) slug 'go' | CC0-1.0 | https://blog.golang.org/go-brand
+| `haskell.svg` | simple-icons 16.1.0 (npm) slug 'haskell' | CC0-1.0 | https://wiki.haskell.org/Thompson-Wheeler_logo
+| `html5.svg` | simple-icons 16.1.0 (npm) slug 'html5' | CC0-1.0 | https://www.w3.org/html/logo/
+| `java.svg` | SVG Logos via Iconify 'logos:java' | CC0-1.0 | 
+| `javascript.svg` | simple-icons 16.1.0 (npm) slug 'javascript' | MIT | https://github.com/voodootikigod/logo.js/blob/1544bdeed6d618a6cfe4f0650d04ab8d9cfa76d9/js.svg
+| `julia.svg` | simple-icons 16.1.0 (npm) slug 'julia' | CC0-1.0 | https://github.com/JuliaLang/julia-logo-graphics/blob/b5551ca7946b4a25746c045c15fbb8806610f8d0/images/julia-dots.svg
+| `kotlin.svg` | simple-icons 16.1.0 (npm) slug 'kotlin' | CC0-1.0 | https://www.jetbrains.com/company/brand/logos/
+| `kubernetes.svg` | simple-icons 16.1.0 (npm) slug 'kubernetes' | CC0-1.0 | https://github.com/kubernetes/kubernetes/tree/cac53883f4714452f3084a22e4be20d042a9df33/logo
+| `linux.svg` | simple-icons 16.1.0 (npm) slug 'linux' | CC0-1.0 | https://www.linuxfoundation.org/the-linux-mark/
+| `llvm.svg` | simple-icons 16.1.0 (npm) slug 'llvm' | CC0-1.0 | https://llvm.org/Logo.html
+| `lua.svg` | simple-icons 16.1.0 (npm) slug 'lua' | CC0-1.0 | https://www.lua.org/images/
+| `mingww64.svg` | simple-icons 16.1.0 (npm) slug 'mingww64' | CC0-1.0 | https://www.mingw-w64.org
+| `nextdotjs.svg` | simple-icons 16.1.0 (npm) slug 'nextdotjs' | CC0-1.0 | https://vercel.com/design/brands#next-js
+| `nim.svg` | simple-icons 16.1.0 (npm) slug 'nim' | CC0-1.0 | https://nim-lang.org
+| `nixos.svg` | simple-icons 16.1.0 (npm) slug 'nixos' | CC0-1.0 | https://github.com/NixOS/nixos-homepage/tree/58cfdb770aba28b73446a1b3ee65a5cec4f0d44f/logo
+| `nodedotjs.svg` | simple-icons 16.1.0 (npm) slug 'nodedotjs' | CC0-1.0 | https://nodejs.org/en/about/branding
+| `ocaml.svg` | simple-icons 16.1.0 (npm) slug 'ocaml' | Unlicense | https://ocaml.org/logo
+| `odin.svg` | simple-icons 16.1.0 (npm) slug 'odin' | CC0-1.0 | https://github.com/odin-lang/artwork/blob/5f887a73f3cc5a4b61971ec15854ae456b886426/logo/emblem-without-background.svg
+| `opensuse.svg` | simple-icons 16.1.0 (npm) slug 'opensuse' | CC0-1.0 | https://github.com/openSUSE/artwork/blob/33e94aa76837c09f03d1712705949b71a246a53b/logos/buttons/button-colour.svg
+| `perl.svg` | simple-icons 16.1.0 (npm) slug 'perl' | CC0-1.0 | https://github.com/metacpan/perl-assets/blob/56b555711934dde8fd0b20ec29ecc3bf81a3d493/blessed/src/010.svg
+| `php.svg` | simple-icons 16.1.0 (npm) slug 'php' | CC-BY-SA-4.0 | https://php.net/download-logos.php
+| `podman.svg` | simple-icons 16.1.0 (npm) slug 'podman' | CC0-1.0 | https://podman.io
+| `postgresql.svg` | simple-icons 16.1.0 (npm) slug 'postgresql' | CC0-1.0 | https://wiki.postgresql.org/wiki/Logo
+| `powershell.svg` | Devicon via Iconify 'devicon:powershell' | MIT | 
+| `python.svg` | simple-icons 16.1.0 (npm) slug 'python' | CC0-1.0 | https://www.python.org/community/logos/
+| `qt.svg` | simple-icons 16.1.0 (npm) slug 'qt' | CC0-1.0 | https://www.qt.io
+| `react.svg` | simple-icons 16.1.0 (npm) slug 'react' | CC0-1.0 | https://github.com/facebook/create-react-app/blob/282c03f9525fdf8061ffa1ec50dce89296d916bd/test/fixtures/relative-paths/src/logo.svg
+| `redhat.svg` | simple-icons 16.1.0 (npm) slug 'redhat' | CC0-1.0 | https://www.redhat.com/en/about/brand/new-brand/details
+| `ruby.svg` | simple-icons 16.1.0 (npm) slug 'ruby' | CC-BY-SA-2.5 | https://www.ruby-lang.org/en/about/logo/
+| `rust.svg` | simple-icons 16.1.0 (npm) slug 'rust' | CC-BY-SA-4.0 | https://www.rust-lang.org
+| `scala.svg` | simple-icons 16.1.0 (npm) slug 'scala' | CC0-1.0 | https://www.scala-lang.org
+| `solid.svg` | simple-icons 16.1.0 (npm) slug 'solid' | CC0-1.0 | https://www.solidjs.com/media
+| `sqlite.svg` | simple-icons 16.1.0 (npm) slug 'sqlite' | CC0-1.0 | https://github.com/sqlite/sqlite/blob/43e862723ec680542ca6f608f9963c0993dd7324/art/sqlite370.eps
+| `ssh.svg` | Lucide via Iconify 'lucide:square-terminal' | ISC | https://lucide.dev
+| `svelte.svg` | simple-icons 16.1.0 (npm) slug 'svelte' | CC0-1.0 | https://github.com/sveltejs/branding/blob/c4dfca6743572087a6aef0e109ffe3d95596e86a/svelte-logo.svg
+| `swift.svg` | simple-icons 16.1.0 (npm) slug 'swift' | CC0-1.0 | https://developer.apple.com/swift/resources/
+| `tauri.svg` | simple-icons 16.1.0 (npm) slug 'tauri' | CC-BY-NC-ND-4.0 | https://github.com/tauri-apps/tauri-docs/blob/b1cdfa9d7c6d0b17dae60a90266ddced40a7b384/static/img/tauri.svg
+| `typescript.svg` | simple-icons 16.1.0 (npm) slug 'typescript' | CC0-1.0 | https://www.typescriptlang.org/branding
+| `ubuntu.svg` | simple-icons 16.1.0 (npm) slug 'ubuntu' | CC0-1.0 | https://design.ubuntu.com/resources
+| `v.svg` | simple-icons 16.1.0 (npm) slug 'v' | MIT | https://github.com/vlang/v-logo/blob/eec050c901ed3afefce8cbe56092d55ed6770706/dist/v-logo.svg
+| `visualstudio.svg` | SVG Logos (gilbarbara/logos) via Iconify 'logos:visual-studio' | CC0-1.0 | 
+| `vuedotjs.svg` | simple-icons 16.1.0 (npm) slug 'vuedotjs' | CC-BY-NC-SA-4.0 | https://github.com/vuejs/art/blob/a1c78b74569b70a25300925b4eacfefcc143b8f6/logo.svg
+| `wasmcloud.svg` | simple-icons 16.1.0 (npm) slug 'wasmcloud' | CC0-1.0 | https://github.com/wasmCloud/branding/blob/0827503c63f55471a0c709e97d609f56d716be40/03.Icon/Vector/SVG/Wasmcloud.Icon_Black.svg
+| `webassembly.svg` | simple-icons 16.1.0 (npm) slug 'webassembly' | CC0-1.0 | https://webassembly.org
+| `windows.svg` | CoreUI Brands (cib) via Iconify 'cib:windows' | CC0-1.0 | 
+| `winui.svg` | File Icons via Iconify 'file-icons:winui' | ISC | 
+| `zig.svg` | simple-icons 16.1.0 (npm) slug 'zig' | CC-BY-SA-4.0 | https://github.com/ziglang/logo/blob/6446ba8e37a0651da720d8869e1ce9264fa0c0b9/zig-mark.svg
+|===
