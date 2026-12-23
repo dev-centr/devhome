@@ -26,7 +26,7 @@
         },
         "configui-binders:configui-dui": {
             "repository": "git+https://github.com/dev-centr/configui-binders.git",
-            "version": "5ac1feee114a30d32ed350f032586d430c0b3028"
+            "version": "50ab76cb03f20ee32be360c3538f4083925251dd"
         },
         "script-runtime-d": {
             "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",
