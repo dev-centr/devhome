@@ -1697,7 +1697,12 @@ final class Win32Host : UiHost
     {
         if (hwnd is null || app is null)
             return;
-        bool need = app.hasActiveAnimations();
+        bool need = false;
+        try
+            need = app.hasActiveAnimations();
+        catch (Exception)
+        {
+        }
         if (!need && onAnimTick !is null)
         {
             try

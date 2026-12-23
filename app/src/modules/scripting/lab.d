@@ -9,7 +9,7 @@ import std.string : strip;
 import dew;
 import dew.resample;
 import dui;
-import dui.placeholder;
+import dui.display.placeholder;
 import script_runtime;
 import ui.context;
 import ui.kit;

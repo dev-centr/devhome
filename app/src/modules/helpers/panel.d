@@ -1,7 +1,7 @@
 module modules.helpers.panel;
 
 import dui;
-import dui.placeholder;
+import dui.display.placeholder;
 import ui.kit;
 import ui.context;
 import modules.helpers.model;
