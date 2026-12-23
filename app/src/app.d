@@ -126,7 +126,7 @@ enum Page : size_t
 }
 
 immutable string[] pageLabels = [
-    "Home", "Browse Projects", "Project Analysis", "Tool Status", "Workflow templates", "Infra",
+    "Home", "Browse Projects", "Project Analysis", "Tools", "Workflow templates", "Infra",
     "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions", "Helpers",
     "Fonts", "Chat Search", "Scripting & Resample", "Storage",
 ];
@@ -380,6 +380,9 @@ class DevCenterApp
 
     void applyScrollbarStyle() @trusted
     {
+        import ui.page_scroll : registerPageScrollController;
+
+        registerPageScrollController(&app.scrollbars);
         app.scrollbars.style = uiSettings.scrollbarStyle == "macos"
             ? ScrollbarStyle.macOsOverlay : ScrollbarStyle.proximityExpand;
     }
@@ -1147,6 +1150,15 @@ class DevCenterApp
         _inNav = true;
         scope (exit)
             _inNav = false;
+        // Helpers live in the Tools page as its third tab; deep links and buttons that
+        // target Page.helpers land there.
+        if (target == Page.helpers)
+        {
+            toolsTab = 2;
+            target = Page.tools;
+            if (helpersPanel !is null)
+                helpersPanel.refresh();
+        }
         const index = cast(size_t) target;
         logInfo("Switching to page " ~ (index < pageLabels.length ? pageLabels[index] : to!string(index)));
         page = index;
@@ -1306,8 +1318,13 @@ class DevCenterApp
         const root = codeRoot;
         runAsync("repo-scan", () {
             repos = scanCodeRoot(root);
+            // Build the stats map in a variable local to this worker, then publish it.
+            // Inserting into the outer stats (captured in the closure shared with the
+            // UI-thread callback) from the worker stalled the scan.
+            DiffStats[string] local;
             foreach (r; repos)
-                stats[r.fullPath] = computeDiffStats(r.fullPath);
+                local[r.fullPath] = computeDiffStats(r.fullPath);
+            stats = local;
         }, (string err) {
             if (err.length)
             {
@@ -1596,9 +1613,11 @@ class DevCenterApp
         Widget[] navItems;
         foreach (i, label; pageLabels)
         {
+            if (i == Page.helpers)
+                continue; // Helpers is a tab of the Tools page.
             string text = label;
-            if (i == Page.helpers && helpersAttention > 0)
-                text = "Helpers (" ~ to!string(helpersAttention) ~ ")";
+            if (i == Page.tools && helpersAttention > 0)
+                text = "Tools (" ~ to!string(helpersAttention) ~ ")";
             else if (i == Page.storage && storageAttention > 0)
                 text = "Storage (" ~ to!string(storageAttention) ~ ")";
             else if (i == Page.storage && startupVolume.valid && startupVolume.severity != StorageSeverity.ok)
@@ -1993,7 +2012,7 @@ class DevCenterApp
         const cardWrapW = cardColW > 80f ? cardColW - 44f : 80f;
         Widget[] cards = [
             homeCard("Open Project Browser", "Explore templates, discover local projects, and manage your workspace.", Page.browse, cardWrapW),
-            homeCard("Inspect Tool Status", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
+            homeCard("Inspect Tools", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
             homeCard("Browse Workflow Templates", "Browse full workflow files to copy. Not GitHub Marketplace actions — real templates.", Page.workflows, cardWrapW),
             homeCard("Install IaC or Tech", "Add Infrastructure as Code (OpenTofu) or project technologies (frameworks, runtimes) to this repo.", Page.install, cardWrapW),
             homeCard("Run Stack Advisor", "Choose host OS, target platform, and toolchain—WSL vs MinGW vs MSVC and cross-build paths explained.", Page.advisor, cardWrapW),
@@ -2296,14 +2315,27 @@ class DevCenterApp
             ctxText = "Host: " ~ contextLabel(cliToolsCatalog, ctx) ~ " | Profiles: dev-centr/equivalence-rules-cli | "
                 ~ to!string(cliToolsCatalog.tools.length) ~ " tools | Audit: ~/.dev-center/install-audit/";
             if (toolDashboard is null)
-                toolDashboard = new ToolStatusDashboard(toolManager, true, () { showPage(Page.helpers); });
+                toolDashboard = new ToolStatusDashboard(toolManager, true);
             if (cliCatalogPanel is null)
                 cliCatalogPanel = new CliToolsCatalogPanel(cliToolsCatalog, ctx, cliToolsSettings.preferImmutable,
                     dataRootPath, () { reloadCliToolsCatalogAsync(false); });
         }
-        static immutable const(char)[][] tabs = ["Installed", "Catalog"];
+        string helpersTab = "Helpers";
+        if (helpersAttention > 0)
+            helpersTab ~= " (" ~ to!string(helpersAttention) ~ ")";
+        const(char)[][] tabs = ["Installed", "All tools", helpersTab];
         Widget body;
-        if (toolsLoad == Load.failed)
+        if (toolsTab == 2)
+        {
+            // Helpers do not depend on the CLI catalog load.
+            if (helpersPanel is null)
+            {
+                helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
+                helpersPanel.refresh();
+            }
+            body = helpersPanel.build();
+        }
+        else if (toolsLoad == Load.failed)
             body = Alert("Could not load tools", toolsError.length ? toolsError : "See the log for details.", AlertVariant.warning);
         else if (toolsLoad != Load.ready)
             body = LongCol([
@@ -2312,8 +2344,8 @@ class DevCenterApp
             ], 10);
         else
             body = toolsTab == 0 ? toolDashboard.build() : cliCatalogPanel.build();
-        return Col(PageHeader("Tool Status Overview", ctxText),
-            WideRow(Chips(cast(const(char)[][]) tabs, toolsTab, (size_t i) @trusted { toolsTab = i; uiRebuild(); }),
+        return Col(PageHeader("Tools", ctxText),
+            WideRow(Chips(tabs, toolsTab, (size_t i) @trusted { toolsTab = i; uiRebuild(); }),
                 Spacer(), Btn("Refresh catalog", () @trusted { reloadCliToolsCatalogAsync(true); }, ButtonVariant.secondary,
                     toolsLoad == Load.loading)),
             body).spacing(12);
@@ -3182,6 +3214,7 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snapSettings("vibrato_settings_light_100.png", SettingsTopic.updates, false);
     snapSettings("vibrato_settings_dark_100.png", SettingsTopic.updates, true);
     snapSettings("vibrato_settings_search_light_100.png", SettingsTopic.workspace, false, "font");
+
     return 0;
 }
 

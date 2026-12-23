@@ -48,6 +48,43 @@ struct WindowsPathSetupStatus
     string lastAttemptIso;
     string lastError;
     WindowsPathWarning[] warnings;
+    // Fields added by explorer-path-fix (pathman agent/shell-path-fix, 4f4dce2).
+    bool hookDllPresent = false;
+    uint explorerPid = 0;
+    uint firstTrayPid = 0;
+    string firstTrayProcess;
+    bool alternativeShellTray = false;
+    AlternativeShellStatus[] shells;
+}
+
+/// One running rustyfiles / Arke process from explorer-path-fix shells --json (read-only).
+struct AlternativeShellStatus
+{
+    string target;
+    uint pid;
+    bool hookLoaded;
+    long pathLength = -1;
+    long registryPathLength;
+    bool pathMatchesRegistry;
+}
+
+/// Prefer the explorer-path-fix build that reports the new shell fields when it is present,
+/// otherwise the one on PATH. Only read-only commands are run.
+private string explorerPathFixForStatus()
+{
+    string codeRoot = environment.get("CODE_ROOT", "Z:/code");
+    string newer = buildPath(codeRoot, "github.com", "dev-centr", ".worktrees", "pathman-shell-path-fix",
+        "explorer-fix", "bin", "explorer-path-fix.exe");
+    if (exists(newer))
+        return newer;
+    return "explorer-path-fix";
+}
+
+private long jsonLong(JSONValue v)
+{
+    if (v.type == JSONType.integer)
+        return v.integer;
+    return -1;
 }
 
 /// Location of DevCentr's persisted resumable machine-setup state file.
@@ -138,7 +175,8 @@ WindowsPathSetupStatus probeWindowsPathSetup(string statePathOverride = "")
         bool parsedFromCli = false;
         try
         {
-            auto r = execute(["explorer-path-fix", "status", "--json"], null, Config.suppressConsole);
+            const exe = explorerPathFixForStatus();
+            auto r = execute([exe, "status", "--json"], null, Config.suppressConsole);
             if (r.status == 0 && r.output.strip.length > 0)
             {
                 auto j = parseJSON(r.output);
@@ -149,6 +187,39 @@ WindowsPathSetupStatus probeWindowsPathSetup(string statePathOverride = "")
                 st.droppedUserEntries = cast(size_t) j["droppedUserEntries"].integer;
                 st.hookActive = j["hookActive"].type == JSONType.true_;
                 st.logonTaskInstalled = j["logonTaskInstalled"].type == JSONType.true_;
+                if ("hookDllPresent" in j)
+                    st.hookDllPresent = j["hookDllPresent"].type == JSONType.true_;
+                if ("explorerPid" in j)
+                    st.explorerPid = cast(uint) jsonLong(j["explorerPid"]);
+                if ("firstTrayPid" in j)
+                    st.firstTrayPid = cast(uint) jsonLong(j["firstTrayPid"]);
+                if ("firstTrayProcess" in j && j["firstTrayProcess"].type == JSONType.string)
+                    st.firstTrayProcess = j["firstTrayProcess"].str;
+                if ("alternativeShellTray" in j)
+                    st.alternativeShellTray = j["alternativeShellTray"].type == JSONType.true_;
+                try
+                {
+                    auto rs = execute([exe, "shells", "--json"], null, Config.suppressConsole);
+                    if (rs.status == 0 && rs.output.strip.length > 0 && rs.output.strip[0] == '{')
+                    {
+                        auto sj = parseJSON(rs.output);
+                        if ("processes" in sj && sj["processes"].type == JSONType.array)
+                            foreach (pj; sj["processes"].array)
+                            {
+                                AlternativeShellStatus a;
+                                if ("target" in pj) a.target = pj["target"].str;
+                                if ("pid" in pj) a.pid = cast(uint) jsonLong(pj["pid"]);
+                                if ("hookLoaded" in pj) a.hookLoaded = pj["hookLoaded"].type == JSONType.true_;
+                                if ("pathLength" in pj) a.pathLength = jsonLong(pj["pathLength"]);
+                                if ("registryPathLength" in pj) a.registryPathLength = jsonLong(pj["registryPathLength"]);
+                                if ("pathMatchesRegistry" in pj) a.pathMatchesRegistry = pj["pathMatchesRegistry"].type == JSONType.true_;
+                                st.shells ~= a;
+                            }
+                    }
+                }
+                catch (Exception)
+                {
+                }
                 if ("compatibility" in j && j["compatibility"].type == JSONType.object)
                 {
                     auto c = j["compatibility"];
