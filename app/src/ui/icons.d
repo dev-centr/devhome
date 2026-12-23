@@ -311,7 +311,7 @@ string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
 
 /// Sidebar row: crisp multi-slot vector icon + label + optional external-link glyph.
 Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, ClickHandler onClick,
-    bool isExternal = false) @trusted
+    bool isExternal = false, string focusKeyOverride = null) @trusted
 {
     Widget[] children = [
         VectorIcon(pageIcon(pageIndex), 16),
@@ -320,7 +320,7 @@ Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, Click
     if (isExternal)
         children ~= VectorIcon(lucideExternalLink(), 13);
     auto row = HStack(children).spacing(8).paddingXY(8, 6).alignItems(AlignItems.Center)
-        .width(Length.percent(100)).focusable().focusKey(sidebarFocusKey(pageIndex)).onClick(onClick);
+        .width(Length.percent(100)).focusable().focusKey(focusKeyOverride.length ? focusKeyOverride : sidebarFocusKey(pageIndex)).onClick(onClick);
     return hintSurface(row, selected ? SurfaceRole.listRowSelected : SurfaceRole.listRow, false, 6);
 }
 

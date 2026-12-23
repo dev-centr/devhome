@@ -45,6 +45,7 @@ import modules.infra.logging : initDevCenterLogging, logInfo, logWarning, logErr
 import modules.infra.ui : InfraDiscoveryPanel, openUrlInBrowser;
 import modules.infra.self_update;
 import modules.infra.os_open : launchDetached;
+import modules.infra.projects_launch : launchProjectsApp;
 import modules.infra.console_attach : attachParentConsoleIfAny;
 import modules.infra.ui_probe : VibratoProbeBridge, VibratoProbeHost, uiRemoteControlEnabled, uiTestProbeEnabled;
 import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
@@ -765,6 +766,20 @@ class DevCenterApp
             logWarning("Failed to launch standalone FontBrowser: " ~ ex.msg);
             return false;
         }
+    }
+
+    /// Launch the separate DevCentr Projects app (selecting the current repository when there is one).
+    /// When it is not installed, fall back to the built-in project browser.
+    void openProjectsApp() @trusted
+    {
+        string err;
+        if (launchProjectsApp(codeRoot, selectedRepoPath, err))
+        {
+            logInfo("Launched DevCentr Projects");
+            return;
+        }
+        logWarning(err ~ "; opening the built-in project browser instead.");
+        showPage(Page.browse);
     }
 
     void openFontBrowserWindow() @trusted
@@ -1586,6 +1601,7 @@ class DevCenterApp
         auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
         auto pinnedFooter = VStack(
             Separator(),
+            sidebarNavRow(1, "Projects", false, () @trusted { openProjectsApp(); }, true, "nav:projects-app"),
             sidebarNavRow(19, "UniConfig", false, () @trusted { openUniConfigHome(); }, true),
             sidebarNavRow(18, "Settings", false, () @trusted { openSettingsWindow(); }, true)
         ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -1893,7 +1909,8 @@ class DevCenterApp
         return "home:card:" ~ to!string(target);
     }
 
-    private Widget homeCard(string title, string body, size_t target, float wrapW, bool external = false)
+    private Widget homeCard(string title, string body, size_t target, float wrapW, bool external = false,
+        ClickHandler customClick = null)
     {
         Widget[] titleKids = [Label(title, LabelStyle.headline)];
         if (external)
@@ -1921,7 +1938,7 @@ class DevCenterApp
             .focusable()
             .focusKey(homeCardFocusKey(target))
             .cursor(CursorShape.Pointer)
-            .onClick(makeHomeCardClick(target))
+            .onClick(customClick !is null ? customClick : makeHomeCardClick(target))
         );
         return hintSurface(inner, SurfaceRole.card, true);
     }
@@ -1953,6 +1970,8 @@ class DevCenterApp
         const cardColW = twoCol ? (w - 16f) * 0.5f : w;
         const cardWrapW = cardColW > 80f ? cardColW - 44f : 80f;
         Widget[] cards = [
+            homeCard("Open DevCentr Projects", "The separate Projects app: navigation tree, project content, and a context sidebar with automatic analysis.", Page.browse, cardWrapW, true,
+                () @trusted { openProjectsApp(); }),
             homeCard("Open Project Browser", "Explore templates, discover local projects, and manage your workspace.", Page.browse, cardWrapW),
             homeCard("Inspect Tools", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
             homeCard("Browse Workflow Templates", "Browse full workflow files to copy. Not GitHub Marketplace actions — real templates.", Page.workflows, cardWrapW),
