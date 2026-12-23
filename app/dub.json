@@ -14,8 +14,8 @@
             "repository": "git+https://github.com/dev-centr/app-essentials.git",
             "version": "ea359818b357652d000018c0b19161c1534e892d"
         },
-        "dui": "~>0.1.20",
-        "dew": "~>0.1.22",
+        "dui": "~>0.1.23",
+        "dew": "~>0.1.23",
         "uniconfig-core": {
             "repository": "git+https://github.com/dev-centr/uniconfig-core.git",
             "version": "93a65883cbf015a284612de52ca42ef8eb00e6bd"

@@ -1,6 +1,6 @@
 installer {
     name "DevCentr Vibrato"
-    version "0.3.7"
+    version "0.3.8"
     id "org.devcentr.Vibrato"
     publisher "DevCentr"
     description "Development Orchestration Suite"

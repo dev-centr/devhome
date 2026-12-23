@@ -1,5 +1,11 @@
 = Changelog
 
+== 2026-12-23 (0.3.8)
+
+=== Update dew and dui to 0.1.23
+
+* Updated `dew` (`~>0.1.23`) and `dui` (`~>0.1.23`) to pick up layout centering, theme/paint refinements, waveform/grid/media widgets, and high-contrast meter tracks.
+
 == 2026-12-20 (0.3.7)
 
 === Glassy layered card backgrounds, DUI Engine Defaults, UniConfig & standalone Font Browser IPC
