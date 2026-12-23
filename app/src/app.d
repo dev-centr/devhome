@@ -128,7 +128,7 @@ enum Page : size_t
 }
 
 immutable string[] pageLabels = [
-    "Home", "Browse Projects", "Project Analysis", "Tools", "Helpers", "Workflow templates", "Infra",
+    "Overview", "Browse Projects", "Project Analysis", "Tools", "Helpers", "Workflow templates", "Infra",
     "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions",
     "Fonts", "Chat Search", "Scripting & Resample", "Storage",
 ];
@@ -465,7 +465,7 @@ class DevCenterApp
                 if (s.updateStatus == "error")
                     uiMessage("Check for Updates", s.statusMessage.length ? s.statusMessage : err);
                 else if (s.updateStatus == "up_to_date")
-                    uiMessage("Check for Updates", "DevCentr Vibrato v" ~ s.currentVersion ~ " is the latest release.");
+                    uiMessage("Check for Updates", "DevCentr Home v" ~ s.currentVersion ~ " is the latest release.");
                 else if (s.updateStatus == "update_available" || s.updateStatus == "managed_externally")
                     promptAndApplyUpdate();
             }
@@ -487,7 +487,7 @@ class DevCenterApp
         if (snap.updateStatus == "managed_externally")
         {
             if (snap.managedCommand.length && uiConfirm("Update available",
-                    "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (running v"
+                    "DevCentr Home v" ~ snap.latestVersion ~ " is available (running v"
                     ~ snap.currentVersion ~ ").\n\nManaged by " ~ snap.installChannel
                     ~ ". Run upgrade command now?\n" ~ snap.managedCommand))
             {
@@ -501,13 +501,13 @@ class DevCenterApp
         if (!snap.canApply)
         {
             if (snap.releaseNotesUrl.length && uiConfirm("Update available",
-                    "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available. Open the release page?"))
+                    "DevCentr Home v" ~ snap.latestVersion ~ " is available. Open the release page?"))
                 openUrlInBrowser(snap.releaseNotesUrl);
             return;
         }
         if (!uiConfirm("Update available",
-                "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (running v"
-                ~ snap.currentVersion ~ ").\n\nDownload, verify SHA-256, and run the installer now?\nVibrato will quit so the installer can replace its files."))
+                "DevCentr Home v" ~ snap.latestVersion ~ " is available (running v"
+                ~ snap.currentVersion ~ ").\n\nDownload, verify SHA-256, and run the installer now?\nDevCentr Home will quit so the installer can replace its files."))
             return;
         installUpdateAsync();
     }
@@ -529,7 +529,7 @@ class DevCenterApp
     {
         initEssentials();
         auto snap = essentials.snapshot();
-        string body = "DevCentr Vibrato v" ~ snap.currentVersion
+        string body = "DevCentr Home v" ~ snap.currentVersion
             ~ "\nChannel: " ~ snap.installChannel
             ~ "\nPolicy: " ~ snap.updatePolicy
             ~ "\nUpdate status: " ~ snap.statusMessage
@@ -537,7 +537,7 @@ class DevCenterApp
             ~ "\n\nDocs: https://docs.devcentr.org"
             ~ "\nReleases: " ~ releasesPageUrl
             ~ "\nLog: " ~ snap.logFilePath;
-        uiMessage("About DevCentr Vibrato", body);
+        uiMessage("About DevCentr Home", body);
     }
 
     void openHelp()
@@ -565,7 +565,7 @@ class DevCenterApp
 
     void initNavigation()
     {
-        nav.initRoot(Page.home, "Home");
+        nav.initRoot(Page.home, "Overview");
         nav.attach(app, (Page target) @trusted {
             openPageInternal(target, false);
         });
@@ -628,8 +628,8 @@ class DevCenterApp
                 }
             }
             registerAppConfig(AppConfigEntry(
-                "org.devcentr.vibrato",
-                "DevCentr Vibrato",
+                "org.devcentr.devhome",
+                "DevCentr Home",
                 "Workspace orchestration suite settings (ui-settings.json)",
                 settingsPath,
                 schemaPath,
@@ -1109,21 +1109,21 @@ class DevCenterApp
 
     void installSelfInteractive()
     {
-        if (!uiConfirm("Install DevCentr Vibrato", "Install DevCentr Vibrato for this user?\n\nFiles are copied to:\n"
+        if (!uiConfirm("Install DevCentr Home", "Install DevCentr Home for this user?\n\nFiles are copied to:\n"
                 ~ installDir() ~ "\n\nand a Start Menu shortcut is added."))
             return;
         string err, exe;
         runAsync("install-self", () { exe = installSelf(err); }, (string e) {
             if (!exe.length)
             {
-                uiMessage("Install DevCentr Vibrato", "Install failed: " ~ (err.length ? err : e));
+                uiMessage("Install DevCentr Home", "Install failed: " ~ (err.length ? err : e));
                 return;
             }
             installed = true;
-            auto msg = "DevCentr Vibrato is installed at:\n" ~ exe;
+            auto msg = "DevCentr Home is installed at:\n" ~ exe;
             if (err.length)
                 msg ~= "\n\nNote: " ~ err;
-            if (uiConfirm("Install DevCentr Vibrato", msg ~ "\n\nLaunch the installed copy now?"))
+            if (uiConfirm("Install DevCentr Home", msg ~ "\n\nLaunch the installed copy now?"))
                 launchDetached([exe], dirName(exe));
         });
     }
@@ -1140,10 +1140,10 @@ class DevCenterApp
     private string[] crumbsForPage(Page p)
     {
         if (p == Page.home)
-            return ["Home"];
+            return ["Overview"];
         if (p == Page.browse && selectedRepoPath.length)
-            return ["Home", pageLabels[p], baseName(selectedRepoPath)];
-        return ["Home", p < pageLabels.length ? pageLabels[p] : "Page"];
+            return ["Overview", pageLabels[p], baseName(selectedRepoPath)];
+        return ["Overview", p < pageLabels.length ? pageLabels[p] : "Page"];
     }
 
     private void openPageInternal(Page target, bool recordHistory)
@@ -1398,10 +1398,10 @@ class DevCenterApp
             logError("UI build failed: " ~ e.msg ~ "\n" ~ e.info.toString());
             beginKitBuild(app.theme.current, uiViewportWidth() - modalHorizontalInsetPx);
             return VStack(
-                Label("DevCentr Vibrato hit an error while drawing this screen.", LabelStyle.title2),
+                Label("DevCentr Home hit an error while drawing this screen.", LabelStyle.title2),
                 Muted(e.msg),
                 Muted("Details are in " ~ currentLogPath()),
-                Row(PrimaryBtn("Go Home", () @trusted { page = Page.home; uiRebuild(); }))
+                Row(PrimaryBtn("Go to Overview", () @trusted { page = Page.home; uiRebuild(); }))
             ).spacing(12).padding(pagePaddingPx).width(Length.percent(100)).height(Length.percent(100));
         }
     }
@@ -1455,7 +1455,7 @@ class DevCenterApp
         const bool hasUpdate = snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally";
         if (hasUpdate)
             main ~= hintSurface(HStack(
-                Label("DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
+                Label("DevCentr Home v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
                 Spacer(),
                 PrimaryBtn("Update…", () @trusted { promptAndApplyUpdate(); }),
                 Btn("Release notes", () @trusted {
@@ -1516,7 +1516,7 @@ class DevCenterApp
         const vw = uiViewportWidth();
         Widget[] leftKids = [
             VectorIcon(&iconVibratoMark, 18),
-            Label(vw < 780f ? "Vibrato" : "DevCentr Vibrato", LabelStyle.title3),
+            Label(vw < 780f ? "DevCentr" : "DevCentr Home", LabelStyle.title3),
         ];
         Widget[] rightKids;
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
@@ -1525,10 +1525,10 @@ class DevCenterApp
         version (Windows)
         {
             if (!installed)
-                rightKids ~= StyledButton(vw < 820f ? "Install" : "Install Vibrato", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
+                rightKids ~= StyledButton(vw < 820f ? "Install" : "Install DevCentr Home", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
         }
         if (vw >= 980f)
-            rightKids ~= Btn("Home", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
+            rightKids ~= Btn("Overview", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
         if (vw >= 860f)
         {
             rightKids ~= Btn("AI Config", () @trusted { showAIConfigDialog(selectedRepoPath); }, ButtonVariant.plain);
@@ -1668,7 +1668,7 @@ class DevCenterApp
         const float zoomW = showZoom ? linkW(zoomText) + rightGap : 0f;
 
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
-        const string rightFull = snap.statusMessage.length ? snap.statusMessage : ("DevCentr Vibrato v" ~ vibratoVersion);
+        const string rightFull = snap.statusMessage.length ? snap.statusMessage : ("DevCentr Home v" ~ vibratoVersion);
         const string rightShort = "v" ~ vibratoVersion;
 
         const float crLabelW = linkW(crLabel);
@@ -2029,7 +2029,7 @@ class DevCenterApp
         }
         else
             rows = cards;
-        return Col(PageHeader("Welcome to DevCentr Vibrato", "Pick an area to start. Everything is also available in the sidebar."),
+        return Col(PageHeader("Welcome to DevCentr Home", "Pick an area to start. Everything is also available in the sidebar."),
             VStack(rows).spacing(16).alignItems(AlignItems.Stretch).width(Length.percent(100))).spacing(20);
     }
 
@@ -2619,7 +2619,7 @@ private void reportFatal(string what, string detail) nothrow
             import std.utf : toUTF16z;
 
             auto msg = what ~ "\n\n" ~ detail ~ "\n\nLog: " ~ currentLogPath();
-            MessageBoxW(null, msg.toUTF16z, "DevCentr Vibrato"w.ptr, MB_OK | MB_ICONERROR);
+            MessageBoxW(null, msg.toUTF16z, "DevCentr Home"w.ptr, MB_OK | MB_ICONERROR);
         }
         catch (Exception)
         {
@@ -2646,7 +2646,7 @@ int main(string[] args)
     {
         // Logging is best-effort; keep going.
     }
-    logInfo("DevCentr Vibrato " ~ vibratoVersion ~ " starting: " ~ to!string(args));
+    logInfo("DevCentr Home " ~ vibratoVersion ~ " starting: " ~ to!string(args));
     version (Windows)
     {
         // Let devcentr:// deep links (e.g. from Pathman GUI) reach this install.
@@ -2687,7 +2687,7 @@ int main(string[] args)
             }
             return 1;
         }
-        reportFatal("DevCentr Vibrato failed to start", t.msg ~ "\n" ~ t.info.toString());
+        reportFatal("DevCentr Home failed to start", t.msg ~ "\n" ~ t.info.toString());
         return 1;
     }
 }
@@ -2737,7 +2737,7 @@ private int runApp(string[] args)
     {
         import std.stdio : writeln;
 
-        writeln("DevCentr Vibrato ", vibratoVersion);
+        writeln("DevCentr Home ", vibratoVersion);
         return 0;
     }
     if (args.canFind("--self-test"))
@@ -2779,7 +2779,7 @@ private int runApp(string[] args)
             singleGuard = acquireVibratoSingleInstance(launchPayload);
             if (singleGuard.alreadyRunning)
             {
-                logInfo("DevCentr Vibrato is already running; activated existing window.");
+                logInfo("DevCentr Home is already running; activated existing window.");
                 return 0;
             }
         }
@@ -2891,10 +2891,10 @@ private int runApp(string[] args)
             if (dc.fontBrowserWin !is null)
                 dc.fontBrowserWin.close();
         };
-        const title = specialized ? specializedModeTitle(la) : "DevCentr Vibrato";
+        const title = specialized ? specializedModeTitle(la) : "DevCentr Home";
         if (!dc.host.create(title, specialized ? 760 : 1280, specialized ? 620 : 820, WindowChromeMode.rimless))
         {
-            reportFatal("DevCentr Vibrato could not create its window", "See the log for the Win32 error.");
+            reportFatal("DevCentr Home could not create its window", "See the log for the Win32 error.");
             return 1;
         }
         dc.host.themeChanged(dc.isDark);
@@ -2915,11 +2915,11 @@ private int runApp(string[] args)
                     auto bridge = makeVibratoProbeBridge(dc, true);
                     dc.probeHost = new VibratoProbeHost(bridge.makeService());
                     const bound = dc.probeHost.start(probeUri);
-                    logInfo("Vibrato UI probe listening on " ~ bound);
+                    logInfo("DevCentr Home UI probe listening on " ~ bound);
                 }
                 catch (Exception ex)
                 {
-                    logWarning("Failed to start Vibrato UI probe on " ~ probeUri ~ ": " ~ ex.msg);
+                    logWarning("Failed to start DevCentr Home UI probe on " ~ probeUri ~ ": " ~ ex.msg);
                 }
             }
             else
@@ -3308,7 +3308,7 @@ private int benchmarkCli(DevCenterApp dc) @trusted
     {
         auto winHost = new Win32Host(&dc.app);
         setUiHost(winHost);
-        if (winHost.create("Vibrato Bench", 1280, 820, WindowChromeMode.rimless))
+        if (winHost.create("DevCentr Home Bench", 1280, 820, WindowChromeMode.rimless))
         {
             dc.app.scrollbars.smoothWheelEnabled = false;
             dc.app.dew.resize(1280, 820);
@@ -3447,7 +3447,7 @@ private int selfTest(DevCenterApp dc)
             writeln("      (", uiPendingTasks(), " background task(s) still running)");
     }
 
-    writeln("DevCentr Vibrato ", vibratoVersion, " self-test (headless, 1280x820)");
+    writeln("DevCentr Home ", vibratoVersion, " self-test (headless, 1280x820)");
     foreach (p; 0 .. pageLabels.length)
     {
         dc.showPage(p);
@@ -3530,11 +3530,11 @@ private int selfTest(DevCenterApp dc)
 
     // Theme switch.
     dc.applyTheme(!dc.isDark, false);
-    render("Home (theme toggled)");
+    render("Overview (theme toggled)");
     dc.applyTheme(!dc.isDark, false);
 
     // Feedback modal with pre-captured screenshot.
-    showFeedbackModal(dc.dataRootPath, "Home");
+    showFeedbackModal(dc.dataRootPath, "Overview");
     render("Dialog Feedback (with screenshot)");
     while (topModal() !is null)
         closeModal();
@@ -3952,7 +3952,7 @@ private VibratoProbeBridge* makeVibratoProbeBridge(DevCenterApp dc, bool marshal
 {
     auto bridge = new VibratoProbeBridge();
     bridge.app = &dc.app;
-    bridge.appTitle = "DevCentr Vibrato";
+    bridge.appTitle = "DevCentr Home";
     bridge.appVersion = vibratoVersion;
     bridge.marshalToUiThread = marshalToUiThread;
     bridge.getThemeMode = () @safe => dc.isDark ? "dark" : "light";
@@ -4014,7 +4014,7 @@ private void runProbeRegressionChecks() @trusted
 
     ProbePingResponse pingResp;
     assert(client.ping(pingResp).isOk);
-    assert(pingResp.appTitle == "DevCentr Vibrato");
+    assert(pingResp.appTitle == "DevCentr Home");
     static if (uiTestProbeEnabled)
         assert(pingResp.testProbeEnabled);
 
@@ -4067,8 +4067,8 @@ private void runProbeRegressionChecks() @trusted
             auto pipeClient = new UiProbeClient(tr);
             ProbePingResponse pp;
             auto ppRes = pipeClient.ping(pp);
-            assert(ppRes.isOk, "Vibrato pipe ping failed: " ~ ppRes.message);
-            assert(pp.appTitle == "DevCentr Vibrato");
+            assert(ppRes.isOk, "DevCentr Home pipe ping failed: " ~ ppRes.message);
+            assert(pp.appTitle == "DevCentr Home");
         }
     }
 }

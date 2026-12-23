@@ -237,6 +237,7 @@ const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
         &iconProjects,   // browse
         &iconAnalysis,   // project
         &iconTools,      // tools
+        &iconHelpers,    // helpers
         &iconWorkflows,  // workflows
         &iconInfra,      // infra
         &iconInstall,    // install
@@ -246,7 +247,6 @@ const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
         &iconTasks,      // tasks
         &iconRules,      // rules
         &iconExtensions, // extensions
-        &iconHelpers,    // helpers
         &iconFonts,      // fonts
         &iconAnalysis,   // chatSearch
         null,            // scripting
@@ -268,16 +268,16 @@ const(IconGlyph)* pageFeatureIcon(size_t pageIndex) @trusted
     case 1: return lucideLayers();
     case 2: return lucideBookOpen();
     case 3: return lucideWrench();
-    case 4: return lucideTerminal();
-    case 5: return lucideGlobe();
-    case 6: return lucidePlus();
-    case 7: return lucideSlidersHorizontal();
-    case 8: return lucideTerminal();
-    case 9: return lucideCode();
-    case 10: return lucideListTodo();
-    case 11: return lucideShield();
-    case 12: return lucideLayers();
-    case 13: return lucideBug();
+    case 4: return lucideBug();
+    case 5: return lucideTerminal();
+    case 6: return lucideGlobe();
+    case 7: return lucidePlus();
+    case 8: return lucideSlidersHorizontal();
+    case 9: return lucideTerminal();
+    case 10: return lucideCode();
+    case 11: return lucideListTodo();
+    case 12: return lucideShield();
+    case 13: return lucideLayers();
     case 14: return lucideType();
     case 15: return lucideMessageSquare();
     case 16: return lucideCpu();
@@ -301,6 +301,7 @@ string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
         "nav:browse",
         "nav:project",
         "nav:tools",
+        "nav:helpers",
         "nav:workflows",
         "nav:infra",
         "nav:install",
@@ -310,7 +311,6 @@ string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
         "nav:tasks",
         "nav:rules",
         "nav:extensions",
-        "nav:helpers",
         "nav:fonts",
         "nav:chatSearch",
         "nav:scripting",
@@ -346,7 +346,8 @@ unittest
         assert((k in seen) is null, "Duplicate sidebarFocusKey");
         seen[k] = true;
     }
-    assert(sidebarFocusKey(5) == "nav:infra");
+    assert(sidebarFocusKey(4) == "nav:helpers");
+    assert(sidebarFocusKey(6) == "nav:infra");
     assert(sidebarFocusKey(3) == "nav:tools");
     assert(sidebarFocusKey(17) == "nav:storage");
     assert(sidebarFocusKey(18) == "nav:settings");

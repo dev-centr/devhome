@@ -1,8 +1,8 @@
 {
-	"name": "devcentr-vibrato",
-	"description": "DevCentr Vibrato monorepo root - builds the app under app/",
+	"name": "devcentr-devhome",
+	"description": "DevCentr Home monorepo root - builds the app under app/",
 	"targetType": "none",
 	"dependencies": {
-		"vibrato": { "path": "app" }
+		"devhome": { "path": "app" }
 	}
 }

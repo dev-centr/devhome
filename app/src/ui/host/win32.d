@@ -201,13 +201,15 @@ SingleInstanceGuard acquireVibratoSingleInstance(string launchPayload = null,
     return g;
 }
 
-/// Prefer packaged / checkout `vibrato.ico`, then PE resource 1, then stock app icon.
+/// Prefer packaged / checkout `devhome.ico` or `vibrato.ico`, then PE resource 1, then stock app icon.
 private HICON loadAppIcon(HINSTANCE hInst) @trusted nothrow
 {
     try
     {
         const exeDir = dirName(thisExePath());
         foreach (cand; [
+            buildPath(exeDir, "devhome.ico"),
+            buildPath(exeDir, "assets", "icons", "devhome.ico"),
             buildPath(exeDir, "vibrato.ico"),
             buildPath(exeDir, "assets", "icons", "vibrato.ico"),
         ])

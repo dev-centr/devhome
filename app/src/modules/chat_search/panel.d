@@ -176,7 +176,7 @@ class ChatSearchPanel
             );
         }
         if (!leftRows.length)
-            leftRows ~= Muted("Enter a query and click Search (e.g. vibrato mismatch button cog).", leftWrap);
+            leftRows ~= Muted("Enter a query and click Search (e.g. devcentr mismatch button cog).", leftWrap);
 
         Widget[] detailKids;
         const detailWrap = max(200f, cw * 0.54f - 48f);
@@ -203,7 +203,7 @@ class ChatSearchPanel
         }
 
         auto topControls = WideRow(
-            VStack(Field(&query, "Search all agent chats (vibrato mismatch, button cog, themes)…",
+            VStack(Field(&query, "Search all agent chats (devcentr mismatch, button cog, themes)…",
                 () @trusted { searchAsync(); }))
                 .flexGrow(1).alignItems(AlignItems.Stretch),
             PrimaryBtn(loading ? "Working…" : "Search", () @trusted { searchAsync(); }),

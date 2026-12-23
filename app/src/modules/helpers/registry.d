@@ -108,7 +108,7 @@ SystemCondition[] collectSystemConditions()
             SystemCondition sc;
             sc.id = "workspace-disk-space";
             sc.title = "Workspace Drive & Build Cache Pressure";
-            sc.fallbackAction = "Open Vibrato Storage to inspect ecosystem build caches, stale worktrees, legacy package stores, and Recycle Bin.";
+            sc.fallbackAction = "Open DevCentr Home Storage to inspect ecosystem build caches, stale worktrees, legacy package stores, and Recycle Bin.";
             sc.docsUrl = "https://docs.devcentr.org/";
 
             if (vol.severity == StorageSeverity.critical || (storageThresholds.warningsEnabled && cached.criticalCount > 0))
@@ -135,7 +135,7 @@ SystemCondition[] collectSystemConditions()
             }
             else
             {
-                sc.summary = format("Drive %s is %.1f%% full (%s free of %s). Run a Vibrato Storage scan for ecosystem breakdown.",
+                sc.summary = format("Drive %s is %.1f%% full (%s free of %s). Run a DevCentr Home Storage scan for ecosystem breakdown.",
                     vol.volumeRoot, vol.usedPercent, formatBytes(vol.freeBytes), formatBytes(vol.totalBytes));
             }
             sc.detail = format("Thresholds: drive warn >= %u%% / crit >= %u%%, stale artifacts >= %s & idle >= %ud.",
@@ -271,7 +271,7 @@ private HelperEntry probeEncodingGuardHelper()
     );
     h.shortDescription = "Global git pre-commit guard that blocks double-encoded UTF-8 mojibake from Windows PowerShell 5.1 writes.";
     h.docsUrl = "https://docs.devcentr.org/";
-    h.issueRepoUrl = "https://github.com/dev-centr/vibrato";
+    h.issueRepoUrl = "https://github.com/dev-centr/devhome";
 
     try
     {

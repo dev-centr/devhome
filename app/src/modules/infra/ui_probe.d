@@ -28,7 +28,7 @@ struct VibratoProbeBridge
     @probeAnchor("settings.window") static immutable string anchorSettingsWindow = "settings.window";
 
     DuiApp* app;
-    string appTitle = "DevCentr Vibrato";
+    string appTitle = "DevCentr Home";
     string appVersion = "";
     string delegate() @safe getThemeMode;
     void delegate(bool dark) @trusted setDarkMode;
@@ -374,7 +374,7 @@ class VibratoProbeHost
         stop();
         const uri = parseEndpointUri(rawUri);
         if (!uri.valid)
-            throw new Exception("Invalid Vibrato probe URI: " ~ rawUri);
+            throw new Exception("Invalid DevCentr Home probe URI: " ~ rawUri);
 
         if (uri.kind == TransportKind.mem)
         {

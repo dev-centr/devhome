@@ -44,15 +44,15 @@ string specializedModeTitle(LaunchArgs la)
     switch (la.mode)
     {
     case "new-project":
-        return "DevCentr Vibrato — New Project";
+        return "DevCentr Home — New Project";
     case "emit-ci":
-        return "DevCentr Vibrato — New Installer CI pipeline";
+        return "DevCentr Home — New Installer CI pipeline";
     case "new-installer":
-        return "DevCentr Vibrato — New Installer Project";
+        return "DevCentr Home — New Installer Project";
     case "inplace-path":
-        return "DevCentr Vibrato — Install in-place";
+        return "DevCentr Home — Install in-place";
     default:
-        return "DevCentr Vibrato — New File";
+        return "DevCentr Home — New File";
     }
 }
 

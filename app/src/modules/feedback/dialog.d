@@ -55,7 +55,7 @@ private final class FeedbackModal : Modal
             if (!exists(dir))
                 mkdirRecurse(dir);
             auto st = Clock.currTime();
-            auto name = format("vibrato-%04d%02d%02d-%02d%02d%02d.png",
+            auto name = format("devhome-%04d%02d%02d-%02d%02d%02d.png",
                 st.year, cast(int) st.month, st.day, st.hour, st.minute, st.second);
             savedPath = buildPath(dir, name);
             write(savedPath, pngBytes);
@@ -124,10 +124,10 @@ private final class FeedbackModal : Modal
 
         if (hasShot)
             uiCopyScreenshotToClipboard(rgba, imgW, imgH);
-        const title = summary.value.length ? summary.value : "[Feedback] Vibrato " ~ vibratoVersion;
+        const title = summary.value.length ? summary.value : "[Feedback] DevCentr Home " ~ vibratoVersion;
         string bodyText = details.value.length ? details.value ~ "\n\n" : "";
         bodyText ~= "---\n"
-            ~ "**App:** DevCentr Vibrato " ~ vibratoVersion ~ "\n"
+            ~ "**App:** DevCentr Home " ~ vibratoVersion ~ "\n"
             ~ "**Screen:** " ~ currentRoute ~ "\n"
             ~ "**Log:** `" ~ currentLogPath() ~ "`\n";
         if (hasShot)
@@ -141,7 +141,7 @@ private final class FeedbackModal : Modal
 
 /// Capture the current window framebuffer FIRST, then push the Feedback modal showing it.
 void showFeedbackModal(string dataRoot, string currentRoute,
-    string issueRepoUrl = "https://github.com/dev-centr/vibrato/issues/new")
+    string issueRepoUrl = "https://github.com/dev-centr/devhome/issues/new")
 {
     ubyte[] png, rgba;
     uint w, h;

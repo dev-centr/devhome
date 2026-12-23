@@ -1,14 +1,14 @@
-; DevCentr Vibrato per-user setup. Compile from CI / scripts/package-windows.ps1:
+; DevCentr Home per-user setup. Compile from CI / scripts/package-windows.ps1:
 ;   makensis /DPAYLOAD_DIR=... /DOUT_FILE=... /DPRODUCT_VERSION=... Vibrato.nsi
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 
 !ifndef PRODUCT_NAME
-  !define PRODUCT_NAME "DevCentr Vibrato"
+  !define PRODUCT_NAME "DevCentr Home"
 !endif
 !ifndef PRODUCT_SHORT_NAME
-  !define PRODUCT_SHORT_NAME "Vibrato"
+  !define PRODUCT_SHORT_NAME "DevCentr"
 !endif
 !ifndef PRODUCT_VERSION
   !define PRODUCT_VERSION "0.0.0"
@@ -17,10 +17,10 @@
   !define PRODUCT_PUBLISHER "DevCentr"
 !endif
 !ifndef PAYLOAD_DIR
-  !error "PAYLOAD_DIR must be defined (folder containing Vibrato.exe)"
+  !error "PAYLOAD_DIR must be defined (folder containing DevHome.exe)"
 !endif
 !ifndef OUT_FILE
-  !define OUT_FILE "Vibrato-windows-x64-setup.exe"
+  !define OUT_FILE "DevHome-windows-x64-setup.exe"
 !endif
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
@@ -116,7 +116,7 @@ Function ${PREFIX}IbexLogWrite
   Push $2
   Push $3
   Push $R6
-  StrCpy $0 "[vibrato-setup][$R4] $R5"
+  StrCpy $0 "[devhome-setup][$R4] $R5"
   ${If} $IbexLogPath != ""
     ClearErrors
     FileOpen $R6 $IbexLogPath a
@@ -150,8 +150,8 @@ Function ${PREFIX}IbexLogWrite
 FunctionEnd
 !macroend
 
-!insertmacro DEFINE_VIBRATO_LOG "" "$PROFILE\.dev-center\logs" "vibrato-install.log"
-!insertmacro DEFINE_VIBRATO_LOG "un." "$PROFILE\.dev-center\logs" "vibrato-uninstall.log"
+!insertmacro DEFINE_VIBRATO_LOG "" "$PROFILE\.dev-center\logs" "devhome-install.log"
+!insertmacro DEFINE_VIBRATO_LOG "un." "$PROFILE\.dev-center\logs" "devhome-uninstall.log"
 
 !macro VLOG LEVEL MSG
   Push `${MSG}`
@@ -174,7 +174,7 @@ Section "Install"
   StrCpy $R9 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
   ; Stop running processes launched from $INSTDIR and wait for executable file handles to release.
   System::Call 'Kernel32::SetEnvironmentVariable(t "IBEX_INSTDIR", t "$INSTDIR")'
-  nsExec::ExecToStack /TIMEOUT=30000 `"$R9" -NoProfile -InputFormat None -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$$d=$$env:IBEX_INSTDIR; if ($$d -and (Test-Path -LiteralPath $$d)) { $$p=[IO.Path]::GetFullPath($$d).TrimEnd([char]92)+[char]92; $$procs=@(Get-Process | Where-Object { $$_.Id -ne $$PID -and $$_.Path -and [IO.Path]::GetFullPath($$_.Path).StartsWith($$p,[StringComparison]::OrdinalIgnoreCase) }); if ($$procs.Count -gt 0) { $$procs | Stop-Process -Force -ErrorAction SilentlyContinue; $$procs | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue }; $$exe=Join-Path $$p 'Vibrato.exe'; for ($$i=0; $$i -lt 10 -and (Test-Path -LiteralPath $$exe); $$i++) { try { $$s=[IO.File]::Open($$exe,'Open','ReadWrite','None'); $$s.Close(); break } catch { Start-Sleep -Milliseconds 250 } } }"`
+  nsExec::ExecToStack /TIMEOUT=30000 `"$R9" -NoProfile -InputFormat None -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$$d=$$env:IBEX_INSTDIR; if ($$d -and (Test-Path -LiteralPath $$d)) { $$p=[IO.Path]::GetFullPath($$d).TrimEnd([char]92)+[char]92; $$procs=@(Get-Process | Where-Object { $$_.Id -ne $$PID -and $$_.Path -and [IO.Path]::GetFullPath($$_.Path).StartsWith($$p,[StringComparison]::OrdinalIgnoreCase) }); if ($$procs.Count -gt 0) { $$procs | Stop-Process -Force -ErrorAction SilentlyContinue; $$procs | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue }; $$exe=Join-Path $$p 'DevHome.exe'; for ($$i=0; $$i -lt 10 -and (Test-Path -LiteralPath $$exe); $$i++) { try { $$s=[IO.File]::Open($$exe,'Open','ReadWrite','None'); $$s.Close(); break } catch { Start-Sleep -Milliseconds 250 } } }"`
   Pop $0
   Pop $1
   !insertmacro VLOG "INF" "stop-procs exit=$0"
@@ -185,30 +185,30 @@ Section "Install"
   ${EndIf}
   SetOverwrite on
   SetOutPath "$INSTDIR"
-  ; Safe rename-aside + retry extraction so silent upgrades never skip a locked Vibrato.exe.
-  Delete "$INSTDIR\Vibrato.exe.old"
-  ${If} ${FileExists} "$INSTDIR\Vibrato.exe"
-    Delete "$INSTDIR\Vibrato.exe"
-    ${If} ${FileExists} "$INSTDIR\Vibrato.exe"
-      !insertmacro VLOG "INF" "Vibrato.exe locked; renaming to Vibrato.exe.old"
-      Rename "$INSTDIR\Vibrato.exe" "$INSTDIR\Vibrato.exe.old"
+  ; Safe rename-aside + retry extraction so silent upgrades never skip a locked DevHome.exe.
+  Delete "$INSTDIR\DevHome.exe.old"
+  ${If} ${FileExists} "$INSTDIR\DevHome.exe"
+    Delete "$INSTDIR\DevHome.exe"
+    ${If} ${FileExists} "$INSTDIR\DevHome.exe"
+      !insertmacro VLOG "INF" "DevHome.exe locked; renaming to DevHome.exe.old"
+      Rename "$INSTDIR\DevHome.exe" "$INSTDIR\DevHome.exe.old"
     ${EndIf}
   ${EndIf}
   ClearErrors
-  File "${PAYLOAD_DIR}\Vibrato.exe"
+  File "${PAYLOAD_DIR}\DevHome.exe"
   ${If} ${Errors}
-    !insertmacro VLOG "ERR" "Vibrato.exe write failed; retrying after 1s"
+    !insertmacro VLOG "ERR" "DevHome.exe write failed; retrying after 1s"
     Sleep 1000
     ClearErrors
-    File "${PAYLOAD_DIR}\Vibrato.exe"
+    File "${PAYLOAD_DIR}\DevHome.exe"
   ${EndIf}
   ${If} ${Errors}
-    !insertmacro VLOG "FATAL" "Failed to write Vibrato.exe (file locked); exit=5"
+    !insertmacro VLOG "FATAL" "Failed to write DevHome.exe (file locked); exit=5"
     SetErrorLevel 5
-    Abort "Failed to write Vibrato.exe (file locked)"
+    Abort "Failed to write DevHome.exe (file locked)"
   ${EndIf}
-  Delete /REBOOTOK "$INSTDIR\Vibrato.exe.old"
-  !insertmacro VLOG "INF" "Wrote Vibrato.exe"
+  Delete /REBOOTOK "$INSTDIR\DevHome.exe.old"
+  !insertmacro VLOG "INF" "Wrote DevHome.exe"
   Delete "$INSTDIR\helpersd.exe.old"
   ${If} ${FileExists} "$INSTDIR\helpersd.exe"
     Delete "$INSTDIR\helpersd.exe"
@@ -233,6 +233,7 @@ Section "Install"
   Delete /REBOOTOK "$INSTDIR\helpersd.exe.old"
   !insertmacro VLOG "INF" "Wrote helpersd.exe"
   File /nonfatal "${PAYLOAD_DIR}\update-config.kdl"
+  File /nonfatal "${PAYLOAD_DIR}\devhome.ico"
   File /nonfatal "${PAYLOAD_DIR}\vibrato.ico"
   File /nonfatal "${PAYLOAD_DIR}\LICENSE"
   File /nonfatal "${PAYLOAD_DIR}\fallback-tools.json"
@@ -248,16 +249,22 @@ Section "Install"
   File /nonfatal "${PAYLOAD_DIR}\fonts\*.ttf"
   File /nonfatal "${PAYLOAD_DIR}\fonts\OFL.txt"
   SetOutPath "$INSTDIR"
-  ; Pre-dui builds shipped a FreeType DLL and a dlangui layout file; drop them on upgrade.
+  ; Clean up stale binaries from legacy DevCentr / Vibrato installs on upgrade.
+  Delete "$INSTDIR\DevCentr.exe"
+  Delete "$INSTDIR\Vibrato.exe"
   Delete "$INSTDIR\libfreetype-6.dll"
   RMDir /r "$INSTDIR\ui"
 
-  CreateDirectory "$SMPROGRAMS\${PRODUCT_NAME}"
-  Delete "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"
-  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\Vibrato.exe" "" "$INSTDIR\Vibrato.exe" 0
-  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$INSTDIR\Vibrato.exe", i 0)'
-  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk", i 0)'
-  System::Call 'shell32::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_NAME}", i 0)'
+  ; Remove legacy Start Menu folder/shortcut from DevCentr Vibrato installs.
+  Delete "$SMPROGRAMS\DevCentr Vibrato\DevCentr Vibrato.lnk"
+  RMDir "$SMPROGRAMS\DevCentr Vibrato"
+
+  CreateDirectory "$SMPROGRAMS\${PRODUCT_SHORT_NAME}"
+  Delete "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk" "$INSTDIR\DevHome.exe" "" "$INSTDIR\DevHome.exe" 0
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$INSTDIR\DevHome.exe", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_SHORT_NAME}", i 0)'
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x0000, i 0, i 0)'
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -268,26 +275,26 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "Publisher" "${PRODUCT_PUBLISHER}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "URLInfoAbout" "https://devcentr.org/vibrato"
+    "URLInfoAbout" "https://devcentr.org/home"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "DisplayIcon" "$INSTDIR\Vibrato.exe"
+    "DisplayIcon" "$INSTDIR\DevHome.exe,0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "InstallLocation" "$INSTDIR"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "NoRepair" 1
-  ; Deep-link URL protocols: devcentr:// (alias vibrato://) -> "$INSTDIR\Vibrato.exe" "%1"
+  ; Deep-link URL protocols: devcentr:// (alias vibrato://) -> "$INSTDIR\DevHome.exe" "%1"
   WriteRegStr HKCU "Software\Classes\devcentr" "" "URL:DevCentr Protocol"
   WriteRegStr HKCU "Software\Classes\devcentr" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\devcentr\shell\open\command" "" '"$INSTDIR\Vibrato.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\devcentr\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
   WriteRegStr HKCU "Software\Classes\vibrato" "" "URL:DevCentr Protocol"
   WriteRegStr HKCU "Software\Classes\vibrato" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\vibrato\shell\open\command" "" '"$INSTDIR\Vibrato.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\vibrato\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
   WriteRegStr HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
   !insertmacro VLOG "INF" "Install complete (exit=0)"
 SectionEnd
@@ -303,8 +310,12 @@ Section "Uninstall"
   Pop $0
   Pop $1
   !insertmacro VUNLOG "INF" "stop-procs exit=$0"
+  Delete "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk"
+  RMDir "$SMPROGRAMS\${PRODUCT_SHORT_NAME}"
   Delete "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"
   RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
+  Delete "$SMPROGRAMS\DevCentr Vibrato\DevCentr Vibrato.lnk"
+  RMDir "$SMPROGRAMS\DevCentr Vibrato"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"

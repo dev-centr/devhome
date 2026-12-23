@@ -1,29 +1,29 @@
 installer {
-    name "DevCentr Vibrato"
+    name "DevCentr Home"
     version "0.3.8"
-    id "org.devcentr.Vibrato"
+    id "org.devcentr.DevHome"
     publisher "DevCentr"
     description "Development Orchestration Suite"
     plugin "nsis"
     app-kind "gui"
-    exe "dist/payload/Vibrato.exe"
+    exe "dist/payload/DevHome.exe"
     add-to-path false
     updates {
         channel "stable"
-        repo "dev-centr/vibrato"
-        feed "https://github.com/dev-centr/vibrato/releases/latest/download/latest.json"
-        mirror "https://devcentr.org/updates/vibrato/latest.json"
-        winget-id "DevCentr.Vibrato"
+        repo "dev-centr/devhome"
+        feed "https://github.com/dev-centr/devhome/releases/latest/download/latest.json"
+        mirror "https://devcentr.org/updates/devhome/latest.json"
+        winget-id "DevCentr.DevHome"
     }
     extras {
-        installDir "$LOCALAPPDATA\\Programs\\Vibrato"
-        outFile "Vibrato-windows-x64-setup.exe"
+        installDir "$LOCALAPPDATA\\Programs\\DevCentr"
+        outFile "DevHome-windows-x64-setup.exe"
         productCode "{C0DD4421-D590-471A-B708-0BCA094867CA}"
         requestExecutionLevel "user"
         upgradeCode "{82432E2B-9B94-4F7A-BF1A-CD6D9EEB81D1}"
     }
     files {
-        file "dist/payload/Vibrato.exe"
+        file "dist/payload/DevHome.exe"
         file "dist/payload/helpersd.exe"
         file "dist/payload/update-config.kdl"
         file "dist/payload/LICENSE"

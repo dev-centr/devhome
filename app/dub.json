@@ -1,7 +1,7 @@
 {
-    "name": "vibrato",
+    "name": "devhome",
     "targetType": "executable",
-    "targetName": "Vibrato",
+    "targetName": "DevHome",
     "sourcePaths": [
         "src"
     ],
@@ -60,6 +60,9 @@
             "lflags-windows-ldc": [
                 "/SUBSYSTEM:WINDOWS",
                 "/ENTRY:wmainCRTStartup"
+            ],
+            "postBuildCommands-windows": [
+                "powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ..\\scripts\\set-exe-icon.ps1 -ExePath DevHome.exe -IcoPath assets\\icons\\vibrato.ico -Quiet"
             ]
         },
         {
@@ -75,7 +78,7 @@
         {
             "name": "test-probe",
             "targetType": "executable",
-            "targetName": "VibratoTestProbe",
+            "targetName": "DevHomeTestProbe",
             "mainSourceFile": "src/app.d",
             "versions": [
                 "Tgc_default",
@@ -90,7 +93,7 @@
         {
             "name": "no-remote",
             "targetType": "executable",
-            "targetName": "VibratoMinimal",
+            "targetName": "DevHomeMinimal",
             "mainSourceFile": "src/app.d",
             "versions": [
                 "Tgc_default",
@@ -130,6 +133,9 @@
             "lflags-windows-ldc": [
                 "/SUBSYSTEM:WINDOWS",
                 "/ENTRY:wmainCRTStartup"
+            ],
+            "postBuildCommands-windows": [
+                "powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ..\\scripts\\set-exe-icon.ps1 -ExePath DevHome.exe -IcoPath assets\\icons\\vibrato.ico -Quiet"
             ]
         }
     ]

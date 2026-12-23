@@ -15,5 +15,5 @@ immutable FmAction[] fmActions = [
     FmAction("new-installer", "New Installer Project…", "new-installer", "on_folder"),
     FmAction("emit-ci", "New Installer CI pipeline…", "emit-ci", "on_folder"),
     FmAction("inplace-path", "Install in-place (add to PATH)", "inplace-path", "on_folder"),
-    FmAction("open", "Open folder in Vibrato", "open", "on_folder"),
+    FmAction("open", "Open folder in DevCentr Home", "open", "on_folder"),
 ];
