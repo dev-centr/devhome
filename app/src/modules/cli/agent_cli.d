@@ -15,7 +15,31 @@ import std.uuid : randomUUID;
 import modules.infra.kdl_util;
 
 import app_essentials : AppEssentials, UpdatesDiagnosticsSnapshot;
-import modules.control_plane.tasks_panel : devcentrTasksPath, resolveReadableTasksPath;
+private string devcentrTasksPath()
+{
+    auto home = environment.get("DROPIN_HOME");
+    if (home.length == 0)
+    {
+        home = environment.get("USERPROFILE");
+        if (home.length == 0)
+            home = environment.get("HOME");
+        if (home.length == 0)
+            home = ".";
+        home = buildPath(home, ".dropin");
+    }
+    return buildPath(home, "sessions", "devcentr", "tasks.kdl");
+}
+
+private string resolveReadableTasksPath(string kdlPath)
+{
+    import std.path : stripExtension;
+    if (exists(kdlPath))
+        return kdlPath;
+    auto legacySdl = stripExtension(kdlPath) ~ ".sdl";
+    if (exists(legacySdl))
+        return legacySdl;
+    return kdlPath;
+}
 import modules.infra.self_update : buildVibratoBuildInfo, vibratoVersion;
 import modules.repo_tools.repo_browser : RepoNode, scanCodeRoot;
 import modules.system_overview.tool_manager : ToolManager;

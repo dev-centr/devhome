@@ -244,16 +244,12 @@ const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
         &iconAdvisor,    // advisor
         &iconWsl,        // wsl
         &iconFlutter,    // flutter
-        &iconTasks,      // tasks
-        &iconRules,      // rules
-        &iconExtensions, // extensions
         &iconFonts,      // fonts
-        &iconAnalysis,   // chatSearch
         null,            // scripting
         &iconStorage,    // storage
         &iconSettingsCog,// settings
     ];
-    if (pageIndex == 16)
+    if (pageIndex == 12)
         return lucideCpu();
     if (pageIndex >= icons.length || icons[pageIndex] is null)
         return &iconVibratoMark;
@@ -275,14 +271,10 @@ const(IconGlyph)* pageFeatureIcon(size_t pageIndex) @trusted
     case 8: return lucideSlidersHorizontal();
     case 9: return lucideTerminal();
     case 10: return lucideCode();
-    case 11: return lucideListTodo();
-    case 12: return lucideShield();
-    case 13: return lucideLayers();
-    case 14: return lucideType();
-    case 15: return lucideMessageSquare();
-    case 16: return lucideCpu();
-    case 17: return &iconStorage;
-    case 18: return lucideSettings();
+    case 11: return lucideType();
+    case 12: return lucideCpu();
+    case 13: return &iconStorage;
+    case 14: return lucideSettings();
     default: return pageIcon(pageIndex);
     }
 }
@@ -296,7 +288,7 @@ Widget themedIconButton(ChromeIcon icon, ClickHandler onClick,
 
 string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
 {
-    static immutable string[20] keys = [
+    static immutable string[16] keys = [
         "nav:home",
         "nav:browse",
         "nav:project",
@@ -308,11 +300,7 @@ string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
         "nav:advisor",
         "nav:wsl",
         "nav:flutter",
-        "nav:tasks",
-        "nav:rules",
-        "nav:extensions",
         "nav:fonts",
-        "nav:chatSearch",
         "nav:scripting",
         "nav:storage",
         "nav:settings",
@@ -339,7 +327,7 @@ Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, Click
 unittest
 {
     bool[string] seen;
-    foreach (idx; 0 .. 20)
+    foreach (idx; 0 .. 16)
     {
         const k = sidebarFocusKey(idx);
         assert(k.length > 4 && k[0 .. 4] == "nav:");
@@ -349,7 +337,7 @@ unittest
     assert(sidebarFocusKey(4) == "nav:helpers");
     assert(sidebarFocusKey(6) == "nav:infra");
     assert(sidebarFocusKey(3) == "nav:tools");
-    assert(sidebarFocusKey(17) == "nav:storage");
-    assert(sidebarFocusKey(18) == "nav:settings");
+    assert(sidebarFocusKey(13) == "nav:storage");
+    assert(sidebarFocusKey(14) == "nav:settings");
     assert(sidebarFocusKey(99) == "nav:unknown");
 }

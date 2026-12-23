@@ -62,12 +62,8 @@ import modules.cli_tools.settings : loadCliToolsSettings, CliToolsSettings;
 import modules.cli_tools.catalog : loadCliToolsCatalogFromJson;
 import modules.cli_tools.context : detectHostContext, contextLabel;
 import modules.cli_tools.model : CliToolsCatalog;
-import modules.control_plane.tasks_panel : TasksPanel;
-import modules.services.ai_config_dialog : showAIConfigDialog;
-import modules.rules_editor.panel : RulesEditorPanel, ExtensionsStorePanel;
 import modules.helpers.panel : HelpersStatusPanel;
 import modules.helpers.tripwire : warnIfDamagedHelperBlocksAction;
-import modules.services.context7_submit_dialog : showContext7SubmitDialog;
 import modules.appearance.settings;
 import modules.appearance.fonts;
 import modules.appearance.font_install;
@@ -76,7 +72,6 @@ import modules.appearance.font_rpc_bridge : DetectedFontBlock, detectFontBlocksI
     FontRpcBridgeCallbacks, FontRpcBridgeServer;
 import modules.uniconfig.launch : openUniConfigHome;
 import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
-import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
 import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
 import modules.storage.ui : StorageMonitorPanel;
@@ -118,19 +113,15 @@ enum Page : size_t
     advisor,
     wsl,
     flutter,
-    tasks,
-    rules,
-    extensions,
     fonts,
-    chatSearch,
     scripting,
     storage,
 }
 
 immutable string[] pageLabels = [
     "Overview", "Browse Projects", "Project Analysis", "Tools", "Helpers", "Workflow templates", "Infra",
-    "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions",
-    "Fonts", "Chat Search", "Scripting & Resample", "Storage",
+    "Install or add", "Stack Advisor", "WSL", "Flutter",
+    "Fonts", "Scripting & Resample", "Storage",
 ];
 
 /// Background job state for a lazily loaded page section.
@@ -185,7 +176,6 @@ class DevCenterApp
     bool settingsFontInstalling;
     string settingsFeedback;
     FontPreviewPanel fontPreviewPanel;
-    ChatSearchPanel chatSearchPanel;
     ScriptingLabPanel scriptingLab;
     string _cachedCliContextId = "windows";
     bool _inNav;
@@ -216,9 +206,6 @@ class DevCenterApp
     WslManagerPanel wslPanel;
     EcosystemManagerPanel flutterPanel;
     EcosystemDefinition flutterDef;
-    TasksPanel tasksPanel;
-    RulesEditorPanel rulesEditorPanel;
-    ExtensionsStorePanel extensionsStorePanel;
     HelpersStatusPanel helpersPanel;
     size_t helpersAttention;
     StorageMonitorPanel storagePanel;
@@ -1197,23 +1184,6 @@ class DevCenterApp
         case Page.flutter:
             mountFlutterAsync();
             break;
-        case Page.tasks:
-            if (tasksPanel is null)
-                tasksPanel = new TasksPanel();
-            tasksPanel.start();
-            break;
-        case Page.rules:
-            if (rulesEditorPanel is null)
-                rulesEditorPanel = new RulesEditorPanel(buildPath(dataRootPath, "extensions", "catalog.json"), codeRoot);
-            else
-                rulesEditorPanel.reloadAsync();
-            break;
-        case Page.extensions:
-            if (extensionsStorePanel is null)
-                extensionsStorePanel = new ExtensionsStorePanel(buildPath(dataRootPath, "extensions", "catalog.json"));
-            else
-                extensionsStorePanel.refresh();
-            break;
         case Page.helpers:
             if (helpersPanel is null)
                 helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
@@ -1223,10 +1193,6 @@ class DevCenterApp
         case Page.fonts:
             if (fontPreviewPanel is null)
                 fontPreviewPanel = new FontPreviewPanel(dataRootPath);
-            break;
-        case Page.chatSearch:
-            if (chatSearchPanel is null)
-                chatSearchPanel = new ChatSearchPanel();
             break;
         case Page.scripting:
             if (scriptingLab is null)
@@ -1291,8 +1257,6 @@ class DevCenterApp
 
     void tick()
     {
-        if (tasksPanel !is null && page == Page.tasks)
-            tasksPanel.tick();
         if (terminal !is null && page == Page.browse)
             terminal.tick();
         if (auto m = topModal())
@@ -1531,12 +1495,10 @@ class DevCenterApp
             rightKids ~= Btn("Overview", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
         if (vw >= 860f)
         {
-            rightKids ~= Btn("AI Config", () @trusted { showAIConfigDialog(selectedRepoPath); }, ButtonVariant.plain);
             rightKids ~= Btn("UniConfig", () @trusted { openUniConfigHome(); }, ButtonVariant.plain);
         }
         if (vw >= 980f)
         {
-            rightKids ~= Btn("Tasks", () @trusted { showPage(Page.tasks); }, ButtonVariant.plain);
             rightKids ~= Btn("Help", () @trusted { openHelp(); }, ButtonVariant.plain);
         }
         if (vw >= 820f)
@@ -1614,7 +1576,7 @@ class DevCenterApp
                 text = "Storage (" ~ to!string(storageAttention) ~ ")";
             else if (i == Page.storage && startupVolume.valid && startupVolume.severity != StorageSeverity.ok)
                 text = "Storage (!)";
-            navItems ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), i == Page.chatSearch);
+            navItems ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), false);
         }
         auto navList = VStack(navItems)
             .spacing(2)
@@ -1835,14 +1797,6 @@ class DevCenterApp
                 wslPanel !is null ? wslPanel.build() : Muted("Loading…")).spacing(12);
         case Page.flutter:
             return buildFlutter();
-        case Page.tasks:
-            return Col(PageHeader("Task list"), tasksPanel !is null ? tasksPanel.build() : Muted("Loading…"));
-        case Page.rules:
-            if (rulesEditorPanel !is null)
-                rulesEditorPanel.setRepo(selectedRepoPath);
-            return rulesEditorPanel !is null ? rulesEditorPanel.build() : Muted("Loading…");
-        case Page.extensions:
-            return extensionsStorePanel !is null ? extensionsStorePanel.build() : Muted("Loading…");
         case Page.helpers:
             return helpersPanel !is null ? helpersPanel.build() : Muted("Loading…");
         case Page.fonts:
@@ -1856,10 +1810,6 @@ class DevCenterApp
                 };
             }
             return fontPreviewPanel.build();
-        case Page.chatSearch:
-            if (chatSearchPanel is null)
-                chatSearchPanel = new ChatSearchPanel();
-            return chatSearchPanel.build();
         case Page.scripting:
             if (scriptingLab is null)
                 scriptingLab = new ScriptingLabPanel();
@@ -2010,8 +1960,6 @@ class DevCenterApp
             homeCard("Run Stack Advisor", "Choose host OS, target platform, and toolchain—WSL vs MinGW vs MSVC and cross-build paths explained.", Page.advisor, cardWrapW),
             homeCard("Manage WSL Distros", "List distros, set the default, read which Linux to pick, and open Windows WSL Settings.", Page.wsl, cardWrapW),
             homeCard("Inspect Flutter Ecosystem", "Ecosystem management: community version bridges, control-plane advisory, and docs.", Page.flutter, cardWrapW),
-            homeCard("Edit Workspace Rules", "Templates installed on this computer, and the rule layers for the open repository. Layers can be read with no repository selected.", Page.rules, cardWrapW),
-            homeCard("Search Agent Chats", "Search local AI harness & chat sessions (Antigravity, Cursor, Codex, Claude, Hermes, Grok, Gemini) via Chat Atlas Named Pipe.", Page.chatSearch, cardWrapW, true),
             homeCard("Run Julia / D Scripts & Resample", "Composable Julia and D-lang script runner alongside dew:resample adaptive profiling.", Page.scripting, cardWrapW),
             homeCard("Monitor Storage & Caches", "Analyze drive pressure, ecosystem dedup models, stale build caches, legacy pnpm stores, and cleanup actions.", Page.storage, cardWrapW),
         ];
@@ -2155,9 +2103,8 @@ class DevCenterApp
                 kids ~= Card(
                     Label("Repository Details", LabelStyle.title3),
                     Para("Repository: " ~ selectedRepoPath, LabelStyle.secondary, detailWrap),
-                    Actions(Act("Open AI Config", () @trusted { showAIConfigDialog(selectedRepoPath); }),
+                    Actions(
                         Act("Open Context7 Skills Browser", () @trusted { openUrlInBrowser("https://context7.com/skills/"); }),
-                        Act("Submit docs to Context7", () @trusted { showContext7SubmitDialog(selectedRepoPath); }),
                         Act("New file / project…", () @trusted {
                             CreateContentOptions opts;
                             opts.repoPath = selectedRepoPath;
@@ -2495,7 +2442,6 @@ variable "example" {
             settingsWin.codeRootField = cleaned;
         uiSettings.codeRoot = cleaned;
         saveAppearanceSettings(dataRootPath, uiSettings);
-        rulesEditorPanel = null;
         reposLoad = Load.idle;
         refreshReposAsync();
         rebuildAllWindows();
@@ -3154,6 +3100,7 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     }
 
     snap("vibrato_tools_loading_dark_100.png", Page.tools, true, 1.0f);
+    snap("devhome_helpers_dark_100.png", Page.helpers, true, 1.0f);
     snap("vibrato_fonts_light_100.png", Page.fonts, false, 1.0f);
     snap("vibrato_scripting_dark_100.png", Page.scripting, true, 1.0f);
 
@@ -3548,7 +3495,6 @@ import modules.appearance.font_rpc_bridge : DetectedFontBlock, detectFontBlocksI
     FontRpcBridgeCallbacks, FontRpcBridgeServer;
 import modules.uniconfig.launch : openUniConfigHome;
 import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
-import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
 import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
 import modules.storage.ui : StorageMonitorPanel;
@@ -3570,11 +3516,6 @@ import modules.feedback.dialog : showFeedbackModal;
     opts.repoPath = repo;
     void delegate()[string] dialogs = [
         "Appearance": () { showAppearanceSettingsDialog(dc.dataRootPath); },
-        "AI Config › Arrangement": () { showAIConfigDialog(repo, 0); },
-        "AI Config › Providers": () { showAIConfigDialog(repo, 1); },
-        "AI Config › MCP Setup": () { showAIConfigDialog(repo, 2); },
-        "AI Config › Skills": () { showAIConfigDialog(repo, 3); },
-        "Context7 submit": () { showContext7SubmitDialog(repo); },
         "Create content": () { showCreateContentMenu(opts); },
         "New file": () { showNewFileLauncher(opts); },
         "New project": () { showNewProjectDialog(repo); },

@@ -107,8 +107,6 @@ immutable string[2][] installFiles = [
     ["fallback-advisor.json", "src/modules/toolchain_advisor/fallback-advisor.json"],
     ["distro-guide.kdl", "src/modules/wsl_manager/distro-guide.kdl"],
     ["content-types.kdl", "src/modules/content_create/content-types.kdl"],
-    ["ai_stack_domain_pack.kdl", "src/modules/services/ai_stack_domain_pack.kdl"],
-    ["agent_shell_registry.kdl", "src/modules/services/agent_shell_registry.kdl"],
 ];
 
 /// Copy DevCentr Home into the per-user install dir and add a Start Menu shortcut.
