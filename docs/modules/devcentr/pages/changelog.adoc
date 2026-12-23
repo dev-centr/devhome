@@ -817,3 +817,7 @@ This changelog records notable changes to the DevCentr application and its docum
 
 * Introduced Antora-based docs structure and initial specification modules.
 * See xref:devcentr:changelog-details/2025-12-09 - antora-docs-and-spec-modules.adoc[Detailed changelog].
+
+== History and reports
+
+* 2026-12-22 - xref:devcentr:changelog-details/history/2026-12-22-launcher-and-projects-design.adoc[DevCentr app structure: launcher, Projects, tool management, and Task List vs Notorious] - design and evaluation report; no code changed.
