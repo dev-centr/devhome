@@ -1,7 +1,8 @@
 module modules.toolchain_advisor.ui;
 
 import dui;
-import dui.listbox : ListBoxSurface, ListBoxStyle, StepFlowArrow, StepArrowAlign;
+import dui.display.collection : ListBoxSurface, ListBoxStyle;
+import dui.display.status : StepArrowAlign, StepFlowArrow;
 import ui.kit;
 import ui.context;
 import modules.toolchain_advisor.model;

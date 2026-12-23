@@ -14,16 +14,16 @@
             "repository": "git+https://github.com/dev-centr/app-essentials.git",
             "version": "ea359818b357652d000018c0b19161c1534e892d"
         },
-        "dui": "~>0.1.24",
+        "dui": "~>0.2.0",
         "pluralize": "~>0.1.0",
         "dew": "~>0.1.23",
         "uniconfig-core": {
             "repository": "git+https://github.com/dev-centr/uniconfig-core.git",
-            "version": "93a65883cbf015a284612de52ca42ef8eb00e6bd"
+            "version": "3c3641c26f08372ad6602314bf6309a79696ef55"
         },
         "configui-binders:configui-dui": {
             "repository": "git+https://github.com/dev-centr/configui-binders.git",
-            "version": "2cbc6f44c10c5c0b639ddf5ab6aceb90052fdf8b"
+            "version": "5ac1feee114a30d32ed350f032586d430c0b3028"
         },
         "script-runtime-d": {
             "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",

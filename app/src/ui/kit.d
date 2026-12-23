@@ -52,7 +52,7 @@ enum float chromeHorizontalInsetPx = 56f;
 enum float modalHorizontalInsetPx = 48f;
 enum float masterDetailBreakpointPx = 900f;
 enum float masterDetailGapPx = 16f;
-public import dui.components : topBarHeightPx;
+public import dui.layout.chrome : topBarHeightPx;
 enum float statusBarHeightPx = 32f;
 enum float fieldHeightPx = 32f;
 
@@ -287,7 +287,9 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
 // ---------------------------------------------------------------------------
 
 // Col, Row, WideRow, LongCol, ClickRow, PageHeader, ButtonWrap are unified in `dui.kit` (publicly imported by `dui`).
-public import dui.kit : ButtonWrap, ClickRow, Col, LongCol, PageHeader, Row, WideRow;
+public import dui.controls.button : ClickRow;
+public import dui.display.text : PageHeader;
+public import dui.layout.stack : ButtonWrap, Col, LongCol, Row, WideRow;
 
 /// Button with a click handler (secondary variant by default).
 Widget Btn(const(char)[] label, ClickHandler onClick, ButtonVariant v = ButtonVariant.secondary,

@@ -1,8 +1,8 @@
 module modules.system_overview.widgets;
 
 import dui;
-import dui.placeholder;
-import dui.status : UiStatus, StatusIcon;
+import dui.display.placeholder;
+import dui.display.status : UiStatus, StatusIcon;
 import ui.kit;
 import ui.context;
 import ui.page_scroll : requestScrollToAnchor;
