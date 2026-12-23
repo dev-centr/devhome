@@ -16,13 +16,6 @@ import std.file : exists, getcwd, thisExePath;
 import std.string : toLower, split;
 import std.process : environment;
 
-/// Preview shown to the right of each step's list.
-enum AdvisorPreviewVariant
-{
-    screenshot, /// (b) example-app screenshot, list icons fully opaque. Default.
-    largeIcon,  /// (a) large color icon of the selected item, list icons 60% transparent.
-}
-
 /// Decision flow (steps) + context panel (history, alternates, ranked guidance).
 class ToolchainAdvisorPanel
 {
@@ -30,9 +23,6 @@ class ToolchainAdvisorPanel
     string[string] _selections;
     string _focusStepId;
     State!string[] _filters;
-    AdvisorPreviewVariant _preview = AdvisorPreviewVariant.screenshot;
-    /// Called when the user picks a preview variant, so the app can persist it.
-    void delegate(AdvisorPreviewVariant) onPreviewChanged;
     string _pendingJump;
     NodeStore* _store;
 
@@ -46,31 +36,6 @@ class ToolchainAdvisorPanel
                 _selections[step.id] = step.options[0].id;
         if (_catalog.steps.length)
             _focusStepId = _catalog.steps[0].id;
-        try
-        {
-            if (environment.get("DEVCENTR_ADVISOR_PREVIEW", "") == "icon")
-                _preview = AdvisorPreviewVariant.largeIcon;
-        }
-        catch (Exception)
-        {
-        }
-    }
-
-    AdvisorPreviewVariant previewVariant() const { return _preview; }
-
-    void setPreviewVariant(AdvisorPreviewVariant v)
-    {
-        _preview = v;
-    }
-
-    private void choosePreview(AdvisorPreviewVariant v) @trusted
-    {
-        if (_preview == v)
-            return;
-        _preview = v;
-        if (onPreviewChanged !is null)
-            onPreviewChanged(v);
-        uiRebuild();
     }
 
     static AdvisorCatalog loadCatalog(string kdlPath, string jsonFallbackPath)
@@ -176,12 +141,12 @@ class ToolchainAdvisorPanel
         auto flow = VStack(steps).spacing(6).alignItems(AlignItems.Stretch);
         auto ctx = Card(contextPanel(wide ? cw - stepW - 60 : cw - 40));
         Widget intro = Muted("Pick options in each step. History, comparisons, and guidance appear in the context panel.");
-        Widget[] head = [hierarchyView(), previewSwitch(), intro];
+        Widget[] head = [hierarchyView(), intro];
         if (wide)
-            return Col(head[0], head[1], head[2],
+            return Col(head[0], head[1],
                 HStack(flow.width(stepW), VStack(ctx).flexGrow(1).alignItems(AlignItems.Stretch))
                 .spacing(16).alignItems(AlignItems.Start).width(Length.percent(100)));
-        return Col(head[0], head[1], head[2], flow, ctx);
+        return Col(head[0], head[1], flow, ctx);
     }
 
     private struct HierItem
@@ -293,21 +258,6 @@ class ToolchainAdvisorPanel
         catch (Exception)
         {
         }
-    }
-
-    // --- preview variant switch ---------------------------------------------------
-
-    private Widget previewSwitch() @trusted
-    {
-        auto a = StyledButton("Example screenshot", _preview == AdvisorPreviewVariant.screenshot
-            ? ButtonVariant.accent : ButtonVariant.bordered, () @trusted {
-                choosePreview(AdvisorPreviewVariant.screenshot);
-            });
-        auto b = StyledButton("Large icon", _preview == AdvisorPreviewVariant.largeIcon
-            ? ButtonVariant.accent : ButtonVariant.bordered, () @trusted {
-                choosePreview(AdvisorPreviewVariant.largeIcon);
-            });
-        return HStack(Label("Preview:", LabelStyle.secondary), a, b).spacing(6).alignItems(AlignItems.Center);
     }
 
     // --- arrows -------------------------------------------------------------------
@@ -521,7 +471,7 @@ class ToolchainAdvisorPanel
         if (step.options.length > 6)
             kids ~= Field(&_filters[i], "Filter…").width(listW);
         const q = toLower(_filters[i].value);
-        const iconAlpha = _preview == AdvisorPreviewVariant.largeIcon ? 0.4f : 1f;
+        const iconAlpha = 1f;
         Widget[] rows;
         const selected = _selections.get(step.id, "");
         foreach (opt; step.options)
@@ -564,15 +514,12 @@ class ToolchainAdvisorPanel
         const h = w * 300f / 480f;
         Widget inner; bool hasInner = false;
         string caption;
-        if (_preview == AdvisorPreviewVariant.screenshot)
-        {
-            DecodedImage img;
+                    DecodedImage img;
             if (previewImage(opt.id, img))
             {
                 hasInner = true; inner = MeshView(img.rgba, img.width, img.height).width(w - 16).height((w - 16) * 300f / 480f);
                 caption = "Example: " ~ opt.label;
             }
-        }
         if (!hasInner)
         {
             auto g = brandGlyph(primaryIconForOption(opt.id));

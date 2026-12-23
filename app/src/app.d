@@ -47,7 +47,7 @@ import modules.infra.self_update;
 import modules.infra.os_open : launchDetached;
 import modules.infra.console_attach : attachParentConsoleIfAny;
 import modules.infra.ui_probe : VibratoProbeBridge, VibratoProbeHost, uiRemoteControlEnabled, uiTestProbeEnabled;
-import modules.toolchain_advisor.ui : ToolchainAdvisorPanel, AdvisorPreviewVariant;
+import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
 import modules.toolchain_advisor.cache : ToolchainAdvisorCache;
 import modules.toolchain_advisor.settings : loadAdvisorSettings, saveAdvisorSettings;
 import modules.toolchain_advisor.settings_dialog : showAdvisorSettingsDialog;
@@ -111,6 +111,7 @@ enum Page : size_t
     browse,
     project,
     tools,
+    helpers,
     workflows,
     infra,
     install,
@@ -120,7 +121,6 @@ enum Page : size_t
     tasks,
     rules,
     extensions,
-    helpers,
     fonts,
     chatSearch,
     scripting,
@@ -128,8 +128,8 @@ enum Page : size_t
 }
 
 immutable string[] pageLabels = [
-    "Home", "Browse Projects", "Project Analysis", "Tools", "Workflow templates", "Infra",
-    "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions", "Helpers",
+    "Home", "Browse Projects", "Project Analysis", "Tools", "Helpers", "Workflow templates", "Infra",
+    "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions",
     "Fonts", "Chat Search", "Scripting & Resample", "Storage",
 ];
 
@@ -444,7 +444,6 @@ class DevCenterApp
                 return;
             }
             advisorPanel = new ToolchainAdvisorPanel(catalog);
-            applyAdvisorPreviewSetting();
             advisorLoad = Load.ready;
             if (!ok && reportFailure)
                 uiMessage("Stack Advisor",
@@ -938,7 +937,6 @@ class DevCenterApp
             showAdvisorSettingsDialog(dataRootPath, toolchainCache.remoteUrl, (string url) {
                 toolchainCache = new ToolchainAdvisorCache(buildPath(dataRootPath, "toolchain-advisor"), url);
                 syncAdvisorAsync(true, true);
-                applyAdvisorPreviewSetting();
                 rebuildAllWindows();
             });
             version (Windows)
@@ -1155,15 +1153,6 @@ class DevCenterApp
         _inNav = true;
         scope (exit)
             _inNav = false;
-        // Helpers live in the Tools page as its third tab; deep links and buttons that
-        // target Page.helpers land there.
-        if (target == Page.helpers)
-        {
-            toolsTab = 2;
-            target = Page.tools;
-            if (helpersPanel !is null)
-                helpersPanel.refresh();
-        }
         const index = cast(size_t) target;
         logInfo("Switching to page " ~ (index < pageLabels.length ? pageLabels[index] : to!string(index)));
         page = index;
@@ -1618,11 +1607,9 @@ class DevCenterApp
         Widget[] navItems;
         foreach (i, label; pageLabels)
         {
-            if (i == Page.helpers)
-                continue; // Helpers is a tab of the Tools page.
             string text = label;
-            if (i == Page.tools && helpersAttention > 0)
-                text = "Tools (" ~ to!string(helpersAttention) ~ ")";
+            if (i == Page.helpers && helpersAttention > 0)
+                text = "Helpers (" ~ to!string(helpersAttention) ~ ")";
             else if (i == Page.storage && storageAttention > 0)
                 text = "Storage (" ~ to!string(storageAttention) ~ ")";
             else if (i == Page.storage && startupVolume.valid && startupVolume.severity != StorageSeverity.ok)
@@ -2325,22 +2312,9 @@ class DevCenterApp
                 cliCatalogPanel = new CliToolsCatalogPanel(cliToolsCatalog, ctx, cliToolsSettings.preferImmutable,
                     dataRootPath, () { reloadCliToolsCatalogAsync(false); });
         }
-        string helpersTab = "Helpers";
-        if (helpersAttention > 0)
-            helpersTab ~= " (" ~ to!string(helpersAttention) ~ ")";
-        const(char)[][] tabs = ["Installed", "All tools", helpersTab];
+        const(char)[][] tabs = ["Installed", "All tools"];
         Widget body;
-        if (toolsTab == 2)
-        {
-            // Helpers do not depend on the CLI catalog load.
-            if (helpersPanel is null)
-            {
-                helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
-                helpersPanel.refresh();
-            }
-            body = helpersPanel.build();
-        }
-        else if (toolsLoad == Load.failed)
+        if (toolsLoad == Load.failed)
             body = Alert("Could not load tools", toolsError.length ? toolsError : "See the log for details.", AlertVariant.warning);
         else if (toolsLoad != Load.ready)
             body = LongCol([
@@ -2467,20 +2441,6 @@ variable "example" {
     // --- Stack Advisor ----------------------------------------------------------------
 
     /// Apply the saved Stack Advisor preview variant and persist later changes.
-    private void applyAdvisorPreviewSetting() @trusted
-    {
-        if (advisorPanel is null)
-            return;
-        const s = loadAdvisorSettings(dataRootPath);
-        advisorPanel.setPreviewVariant(s.previewVariant == "icon"
-            ? AdvisorPreviewVariant.largeIcon : AdvisorPreviewVariant.screenshot);
-        const root = dataRootPath;
-        advisorPanel.onPreviewChanged = (AdvisorPreviewVariant v) @trusted {
-            auto cur = loadAdvisorSettings(root);
-            cur.previewVariant = v == AdvisorPreviewVariant.largeIcon ? "icon" : "screenshot";
-            saveAdvisorSettings(root, cur);
-        };
-    }
 
     private Widget buildAdvisor()
     {
@@ -2490,7 +2450,6 @@ variable "example" {
                 showAdvisorSettingsDialog(dataRootPath, toolchainCache.remoteUrl, (string url) {
                     toolchainCache = new ToolchainAdvisorCache(buildPath(dataRootPath, "toolchain-advisor"), url);
                     syncAdvisorAsync(true, true);
-                    applyAdvisorPreviewSetting();
                 });
             }), IconLabelButton(&iconRefresh, "Refresh", () @trusted { syncAdvisorAsync(true, true); },
                 ButtonVariant.secondary, advisorLoad == Load.loading)),
@@ -3204,7 +3163,6 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
         dc.advisorPanel = new ToolchainAdvisorPanel(bundled);
         dc.advisorLoad = Load.ready;
     }
-    dc.advisorPanel.setPreviewVariant(AdvisorPreviewVariant.screenshot);
     snap("vibrato_advisor_preview_screenshot_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
     snap("vibrato_advisor_preview_screenshot_light_100.png", Page.advisor, false, 1.0f, 1500f, 1100f);
     setScrollOffset("page", 640f);
@@ -3213,10 +3171,6 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snap("vibrato_advisor_scrolled2_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
     setScrollOffset("page", 0f);
     snap("vibrato_advisor_narrow_dark_100.png", Page.advisor, true, 1.0f, 900f, 1100f);
-    dc.advisorPanel.setPreviewVariant(AdvisorPreviewVariant.largeIcon);
-    snap("vibrato_advisor_preview_icon_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
-    snap("vibrato_advisor_preview_icon_light_100.png", Page.advisor, false, 1.0f, 1500f, 1100f);
-    dc.advisorPanel.setPreviewVariant(AdvisorPreviewVariant.screenshot);
 
     // Separate Settings window screenshots (Light, Dark, Global Search)
     void snapSettings(string name, SettingsTopic topic, bool dark, string globalQ = "", string subQ = "")
