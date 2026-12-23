@@ -4,6 +4,8 @@ import dui;
 import dui.display.placeholder;
 import ui.kit;
 import ui.context;
+import pluralize : pluralize;
+import ui.page_scroll : requestScrollToAnchor;
 import modules.helpers.model;
 import modules.helpers.probes;
 import modules.helpers.registry;
@@ -165,11 +167,8 @@ class HelpersStatusPanel
         Widget summary;
         if (!_loaded)
             summary = Badge(_loading ? "Scanning…" : "Not scanned", BadgeVariant.secondary);
-        else if (condAlerts + helperAlerts > 0)
-            summary = Badge(format("%d condition(s) | %d helper alert(s) | %d running", condAlerts, helperAlerts, running),
-                BadgeVariant.destructive);
         else
-            summary = Badge(format("All clear | %d running | OS %s", running, _cachedOsBuild), BadgeVariant.accent);
+            summary = summaryIndicators(condAlerts, helperAlerts, running);
 
         Widget[] kids = [
             PageHeader("Helpers & System Conditions",
@@ -274,7 +273,7 @@ class HelpersStatusPanel
             ], 10);
         if (_conditions.length && q.length == 0)
         {
-            out_ ~= Label("System Conditions (OS Flaws & Thresholds)", LabelStyle.title3);
+            out_ ~= Label("System Conditions (OS Flaws & Thresholds)", LabelStyle.title3).anchorId("helpers:conditions");
             foreach (c; _conditions)
                 out_ ~= conditionBanner(c);
         }
@@ -291,11 +290,11 @@ class HelpersStatusPanel
                 available ~= e;
         }
         if (attention.length)
-            out_ ~= section("Helpers Needing Attention", attention);
+            out_ ~= section("Helpers Needing Attention", attention, "helpers:alerts");
         if (installed.length)
-            out_ ~= section("Installed Helpers", installed);
+            out_ ~= section("Installed Helpers", installed, "helpers:installed");
         if (available.length)
-            out_ ~= section("Available Helpers", available);
+            out_ ~= section("Available Helpers", available, "helpers:available");
         if (!attention.length && !installed.length && !available.length)
             out_ ~= Muted("No helpers match your filter. Try `system`, `workspace`, `daemon`, or `hook`.");
         return LongCol(out_, 10);
@@ -310,9 +309,34 @@ class HelpersStatusPanel
             : v == AlertVariant.warning ? SurfaceRole.alertWarning
             : v == AlertVariant.success ? SurfaceRole.alertSuccess : SurfaceRole.alertInfo;
         const w = contentWidth() - 40;
-        Widget[] k = [WideRow(Label(c.title, LabelStyle.headline), Spacer(),
-            Badge(c.badge, v == AlertVariant.destructive ? BadgeVariant.destructive : BadgeVariant.outline)),
-            Para(c.summary, LabelStyle.body, w), Muted("Fallback: " ~ c.fallbackAction, w)];
+        UiStatus gk = c.severity == ConditionSeverity.critical ? UiStatus.error
+            : c.severity == ConditionSeverity.warning ? UiStatus.warning
+            : c.severity == ConditionSeverity.mitigated ? UiStatus.success : UiStatus.info;
+        Widget[] titleKids = [StatusIcon(gk, 16), Label(c.title, LabelStyle.headline)];
+        string handledBy;
+        foreach (hid; c.remediationHelperIds)
+            foreach (e; _allEntries)
+                if (e.id == hid && helperPrimaryEnabled(e))
+                    handledBy = e.title;
+        if (handledBy.length)
+            titleKids ~= Tooltip(CircularCheckGlyph(true, CircularCheckAlign.capHeight, 16), "Handled by " ~ handledBy ~ " (enabled)");
+        titleKids ~= Spacer();
+        titleKids ~= Badge(c.badge, v == AlertVariant.destructive ? BadgeVariant.destructive : BadgeVariant.outline);
+        Widget[] k = [HStack(titleKids).spacing(8).alignItems(AlignItems.Center).width(Length.percent(100)),
+            Para(c.summary, LabelStyle.body, w)];
+        if (handledBy.length)
+            k ~= Muted("Handled by " ~ handledBy ~ ", which is enabled. The condition itself is unchanged until it drops below the threshold.", w);
+        else if (c.severity == ConditionSeverity.warning || c.severity == ConditionSeverity.critical)
+        {
+            string handler;
+            foreach (hid; c.remediationHelperIds)
+                foreach (e; _allEntries)
+                    if (e.id == hid)
+                        handler = e.title;
+            if (handler.length)
+                k ~= Muted(handler ~ " is not enabled, so this condition is not being handled.", w);
+        }
+        k ~= Muted("Fallback: " ~ c.fallbackAction, w);
         Act[] acts;
         if (c.remediationHelperIds.length)
         {
@@ -326,9 +350,12 @@ class HelpersStatusPanel
         return hintSurface(VStack(k).spacing(6).padding(12).alignItems(AlignItems.Stretch).width(Length.percent(100)), role, true);
     }
 
-    private Widget section(string heading, HelperEntry[] entries)
+    private Widget section(string heading, HelperEntry[] entries, string anchor = null)
     {
-        Widget[] rows = [Label(heading, LabelStyle.title3)];
+        auto head = Label(heading, LabelStyle.title3);
+        if (anchor.length)
+            head = head.anchorId(anchor);
+        Widget[] rows = [head];
         const twoCol = contentWidth() >= 900;
         if (twoCol)
         {
@@ -359,8 +386,15 @@ class HelpersStatusPanel
         string[] roleChips;
         foreach (rl; entry.taxonomy.roles)
             roleChips ~= cast(string) rl;
+        const primaryOn = helperPrimaryEnabled(entry);
         Widget[] k = [
-            WideRow(Label(entry.title, LabelStyle.headline), Spacer(), Badge(entry.statusBadge, bv)),
+            HStack(
+                Label(entry.title, LabelStyle.headline),
+                Tooltip(CircularCheckGlyph(entry.installed, CircularCheckAlign.capHeight, 16), entry.installed ? "Installed" : "Not installed"),
+                Spacer(),
+                primaryStatusBadge(entry, primaryOn),
+            ).spacing(8).alignItems(AlignItems.Center).flexWrap(FlexWrap.Wrap).width(Length.percent(100)),
+            secondaryStatusRow(entry),
             Muted("Layer: " ~ entry.taxonomy.layers.join(", ") ~ "  |  Runtime: " ~ runChips.join(", ")
                 ~ "  |  Role: " ~ roleChips.join(", "), w),
             Para(entry.shortDescription, LabelStyle.body, w),
@@ -368,7 +402,8 @@ class HelpersStatusPanel
         if (entry.verificationSummary.length)
             k ~= Muted("Check: " ~ entry.verificationSummary, w);
         if (entry.problemSummary.length)
-            k ~= Para("! " ~ entry.problemSummary, LabelStyle.headline, w);
+            k ~= HStack(StatusIcon(entry.health == HelperHealth.damaged ? UiStatus.error : UiStatus.warning, 16),
+                Para(entry.problemSummary, LabelStyle.body, w - 28)).spacing(8).alignItems(AlignItems.Start);
 
         Act[] acts = [Act("Case Reviewer", () @trusted { _activeReviewerHelperId = entry.id; resetScroll("page"); uiRebuild(); })];
         if (entry.verifyCommand.length)
@@ -388,5 +423,84 @@ class HelpersStatusPanel
                     uiMessage(entry.title, msg);
             });
         return Card(k);
+    }
+
+    /// Primary status: what the user controls (enabled / disabled).
+    private bool helperPrimaryEnabled(const ref HelperEntry e) const
+    {
+        if (!e.installed)
+            return false;
+        if (e.supportsToggle)
+            return e.enabled;
+        // Daemons the user starts/stops: "stopped" means not enabled.
+        if (e.health == HelperHealth.inactive && e.statusBadge == "STOPPED")
+            return false;
+        return true;
+    }
+
+    private Widget primaryStatusBadge(const ref HelperEntry e, bool on)
+    {
+        if (!e.installed)
+            return Badge(e.statusBadge == "WINDOWS ONLY" ? "Not available here" : "Not installed", BadgeVariant.outline);
+        return Badge(on ? "Enabled" : "Disabled", on ? BadgeVariant.accent : BadgeVariant.secondary);
+    }
+
+    /// Secondary status: operational state and exceptions the user does not directly control.
+    private Widget secondaryStatusRow(const ref HelperEntry e)
+    {
+        UiStatus st;
+        switch (e.health)
+        {
+        case HelperHealth.healthy:
+            st = UiStatus.success;
+            break;
+        case HelperHealth.damaged:
+            st = UiStatus.error;
+            break;
+        case HelperHealth.alert:
+            st = UiStatus.warning;
+            break;
+        case HelperHealth.inactive:
+            st = e.id == "explorer-path-fix" ? UiStatus.warning : UiStatus.stopped;
+            break;
+        default:
+            st = UiStatus.neutral;
+            break;
+        }
+        string text = e.statusBadge;
+        if (e.id == "explorer-path-fix" && e.installed && !e.enabled && e.health == HelperHealth.inactive)
+        {
+            st = UiStatus.warning;
+            text = "Installed, hook not active in the current Explorer session";
+        }
+        else if (!e.installed && e.statusBadge == "AVAILABLE")
+            text = "Not installed (available to install)";
+        return HStack(StatusIcon(st, 14), Label(text, LabelStyle.secondary).wrap(true)).spacing(6)
+            .alignItems(AlignItems.Center).flexWrap(FlexWrap.Wrap).width(Length.percent(100));
+    }
+
+    /// Top status line: one clickable LED indicator per status, in sequence.
+    private Widget summaryIndicators(size_t condAlerts, size_t helperAlerts, size_t running)
+    {
+        ClickHandler jump(string anchor)
+        {
+            return () @trusted {
+                _search = "";
+                requestScrollToAnchor(anchor);
+            };
+        }
+        Widget[] chips = [
+            LedStatusItem(condAlerts ? UiStatus.warning : UiStatus.success,
+                pluralize(cast(long) condAlerts, "condition"), jump("helpers:conditions")),
+            LedStatusItem(helperAlerts ? UiStatus.error : UiStatus.success,
+                pluralize(cast(long) helperAlerts, "helper alert"), jump("helpers:alerts")),
+            LedStatusItem(running ? UiStatus.running : UiStatus.stopped,
+                to!string(running) ~ " running", jump("helpers:installed")),
+        ];
+        Widget strip = LedStatusStrip(chips);
+        if (_loaded)
+            strip = HStack(strip, Label("OS " ~ _cachedOsBuild, LabelStyle.tertiary)).spacing(8)
+                .alignItems(AlignItems.Center).flexWrap(FlexWrap.Wrap);
+        return strip;
     }
 }

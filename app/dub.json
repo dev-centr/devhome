@@ -1,7 +1,7 @@
 {
-    "name": "vibrato",
+    "name": "devhome",
     "targetType": "executable",
-    "targetName": "Vibrato",
+    "targetName": "DevHome",
     "sourcePaths": [
         "src"
     ],
@@ -15,6 +15,7 @@
             "version": "ea359818b357652d000018c0b19161c1534e892d"
         },
         "dui": "~>0.2.0",
+        "pluralize": "~>0.1.0",
         "dew": "~>0.1.23",
         "uniconfig-core": {
             "repository": "git+https://github.com/dev-centr/uniconfig-core.git",
@@ -59,6 +60,9 @@
             "lflags-windows-ldc": [
                 "/SUBSYSTEM:WINDOWS",
                 "/ENTRY:wmainCRTStartup"
+            ],
+            "postBuildCommands-windows": [
+                "powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ..\\scripts\\set-exe-icon.ps1 -ExePath DevHome.exe -IcoPath assets\\icons\\vibrato.ico -Quiet"
             ]
         },
         {
@@ -74,7 +78,7 @@
         {
             "name": "test-probe",
             "targetType": "executable",
-            "targetName": "VibratoTestProbe",
+            "targetName": "DevHomeTestProbe",
             "mainSourceFile": "src/app.d",
             "versions": [
                 "Tgc_default",
@@ -89,7 +93,7 @@
         {
             "name": "no-remote",
             "targetType": "executable",
-            "targetName": "VibratoMinimal",
+            "targetName": "DevHomeMinimal",
             "mainSourceFile": "src/app.d",
             "versions": [
                 "Tgc_default",
@@ -129,6 +133,9 @@
             "lflags-windows-ldc": [
                 "/SUBSYSTEM:WINDOWS",
                 "/ENTRY:wmainCRTStartup"
+            ],
+            "postBuildCommands-windows": [
+                "powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File ..\\scripts\\set-exe-icon.ps1 -ExePath DevHome.exe -IcoPath assets\\icons\\vibrato.ico -Quiet"
             ]
         }
     ]

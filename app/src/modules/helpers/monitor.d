@@ -73,7 +73,7 @@ string monitorStateFilePath() { return buildPath(helpersStateDir(), "monitor-sta
 HelperNotification[] evaluateHelperTransitions(
     ref MonitorMemory mem,
     const(HelperEntry)[] current,
-    string devcentrExePath = "Vibrato.exe"
+    string devcentrExePath = "DevHome.exe"
 ) pure @safe
 {
     HelperNotification[] newlyTriggered;
@@ -112,7 +112,7 @@ HelperNotification[] evaluateHelperTransitions(
                 newlyTriggered ~= HelperNotification(
                     h.id,
                     h.title ~ " was uninstalled",
-                    "Previously installed helper is no longer detected. Open DevCentr Vibrato Helpers to verify or reinstall via PlayTime.",
+                    "Previously installed helper is no longer detected. Open DevCentr Home Helpers to verify or reinstall via PlayTime.",
                     "removed",
                     sig,
                     deepLink
@@ -139,7 +139,7 @@ HelperNotification[] evaluateHelperTransitions(
 HelperNotification[] evaluateConditionTransitions(
     ref MonitorMemory mem,
     const(SystemCondition)[] conditions,
-    string devcentrExePath = "Vibrato.exe"
+    string devcentrExePath = "DevHome.exe"
 ) pure @safe
 {
     HelperNotification[] newlyTriggered;
@@ -423,9 +423,9 @@ bool emitNativeToastNotification(const ref HelperNotification n)
             `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; ` ~
             `[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; ` ~
             `$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; ` ~
-            `$xml.LoadXml('<toast launch="vibrato-helper:%s"><visual><binding template="ToastGeneric"><text>%s</text><text>%s</text><text placement="attribution">Open DevCentr Vibrato -&gt; Helpers</text></binding></visual></toast>'); ` ~
+            `$xml.LoadXml('<toast launch="vibrato-helper:%s"><visual><binding template="ToastGeneric"><text>%s</text><text>%s</text><text placement="attribution">Open DevCentr Home -&gt; Helpers</text></binding></visual></toast>'); ` ~
             `$toast = New-Object Windows.UI.Notifications.ToastNotification $xml; ` ~
-            `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('DevCentr Vibrato').Show($toast)`,
+            `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('DevCentr Home').Show($toast)`,
             n.helperId, escTitle, escMsg
         );
         try
@@ -446,7 +446,7 @@ bool emitNativeToastNotification(const ref HelperNotification n)
 
 /// Run a single monitor sweep: collect live helper states, write `live-status.json`,
 /// evaluate transitions, and deliver or fullscreen-defer notifications.
-HelperNotification[] runMonitorSweep(bool deliverToasts, string devcentrExePath = "Vibrato.exe")
+HelperNotification[] runMonitorSweep(bool deliverToasts, string devcentrExePath = "DevHome.exe")
 {
     auto conditions = collectSystemConditions();
     auto entries = collectAllHelpers();

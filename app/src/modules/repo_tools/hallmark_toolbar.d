@@ -14,7 +14,6 @@ import modules.repo_tools.repo_init;
 import modules.repo_tools.gitignore_viewer_widget : showGitignoreViewer;
 import modules.template_installer.installer;
 import modules.repo_tools.registry;
-import modules.services.ai_config_dialog : showAIConfigDialog;
 
 /// Segmented "compound button": a label plus targeted actions (View / Edit / Open With).
 Widget CompoundButton(const(char)[] label, ClickHandler onView, ClickHandler onEdit, ClickHandler onOpenWith) @trusted
@@ -155,7 +154,6 @@ Widget createRepoToolbar(string repoPath, TemplateInstaller installer, RepoTools
     acts ~= Act("Sync Profile", () @trusted {
         uiMessage("Sync Provider", "Overwrite repo workspace logic by checking remote templates repo or PR changes back if you have write access up-stream.");
     });
-    acts ~= Act("AI Setup", () @trusted { showAIConfigDialog(repoPath); });
     acts ~= Act("Install in-place PATH", () @trusted {
         import modules.content_create.installer_create : runInPlacePath;
 

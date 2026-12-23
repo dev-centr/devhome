@@ -73,7 +73,7 @@ int main(string[] args)
 
 private void printUsage()
 {
-    writeln("helpersd — DevCentr Vibrato Shared Helper Monitor Daemon & Probe Delegate");
+    writeln("helpersd — DevCentr Home Shared Helper Monitor Daemon & Probe Delegate");
     writeln("Usage:");
     writeln("  helpersd check [--json] [--notify]            Run live sweep (Conditions + Helpers), update live-status.json");
     writeln("  helpersd check-compat <helper-id> [--json]    Run decoupled Tier-2 compatibility probe for a Helper");
@@ -88,13 +88,16 @@ private void printUsage()
 private string resolveDevCentrExe()
 {
     string dir = dirName(thisExePath());
+    string devhome = buildPath(dir, "DevHome.exe");
+    if (exists(devhome))
+        return devhome;
     string vibrato = buildPath(dir, "Vibrato.exe");
     if (exists(vibrato))
         return vibrato;
     string legacy = buildPath(dir, "DevCentr.exe");
     if (exists(legacy))
         return legacy;
-    return "Vibrato.exe";
+    return "DevHome.exe";
 }
 
 private bool findHelperById(string helperId, out HelperEntry found)
@@ -132,7 +135,7 @@ private int cmdCheck(string[] args, string devcentrExe)
         return 0;
     }
 
-    writefln("DevCentr Vibrato Monitor Sweep (OS %s | %d condition alert(s), %d helper alert(s))",
+    writefln("DevCentr Home Monitor Sweep (OS %s | %d condition alert(s), %d helper alert(s))",
         currentOsBuildSignature(), countAttentionConditions(conditions), countAttentionHelpers(entries));
 
     if (conditions.length > 0)
@@ -320,7 +323,7 @@ private int cmdNotifyState(string devcentrExe)
     string state = queryUserNotificationStateName(ok);
     writefln("OS Build Signature      : %s", currentOsBuildSignature());
     writefln("User Notification State : %s (safe to notify now: %s)", state, ok ? "YES" : "DEFER — fullscreen/busy");
-    writefln("Vibrato Deep-Link       : \"%s\" --mode=helpers", devcentrExe);
+    writefln("DevCentr Home Deep-Link : \"%s\" --mode=helpers", devcentrExe);
     writefln("Live Snapshot Path      : %s", liveStatusFilePath());
     writefln("Case Reviewer Log       : %s", compatLogFilePath());
     return 0;

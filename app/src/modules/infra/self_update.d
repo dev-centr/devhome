@@ -1,6 +1,6 @@
 /**
  * Declarative update configuration bridge (`AppEssentials` + `update-config.kdl` / `installer.kdl`)
- * and per-user self-install into %LOCALAPPDATA%\Programs\Vibrato.
+ * and per-user self-install into %LOCALAPPDATA%\Programs\DevCentr.
  *
  * All update checks, feed probing, SHA-256 verification, and quit-first installer apply
  * flow through the single canonical `app_essentials.AppEssentials` engine.
@@ -29,9 +29,9 @@ alias devcentrVersion = vibratoVersion;
 /// Embedded copy of the canonical `installer.kdl` declarative manifest (fallback if no sidecar file exists).
 enum embeddedInstallerKdl = import("installer.kdl");
 
-enum releasesPageUrl = "https://github.com/dev-centr/vibrato/releases";
-enum defaultRepoSlug = "dev-centr/vibrato";
-enum wingetPackageId = "DevCentr.Vibrato";
+enum releasesPageUrl = "https://github.com/dev-centr/devhome/releases";
+enum defaultRepoSlug = "dev-centr/devhome";
+enum wingetPackageId = "DevCentr.DevHome";
 
 /**
  * Construct canonical `BuildInfo` for `AppEssentials`, loading declarative update paths from
@@ -46,12 +46,12 @@ BuildInfo buildVibratoBuildInfo(string dataRootPath) @trusted
         exePath = "";
 
     BuildInfo binfo;
-    binfo.appId = "vibrato";
-    binfo.appName = "DevCentr Vibrato";
+    binfo.appId = "devhome";
+    binfo.appName = "DevCentr Home";
     binfo.appVersion = vibratoVersion;
     binfo.toolkit = "D + dui / dew / tgc";
-    binfo.issuesUrl = "https://github.com/dev-centr/vibrato/issues";
-    binfo.homepageUrl = "https://devcentr.org/vibrato";
+    binfo.issuesUrl = "https://github.com/dev-centr/devhome/issues";
+    binfo.homepageUrl = "https://devcentr.org/home";
     binfo.logsDir = buildPath(dataRootPath, "logs");
     binfo.configDir = dataRootPath;
     binfo.dataDir = dataRootPath;
@@ -70,13 +70,13 @@ BuildInfo buildVibratoBuildInfo(string dataRootPath) @trusted
     return binfo;
 }
 
-/// Per-user install directory: %LOCALAPPDATA%\Programs\Vibrato.
+/// Per-user install directory: %LOCALAPPDATA%\Programs\DevCentr.
 string installDir()
 {
     auto la = environment.get("LOCALAPPDATA");
     if (!la.length)
         la = buildPath(environment.get("USERPROFILE", "."), "AppData", "Local");
-    return buildPath(la, "Programs", "Vibrato");
+    return buildPath(la, "Programs", "DevCentr");
 }
 
 /// True when this executable already runs from the per-user install directory.
@@ -93,12 +93,13 @@ bool runningFromInstallDir()
         return true; // install button is Windows-only
 }
 
-/// Files that ship next to Vibrato.exe: [installed name, path in a dev checkout relative to app/].
+/// Files that ship next to DevHome.exe: [installed name, path in a dev checkout relative to app/].
 /// Keep in sync with scripts/package-windows.ps1 and packaging/windows/Vibrato.nsi.
 immutable string[2][] installFiles = [
-    ["Vibrato.exe", "Vibrato.exe"],
+    ["DevHome.exe", "DevHome.exe"],
     ["helpersd.exe", "helpersd.exe"],
     ["update-config.kdl", "../dist/payload/update-config.kdl"],
+    ["devhome.ico", "assets/icons/devhome.ico"],
     ["vibrato.ico", "assets/icons/vibrato.ico"],
     ["LICENSE", "../LICENSE"],
     ["fallback-tools.json", "src/modules/cli_tools/fallback-tools.json"],
@@ -106,13 +107,11 @@ immutable string[2][] installFiles = [
     ["fallback-advisor.json", "src/modules/toolchain_advisor/fallback-advisor.json"],
     ["distro-guide.kdl", "src/modules/wsl_manager/distro-guide.kdl"],
     ["content-types.kdl", "src/modules/content_create/content-types.kdl"],
-    ["ai_stack_domain_pack.kdl", "src/modules/services/ai_stack_domain_pack.kdl"],
-    ["agent_shell_registry.kdl", "src/modules/services/agent_shell_registry.kdl"],
 ];
 
-/// Copy Vibrato into the per-user install dir and add a Start Menu shortcut.
+/// Copy DevCentr Home into the per-user install dir and add a Start Menu shortcut.
 /// Works from a packaged payload (data beside the exe) and from a dev checkout
-/// (app/Vibrato.exe with data under app/src/modules). Returns the installed exe
+/// (app/DevHome.exe with data under app/src/modules). Returns the installed exe
 /// path, or "" with `err` set.
 string installSelf(out string err)
 {
@@ -154,14 +153,14 @@ string installSelf(out string err)
                         copy(e.name, buildPath(dst, "interaction-layouts", baseName(e.name)));
                 break;
             }
-            const exe = buildPath(dst, "Vibrato.exe");
+            const exe = buildPath(dst, "DevHome.exe");
             if (!exists(exe))
             {
-                err = "Vibrato.exe was not copied to " ~ dst;
+                err = "DevHome.exe was not copied to " ~ dst;
                 return "";
             }
             createStartMenuShortcut(exe, err);
-            logInfo("Installed DevCentr Vibrato to " ~ dst);
+            logInfo("Installed DevCentr Home to " ~ dst);
             return exe;
         }
         catch (Exception e)
@@ -178,7 +177,7 @@ string installSelf(out string err)
     }
 }
 
-/// Create %APPDATA%\Microsoft\Windows\Start Menu\Programs\DevCentr Vibrato\DevCentr Vibrato.lnk.
+/// Create %APPDATA%\Microsoft\Windows\Start Menu\Programs\DevCentr\DevCentr.lnk.
 bool createStartMenuShortcut(string exe, out string err)
 {
     version (Windows)
@@ -189,9 +188,9 @@ bool createStartMenuShortcut(string exe, out string err)
             err = "APPDATA is not set.";
             return false;
         }
-        auto dir = buildPath(appData, "Microsoft", "Windows", "Start Menu", "Programs", "DevCentr Vibrato");
+        auto dir = buildPath(appData, "Microsoft", "Windows", "Start Menu", "Programs", "DevCentr");
         mkdirRecurse(dir);
-        auto lnk = buildPath(dir, "DevCentr Vibrato.lnk");
+        auto lnk = buildPath(dir, "DevCentr.lnk");
         string ps = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('" ~ psQuote(lnk) ~ "');"
             ~ "$s.TargetPath='" ~ psQuote(exe) ~ "';"
             ~ "$s.WorkingDirectory='" ~ psQuote(dirName(exe)) ~ "';"
@@ -228,9 +227,10 @@ private string psQuote(string s) @safe pure
 unittest
 {
     auto info = buildVibratoBuildInfo(".");
-    assert(info.appId == "vibrato");
-    assert(info.repoSlug == "dev-centr/vibrato");
-    assert(info.wingetId == "DevCentr.Vibrato");
+    assert(info.appId == "devhome");
+    assert(info.appName == "DevCentr Home");
+    assert(info.repoSlug == "dev-centr/devhome");
+    assert(info.wingetId == "DevCentr.DevHome");
     assert(info.updateConfigSource.length > 0);
     assert(info.feedUrls.length > 0);
 }

@@ -7,6 +7,8 @@
  */
 module app;
 
+import deep_link_protocol : ensureDeepLinkProtocolRegistered;
+
 import tgc.gcobj;
 import app_essentials;
 import dew.background : Background, BackgroundLayer;
@@ -43,11 +45,12 @@ import modules.infra.logging : initDevCenterLogging, logInfo, logWarning, logErr
 import modules.infra.ui : InfraDiscoveryPanel, openUrlInBrowser;
 import modules.infra.self_update;
 import modules.infra.os_open : launchDetached;
+import modules.infra.projects_launch : launchProjectsApp;
 import modules.infra.console_attach : attachParentConsoleIfAny;
 import modules.infra.ui_probe : VibratoProbeBridge, VibratoProbeHost, uiRemoteControlEnabled, uiTestProbeEnabled;
 import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
 import modules.toolchain_advisor.cache : ToolchainAdvisorCache;
-import modules.toolchain_advisor.settings : loadAdvisorSettings;
+import modules.toolchain_advisor.settings : loadAdvisorSettings, saveAdvisorSettings;
 import modules.toolchain_advisor.settings_dialog : showAdvisorSettingsDialog;
 import modules.wsl_manager.ui : WslManagerPanel;
 import modules.wsl_manager.guide_loader : loadDistroGuideFromKdl, bundledGuideKdlPath;
@@ -60,12 +63,8 @@ import modules.cli_tools.settings : loadCliToolsSettings, CliToolsSettings;
 import modules.cli_tools.catalog : loadCliToolsCatalogFromJson;
 import modules.cli_tools.context : detectHostContext, contextLabel;
 import modules.cli_tools.model : CliToolsCatalog;
-import modules.control_plane.tasks_panel : TasksPanel;
-import modules.services.ai_config_dialog : showAIConfigDialog;
-import modules.rules_editor.panel : RulesEditorPanel, ExtensionsStorePanel;
 import modules.helpers.panel : HelpersStatusPanel;
 import modules.helpers.tripwire : warnIfDamagedHelperBlocksAction;
-import modules.services.context7_submit_dialog : showContext7SubmitDialog;
 import modules.appearance.settings;
 import modules.appearance.fonts;
 import modules.appearance.font_install;
@@ -74,7 +73,6 @@ import modules.appearance.font_rpc_bridge : DetectedFontBlock, detectFontBlocksI
     FontRpcBridgeCallbacks, FontRpcBridgeServer;
 import modules.uniconfig.launch : openUniConfigHome;
 import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
-import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
 import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
 import modules.storage.ui : StorageMonitorPanel;
@@ -109,26 +107,22 @@ enum Page : size_t
     browse,
     project,
     tools,
+    helpers,
     workflows,
     infra,
     install,
     advisor,
     wsl,
     flutter,
-    tasks,
-    rules,
-    extensions,
-    helpers,
     fonts,
-    chatSearch,
     scripting,
     storage,
 }
 
 immutable string[] pageLabels = [
-    "Home", "Browse Projects", "Project Analysis", "Tool Status", "Workflow templates", "Infra",
-    "Install or add", "Stack Advisor", "WSL", "Flutter", "Task list", "Rules", "Extensions", "Helpers",
-    "Fonts", "Chat Search", "Scripting & Resample", "Storage",
+    "Overview", "Browse Projects", "Project Analysis", "Tools", "Helpers", "Workflow templates", "Infra",
+    "Install or add", "Stack Advisor", "WSL", "Flutter",
+    "Fonts", "Scripting & Resample", "Storage",
 ];
 
 /// Background job state for a lazily loaded page section.
@@ -183,7 +177,6 @@ class DevCenterApp
     bool settingsFontInstalling;
     string settingsFeedback;
     FontPreviewPanel fontPreviewPanel;
-    ChatSearchPanel chatSearchPanel;
     ScriptingLabPanel scriptingLab;
     string _cachedCliContextId = "windows";
     bool _inNav;
@@ -214,9 +207,6 @@ class DevCenterApp
     WslManagerPanel wslPanel;
     EcosystemManagerPanel flutterPanel;
     EcosystemDefinition flutterDef;
-    TasksPanel tasksPanel;
-    RulesEditorPanel rulesEditorPanel;
-    ExtensionsStorePanel extensionsStorePanel;
     HelpersStatusPanel helpersPanel;
     size_t helpersAttention;
     StorageMonitorPanel storagePanel;
@@ -380,6 +370,9 @@ class DevCenterApp
 
     void applyScrollbarStyle() @trusted
     {
+        import ui.page_scroll : registerPageScrollController;
+
+        registerPageScrollController(&app.scrollbars);
         app.scrollbars.style = uiSettings.scrollbarStyle == "macos"
             ? ScrollbarStyle.macOsOverlay : ScrollbarStyle.proximityExpand;
     }
@@ -430,6 +423,7 @@ class DevCenterApp
             string kdlPath = cache.resolveCatalogKdlPath(toolchainFallbackPath);
             string jsonPath = cache.resolveCatalogJsonPath(ToolchainAdvisorPanel.bundledFallbackJsonPath());
             catalog = ToolchainAdvisorPanel.loadCatalog(kdlPath, jsonPath);
+            catalog = ToolchainAdvisorPanel.mergeMissingFromBundled(catalog, ToolchainAdvisorPanel.loadBundledCatalog());
         }, (string err) {
             if (err.length)
             {
@@ -459,7 +453,7 @@ class DevCenterApp
                 if (s.updateStatus == "error")
                     uiMessage("Check for Updates", s.statusMessage.length ? s.statusMessage : err);
                 else if (s.updateStatus == "up_to_date")
-                    uiMessage("Check for Updates", "DevCentr Vibrato v" ~ s.currentVersion ~ " is the latest release.");
+                    uiMessage("Check for Updates", "DevCentr Home v" ~ s.currentVersion ~ " is the latest release.");
                 else if (s.updateStatus == "update_available" || s.updateStatus == "managed_externally")
                     promptAndApplyUpdate();
             }
@@ -481,7 +475,7 @@ class DevCenterApp
         if (snap.updateStatus == "managed_externally")
         {
             if (snap.managedCommand.length && uiConfirm("Update available",
-                    "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (running v"
+                    "DevCentr Home v" ~ snap.latestVersion ~ " is available (running v"
                     ~ snap.currentVersion ~ ").\n\nManaged by " ~ snap.installChannel
                     ~ ". Run upgrade command now?\n" ~ snap.managedCommand))
             {
@@ -495,13 +489,13 @@ class DevCenterApp
         if (!snap.canApply)
         {
             if (snap.releaseNotesUrl.length && uiConfirm("Update available",
-                    "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available. Open the release page?"))
+                    "DevCentr Home v" ~ snap.latestVersion ~ " is available. Open the release page?"))
                 openUrlInBrowser(snap.releaseNotesUrl);
             return;
         }
         if (!uiConfirm("Update available",
-                "DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (running v"
-                ~ snap.currentVersion ~ ").\n\nDownload, verify SHA-256, and run the installer now?\nVibrato will quit so the installer can replace its files."))
+                "DevCentr Home v" ~ snap.latestVersion ~ " is available (running v"
+                ~ snap.currentVersion ~ ").\n\nDownload, verify SHA-256, and run the installer now?\nDevCentr Home will quit so the installer can replace its files."))
             return;
         installUpdateAsync();
     }
@@ -523,7 +517,7 @@ class DevCenterApp
     {
         initEssentials();
         auto snap = essentials.snapshot();
-        string body = "DevCentr Vibrato v" ~ snap.currentVersion
+        string body = "DevCentr Home v" ~ snap.currentVersion
             ~ "\nChannel: " ~ snap.installChannel
             ~ "\nPolicy: " ~ snap.updatePolicy
             ~ "\nUpdate status: " ~ snap.statusMessage
@@ -531,7 +525,7 @@ class DevCenterApp
             ~ "\n\nDocs: https://docs.devcentr.org"
             ~ "\nReleases: " ~ releasesPageUrl
             ~ "\nLog: " ~ snap.logFilePath;
-        uiMessage("About DevCentr Vibrato", body);
+        uiMessage("About DevCentr Home", body);
     }
 
     void openHelp()
@@ -559,7 +553,7 @@ class DevCenterApp
 
     void initNavigation()
     {
-        nav.initRoot(Page.home, "Home");
+        nav.initRoot(Page.home, "Overview");
         nav.attach(app, (Page target) @trusted {
             openPageInternal(target, false);
         });
@@ -622,8 +616,8 @@ class DevCenterApp
                 }
             }
             registerAppConfig(AppConfigEntry(
-                "org.devcentr.vibrato",
-                "DevCentr Vibrato",
+                "org.devcentr.devhome",
+                "DevCentr Home",
                 "Workspace orchestration suite settings (ui-settings.json)",
                 settingsPath,
                 schemaPath,
@@ -772,6 +766,20 @@ class DevCenterApp
             logWarning("Failed to launch standalone FontBrowser: " ~ ex.msg);
             return false;
         }
+    }
+
+    /// Launch the separate DevCentr Projects app (selecting the current repository when there is one).
+    /// When it is not installed, fall back to the built-in project browser.
+    void openProjectsApp() @trusted
+    {
+        string err;
+        if (launchProjectsApp(codeRoot, selectedRepoPath, err))
+        {
+            logInfo("Launched DevCentr Projects");
+            return;
+        }
+        logWarning(err ~ "; opening the built-in project browser instead.");
+        showPage(Page.browse);
     }
 
     void openFontBrowserWindow() @trusted
@@ -1103,21 +1111,21 @@ class DevCenterApp
 
     void installSelfInteractive()
     {
-        if (!uiConfirm("Install DevCentr Vibrato", "Install DevCentr Vibrato for this user?\n\nFiles are copied to:\n"
+        if (!uiConfirm("Install DevCentr Home", "Install DevCentr Home for this user?\n\nFiles are copied to:\n"
                 ~ installDir() ~ "\n\nand a Start Menu shortcut is added."))
             return;
         string err, exe;
         runAsync("install-self", () { exe = installSelf(err); }, (string e) {
             if (!exe.length)
             {
-                uiMessage("Install DevCentr Vibrato", "Install failed: " ~ (err.length ? err : e));
+                uiMessage("Install DevCentr Home", "Install failed: " ~ (err.length ? err : e));
                 return;
             }
             installed = true;
-            auto msg = "DevCentr Vibrato is installed at:\n" ~ exe;
+            auto msg = "DevCentr Home is installed at:\n" ~ exe;
             if (err.length)
                 msg ~= "\n\nNote: " ~ err;
-            if (uiConfirm("Install DevCentr Vibrato", msg ~ "\n\nLaunch the installed copy now?"))
+            if (uiConfirm("Install DevCentr Home", msg ~ "\n\nLaunch the installed copy now?"))
                 launchDetached([exe], dirName(exe));
         });
     }
@@ -1134,10 +1142,10 @@ class DevCenterApp
     private string[] crumbsForPage(Page p)
     {
         if (p == Page.home)
-            return ["Home"];
+            return ["Overview"];
         if (p == Page.browse && selectedRepoPath.length)
-            return ["Home", pageLabels[p], baseName(selectedRepoPath)];
-        return ["Home", p < pageLabels.length ? pageLabels[p] : "Page"];
+            return ["Overview", pageLabels[p], baseName(selectedRepoPath)];
+        return ["Overview", p < pageLabels.length ? pageLabels[p] : "Page"];
     }
 
     private void openPageInternal(Page target, bool recordHistory)
@@ -1191,23 +1199,6 @@ class DevCenterApp
         case Page.flutter:
             mountFlutterAsync();
             break;
-        case Page.tasks:
-            if (tasksPanel is null)
-                tasksPanel = new TasksPanel();
-            tasksPanel.start();
-            break;
-        case Page.rules:
-            if (rulesEditorPanel is null)
-                rulesEditorPanel = new RulesEditorPanel(buildPath(dataRootPath, "extensions", "catalog.json"), codeRoot);
-            else
-                rulesEditorPanel.reloadAsync();
-            break;
-        case Page.extensions:
-            if (extensionsStorePanel is null)
-                extensionsStorePanel = new ExtensionsStorePanel(buildPath(dataRootPath, "extensions", "catalog.json"));
-            else
-                extensionsStorePanel.refresh();
-            break;
         case Page.helpers:
             if (helpersPanel is null)
                 helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
@@ -1217,10 +1208,6 @@ class DevCenterApp
         case Page.fonts:
             if (fontPreviewPanel is null)
                 fontPreviewPanel = new FontPreviewPanel(dataRootPath);
-            break;
-        case Page.chatSearch:
-            if (chatSearchPanel is null)
-                chatSearchPanel = new ChatSearchPanel();
             break;
         case Page.scripting:
             if (scriptingLab is null)
@@ -1285,8 +1272,6 @@ class DevCenterApp
 
     void tick()
     {
-        if (tasksPanel !is null && page == Page.tasks)
-            tasksPanel.tick();
         if (terminal !is null && page == Page.browse)
             terminal.tick();
         if (auto m = topModal())
@@ -1306,8 +1291,13 @@ class DevCenterApp
         const root = codeRoot;
         runAsync("repo-scan", () {
             repos = scanCodeRoot(root);
+            // Build the stats map in a variable local to this worker, then publish it.
+            // Inserting into the outer stats (captured in the closure shared with the
+            // UI-thread callback) from the worker stalled the scan.
+            DiffStats[string] local;
             foreach (r; repos)
-                stats[r.fullPath] = computeDiffStats(r.fullPath);
+                local[r.fullPath] = computeDiffStats(r.fullPath);
+            stats = local;
         }, (string err) {
             if (err.length)
             {
@@ -1387,10 +1377,10 @@ class DevCenterApp
             logError("UI build failed: " ~ e.msg ~ "\n" ~ e.info.toString());
             beginKitBuild(app.theme.current, uiViewportWidth() - modalHorizontalInsetPx);
             return VStack(
-                Label("DevCentr Vibrato hit an error while drawing this screen.", LabelStyle.title2),
+                Label("DevCentr Home hit an error while drawing this screen.", LabelStyle.title2),
                 Muted(e.msg),
                 Muted("Details are in " ~ currentLogPath()),
-                Row(PrimaryBtn("Go Home", () @trusted { page = Page.home; uiRebuild(); }))
+                Row(PrimaryBtn("Go to Overview", () @trusted { page = Page.home; uiRebuild(); }))
             ).spacing(12).padding(pagePaddingPx).width(Length.percent(100)).height(Length.percent(100));
         }
     }
@@ -1444,7 +1434,7 @@ class DevCenterApp
         const bool hasUpdate = snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally";
         if (hasUpdate)
             main ~= hintSurface(HStack(
-                Label("DevCentr Vibrato v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
+                Label("DevCentr Home v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
                 Spacer(),
                 PrimaryBtn("Update…", () @trusted { promptAndApplyUpdate(); }),
                 Btn("Release notes", () @trusted {
@@ -1505,7 +1495,7 @@ class DevCenterApp
         const vw = uiViewportWidth();
         Widget[] leftKids = [
             VectorIcon(&iconVibratoMark, 18),
-            Label(vw < 780f ? "Vibrato" : "DevCentr Vibrato", LabelStyle.title3),
+            Label(vw < 780f ? "DevCentr" : "DevCentr Home", LabelStyle.title3),
         ];
         Widget[] rightKids;
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
@@ -1514,18 +1504,16 @@ class DevCenterApp
         version (Windows)
         {
             if (!installed)
-                rightKids ~= StyledButton(vw < 820f ? "Install" : "Install Vibrato", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
+                rightKids ~= StyledButton(vw < 820f ? "Install" : "Install DevCentr Home", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
         }
         if (vw >= 980f)
-            rightKids ~= Btn("Home", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
+            rightKids ~= Btn("Overview", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
         if (vw >= 860f)
         {
-            rightKids ~= Btn("AI Config", () @trusted { showAIConfigDialog(selectedRepoPath); }, ButtonVariant.plain);
             rightKids ~= Btn("UniConfig", () @trusted { openUniConfigHome(); }, ButtonVariant.plain);
         }
         if (vw >= 980f)
         {
-            rightKids ~= Btn("Tasks", () @trusted { showPage(Page.tasks); }, ButtonVariant.plain);
             rightKids ~= Btn("Help", () @trusted { openHelp(); }, ButtonVariant.plain);
         }
         if (vw >= 820f)
@@ -1603,7 +1591,7 @@ class DevCenterApp
                 text = "Storage (" ~ to!string(storageAttention) ~ ")";
             else if (i == Page.storage && startupVolume.valid && startupVolume.severity != StorageSeverity.ok)
                 text = "Storage (!)";
-            navItems ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), i == Page.chatSearch);
+            navItems ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), false);
         }
         auto navList = VStack(navItems)
             .spacing(2)
@@ -1613,6 +1601,7 @@ class DevCenterApp
         auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
         auto pinnedFooter = VStack(
             Separator(),
+            sidebarNavRow(1, "Projects", false, () @trusted { openProjectsApp(); }, true, "nav:projects-app"),
             sidebarNavRow(19, "UniConfig", false, () @trusted { openUniConfigHome(); }, true),
             sidebarNavRow(18, "Settings", false, () @trusted { openSettingsWindow(); }, true)
         ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -1657,7 +1646,7 @@ class DevCenterApp
         const float zoomW = showZoom ? linkW(zoomText) + rightGap : 0f;
 
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
-        const string rightFull = snap.statusMessage.length ? snap.statusMessage : ("DevCentr Vibrato v" ~ vibratoVersion);
+        const string rightFull = snap.statusMessage.length ? snap.statusMessage : ("DevCentr Home v" ~ vibratoVersion);
         const string rightShort = "v" ~ vibratoVersion;
 
         const float crLabelW = linkW(crLabel);
@@ -1824,14 +1813,6 @@ class DevCenterApp
                 wslPanel !is null ? wslPanel.build() : Muted("Loading…")).spacing(12);
         case Page.flutter:
             return buildFlutter();
-        case Page.tasks:
-            return Col(PageHeader("Task list"), tasksPanel !is null ? tasksPanel.build() : Muted("Loading…"));
-        case Page.rules:
-            if (rulesEditorPanel !is null)
-                rulesEditorPanel.setRepo(selectedRepoPath);
-            return rulesEditorPanel !is null ? rulesEditorPanel.build() : Muted("Loading…");
-        case Page.extensions:
-            return extensionsStorePanel !is null ? extensionsStorePanel.build() : Muted("Loading…");
         case Page.helpers:
             return helpersPanel !is null ? helpersPanel.build() : Muted("Loading…");
         case Page.fonts:
@@ -1845,10 +1826,6 @@ class DevCenterApp
                 };
             }
             return fontPreviewPanel.build();
-        case Page.chatSearch:
-            if (chatSearchPanel is null)
-                chatSearchPanel = new ChatSearchPanel();
-            return chatSearchPanel.build();
         case Page.scripting:
             if (scriptingLab is null)
                 scriptingLab = new ScriptingLabPanel();
@@ -1932,7 +1909,8 @@ class DevCenterApp
         return "home:card:" ~ to!string(target);
     }
 
-    private Widget homeCard(string title, string body, size_t target, float wrapW, bool external = false)
+    private Widget homeCard(string title, string body, size_t target, float wrapW, bool external = false,
+        ClickHandler customClick = null)
     {
         Widget[] titleKids = [Label(title, LabelStyle.headline)];
         if (external)
@@ -1960,7 +1938,7 @@ class DevCenterApp
             .focusable()
             .focusKey(homeCardFocusKey(target))
             .cursor(CursorShape.Pointer)
-            .onClick(makeHomeCardClick(target))
+            .onClick(customClick !is null ? customClick : makeHomeCardClick(target))
         );
         return hintSurface(inner, SurfaceRole.card, true);
     }
@@ -1992,15 +1970,15 @@ class DevCenterApp
         const cardColW = twoCol ? (w - 16f) * 0.5f : w;
         const cardWrapW = cardColW > 80f ? cardColW - 44f : 80f;
         Widget[] cards = [
+            homeCard("Open DevCentr Projects", "The separate Projects app: navigation tree, project content, and a context sidebar with automatic analysis.", Page.browse, cardWrapW, true,
+                () @trusted { openProjectsApp(); }),
             homeCard("Open Project Browser", "Explore templates, discover local projects, and manage your workspace.", Page.browse, cardWrapW),
-            homeCard("Inspect Tool Status", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
+            homeCard("Inspect Tools", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
             homeCard("Browse Workflow Templates", "Browse full workflow files to copy. Not GitHub Marketplace actions — real templates.", Page.workflows, cardWrapW),
             homeCard("Install IaC or Tech", "Add Infrastructure as Code (OpenTofu) or project technologies (frameworks, runtimes) to this repo.", Page.install, cardWrapW),
             homeCard("Run Stack Advisor", "Choose host OS, target platform, and toolchain—WSL vs MinGW vs MSVC and cross-build paths explained.", Page.advisor, cardWrapW),
             homeCard("Manage WSL Distros", "List distros, set the default, read which Linux to pick, and open Windows WSL Settings.", Page.wsl, cardWrapW),
             homeCard("Inspect Flutter Ecosystem", "Ecosystem management: community version bridges, control-plane advisory, and docs.", Page.flutter, cardWrapW),
-            homeCard("Edit Workspace Rules", "Templates installed on this computer, and the rule layers for the open repository. Layers can be read with no repository selected.", Page.rules, cardWrapW),
-            homeCard("Search Agent Chats", "Search local AI harness & chat sessions (Antigravity, Cursor, Codex, Claude, Hermes, Grok, Gemini) via Chat Atlas Named Pipe.", Page.chatSearch, cardWrapW, true),
             homeCard("Run Julia / D Scripts & Resample", "Composable Julia and D-lang script runner alongside dew:resample adaptive profiling.", Page.scripting, cardWrapW),
             homeCard("Monitor Storage & Caches", "Analyze drive pressure, ecosystem dedup models, stale build caches, legacy pnpm stores, and cleanup actions.", Page.storage, cardWrapW),
         ];
@@ -2018,7 +1996,7 @@ class DevCenterApp
         }
         else
             rows = cards;
-        return Col(PageHeader("Welcome to DevCentr Vibrato", "Pick an area to start. Everything is also available in the sidebar."),
+        return Col(PageHeader("Welcome to DevCentr Home", "Pick an area to start. Everything is also available in the sidebar."),
             VStack(rows).spacing(16).alignItems(AlignItems.Stretch).width(Length.percent(100))).spacing(20);
     }
 
@@ -2144,9 +2122,8 @@ class DevCenterApp
                 kids ~= Card(
                     Label("Repository Details", LabelStyle.title3),
                     Para("Repository: " ~ selectedRepoPath, LabelStyle.secondary, detailWrap),
-                    Actions(Act("Open AI Config", () @trusted { showAIConfigDialog(selectedRepoPath); }),
+                    Actions(
                         Act("Open Context7 Skills Browser", () @trusted { openUrlInBrowser("https://context7.com/skills/"); }),
-                        Act("Submit docs to Context7", () @trusted { showContext7SubmitDialog(selectedRepoPath); }),
                         Act("New file / project…", () @trusted {
                             CreateContentOptions opts;
                             opts.repoPath = selectedRepoPath;
@@ -2296,12 +2273,12 @@ class DevCenterApp
             ctxText = "Host: " ~ contextLabel(cliToolsCatalog, ctx) ~ " | Profiles: dev-centr/equivalence-rules-cli | "
                 ~ to!string(cliToolsCatalog.tools.length) ~ " tools | Audit: ~/.dev-center/install-audit/";
             if (toolDashboard is null)
-                toolDashboard = new ToolStatusDashboard(toolManager, true, () { showPage(Page.helpers); });
+                toolDashboard = new ToolStatusDashboard(toolManager, true);
             if (cliCatalogPanel is null)
                 cliCatalogPanel = new CliToolsCatalogPanel(cliToolsCatalog, ctx, cliToolsSettings.preferImmutable,
                     dataRootPath, () { reloadCliToolsCatalogAsync(false); });
         }
-        static immutable const(char)[][] tabs = ["Installed", "Catalog"];
+        const(char)[][] tabs = ["Installed", "All tools"];
         Widget body;
         if (toolsLoad == Load.failed)
             body = Alert("Could not load tools", toolsError.length ? toolsError : "See the log for details.", AlertVariant.warning);
@@ -2312,8 +2289,8 @@ class DevCenterApp
             ], 10);
         else
             body = toolsTab == 0 ? toolDashboard.build() : cliCatalogPanel.build();
-        return Col(PageHeader("Tool Status Overview", ctxText),
-            WideRow(Chips(cast(const(char)[][]) tabs, toolsTab, (size_t i) @trusted { toolsTab = i; uiRebuild(); }),
+        return Col(PageHeader("Tools", ctxText),
+            WideRow(Chips(tabs, toolsTab, (size_t i) @trusted { toolsTab = i; uiRebuild(); }),
                 Spacer(), Btn("Refresh catalog", () @trusted { reloadCliToolsCatalogAsync(true); }, ButtonVariant.secondary,
                     toolsLoad == Load.loading)),
             body).spacing(12);
@@ -2429,17 +2406,19 @@ variable "example" {
 
     // --- Stack Advisor ----------------------------------------------------------------
 
+    /// Apply the saved Stack Advisor preview variant and persist later changes.
+
     private Widget buildAdvisor()
     {
         return Col(PageHeader("Stack Advisor",
             "Definitions sync from github.com/dev-centr/stack-advisor. Walk through each step; recommendations update as you select."),
-            Actions(Act("Definitions source…", () @trusted {
+            Row(Btn("Advisor settings…", () @trusted {
                 showAdvisorSettingsDialog(dataRootPath, toolchainCache.remoteUrl, (string url) {
                     toolchainCache = new ToolchainAdvisorCache(buildPath(dataRootPath, "toolchain-advisor"), url);
                     syncAdvisorAsync(true, true);
                 });
-            }), Act("Refresh definitions", () @trusted { syncAdvisorAsync(true, true); }, ButtonVariant.secondary,
-                advisorLoad == Load.loading)),
+            }), IconLabelButton(&iconRefresh, "Refresh", () @trusted { syncAdvisorAsync(true, true); },
+                ButtonVariant.secondary, advisorLoad == Load.loading)),
             loadingOr(advisorLoad, advisorError, advisorPanel !is null ? advisorPanel.build() : Muted(""),
                 "Stack Advisor definitions")).spacing(12);
     }
@@ -2482,7 +2461,6 @@ variable "example" {
             settingsWin.codeRootField = cleaned;
         uiSettings.codeRoot = cleaned;
         saveAppearanceSettings(dataRootPath, uiSettings);
-        rulesEditorPanel = null;
         reposLoad = Load.idle;
         refreshReposAsync();
         rebuildAllWindows();
@@ -2606,7 +2584,7 @@ private void reportFatal(string what, string detail) nothrow
             import std.utf : toUTF16z;
 
             auto msg = what ~ "\n\n" ~ detail ~ "\n\nLog: " ~ currentLogPath();
-            MessageBoxW(null, msg.toUTF16z, "DevCentr Vibrato"w.ptr, MB_OK | MB_ICONERROR);
+            MessageBoxW(null, msg.toUTF16z, "DevCentr Home"w.ptr, MB_OK | MB_ICONERROR);
         }
         catch (Exception)
         {
@@ -2633,7 +2611,13 @@ int main(string[] args)
     {
         // Logging is best-effort; keep going.
     }
-    logInfo("DevCentr Vibrato " ~ vibratoVersion ~ " starting: " ~ to!string(args));
+    logInfo("DevCentr Home " ~ vibratoVersion ~ " starting: " ~ to!string(args));
+    version (Windows)
+    {
+        // Let devcentr:// deep links (e.g. from Pathman GUI) reach this install.
+        if (!args.canFind("--self-test") && !args.canFind("--headless-test"))
+            ensureDeepLinkProtocolRegistered();
+    }
 
     const bool headlessCli = args.canFind("--test-interactions")
         || args.canFind("--probe-test")
@@ -2668,7 +2652,7 @@ int main(string[] args)
             }
             return 1;
         }
-        reportFatal("DevCentr Vibrato failed to start", t.msg ~ "\n" ~ t.info.toString());
+        reportFatal("DevCentr Home failed to start", t.msg ~ "\n" ~ t.info.toString());
         return 1;
     }
 }
@@ -2718,7 +2702,7 @@ private int runApp(string[] args)
     {
         import std.stdio : writeln;
 
-        writeln("DevCentr Vibrato ", vibratoVersion);
+        writeln("DevCentr Home ", vibratoVersion);
         return 0;
     }
     if (args.canFind("--self-test"))
@@ -2760,7 +2744,7 @@ private int runApp(string[] args)
             singleGuard = acquireVibratoSingleInstance(launchPayload);
             if (singleGuard.alreadyRunning)
             {
-                logInfo("DevCentr Vibrato is already running; activated existing window.");
+                logInfo("DevCentr Home is already running; activated existing window.");
                 return 0;
             }
         }
@@ -2872,10 +2856,10 @@ private int runApp(string[] args)
             if (dc.fontBrowserWin !is null)
                 dc.fontBrowserWin.close();
         };
-        const title = specialized ? specializedModeTitle(la) : "DevCentr Vibrato";
+        const title = specialized ? specializedModeTitle(la) : "DevCentr Home";
         if (!dc.host.create(title, specialized ? 760 : 1280, specialized ? 620 : 820, WindowChromeMode.rimless))
         {
-            reportFatal("DevCentr Vibrato could not create its window", "See the log for the Win32 error.");
+            reportFatal("DevCentr Home could not create its window", "See the log for the Win32 error.");
             return 1;
         }
         dc.host.themeChanged(dc.isDark);
@@ -2896,11 +2880,11 @@ private int runApp(string[] args)
                     auto bridge = makeVibratoProbeBridge(dc, true);
                     dc.probeHost = new VibratoProbeHost(bridge.makeService());
                     const bound = dc.probeHost.start(probeUri);
-                    logInfo("Vibrato UI probe listening on " ~ bound);
+                    logInfo("DevCentr Home UI probe listening on " ~ bound);
                 }
                 catch (Exception ex)
                 {
-                    logWarning("Failed to start Vibrato UI probe on " ~ probeUri ~ ": " ~ ex.msg);
+                    logWarning("Failed to start DevCentr Home UI probe on " ~ probeUri ~ ": " ~ ex.msg);
                 }
             }
             else
@@ -3135,8 +3119,24 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     }
 
     snap("vibrato_tools_loading_dark_100.png", Page.tools, true, 1.0f);
+    snap("devhome_helpers_dark_100.png", Page.helpers, true, 1.0f);
     snap("vibrato_fonts_light_100.png", Page.fonts, false, 1.0f);
     snap("vibrato_scripting_dark_100.png", Page.scripting, true, 1.0f);
+
+    // Stack Advisor: default preview (example screenshot) and the large-icon variant.
+    {
+        auto bundled = ToolchainAdvisorPanel.loadBundledCatalog();
+        dc.advisorPanel = new ToolchainAdvisorPanel(bundled);
+        dc.advisorLoad = Load.ready;
+    }
+    snap("vibrato_advisor_preview_screenshot_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
+    snap("vibrato_advisor_preview_screenshot_light_100.png", Page.advisor, false, 1.0f, 1500f, 1100f);
+    setScrollOffset("page", 640f);
+    snap("vibrato_advisor_scrolled_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
+    setScrollOffset("page", 1500f);
+    snap("vibrato_advisor_scrolled2_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
+    setScrollOffset("page", 0f);
+    snap("vibrato_advisor_narrow_dark_100.png", Page.advisor, true, 1.0f, 900f, 1100f);
 
     // Separate Settings window screenshots (Light, Dark, Global Search)
     void snapSettings(string name, SettingsTopic topic, bool dark, string globalQ = "", string subQ = "")
@@ -3182,6 +3182,7 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snapSettings("vibrato_settings_light_100.png", SettingsTopic.updates, false);
     snapSettings("vibrato_settings_dark_100.png", SettingsTopic.updates, true);
     snapSettings("vibrato_settings_search_light_100.png", SettingsTopic.workspace, false, "font");
+
     return 0;
 }
 
@@ -3273,7 +3274,7 @@ private int benchmarkCli(DevCenterApp dc) @trusted
     {
         auto winHost = new Win32Host(&dc.app);
         setUiHost(winHost);
-        if (winHost.create("Vibrato Bench", 1280, 820, WindowChromeMode.rimless))
+        if (winHost.create("DevCentr Home Bench", 1280, 820, WindowChromeMode.rimless))
         {
             dc.app.scrollbars.smoothWheelEnabled = false;
             dc.app.dew.resize(1280, 820);
@@ -3412,7 +3413,7 @@ private int selfTest(DevCenterApp dc)
             writeln("      (", uiPendingTasks(), " background task(s) still running)");
     }
 
-    writeln("DevCentr Vibrato ", vibratoVersion, " self-test (headless, 1280x820)");
+    writeln("DevCentr Home ", vibratoVersion, " self-test (headless, 1280x820)");
     foreach (p; 0 .. pageLabels.length)
     {
         dc.showPage(p);
@@ -3495,11 +3496,11 @@ private int selfTest(DevCenterApp dc)
 
     // Theme switch.
     dc.applyTheme(!dc.isDark, false);
-    render("Home (theme toggled)");
+    render("Overview (theme toggled)");
     dc.applyTheme(!dc.isDark, false);
 
     // Feedback modal with pre-captured screenshot.
-    showFeedbackModal(dc.dataRootPath, "Home");
+    showFeedbackModal(dc.dataRootPath, "Overview");
     render("Dialog Feedback (with screenshot)");
     while (topModal() !is null)
         closeModal();
@@ -3513,7 +3514,6 @@ import modules.appearance.font_rpc_bridge : DetectedFontBlock, detectFontBlocksI
     FontRpcBridgeCallbacks, FontRpcBridgeServer;
 import modules.uniconfig.launch : openUniConfigHome;
 import ui.font_browser_window : FontBrowserBindings, FontBrowserWindowController;
-import modules.chat_search.panel : ChatSearchPanel;
 import modules.scripting.lab : ScriptingLabPanel;
 import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
 import modules.storage.ui : StorageMonitorPanel;
@@ -3535,11 +3535,6 @@ import modules.feedback.dialog : showFeedbackModal;
     opts.repoPath = repo;
     void delegate()[string] dialogs = [
         "Appearance": () { showAppearanceSettingsDialog(dc.dataRootPath); },
-        "AI Config › Arrangement": () { showAIConfigDialog(repo, 0); },
-        "AI Config › Providers": () { showAIConfigDialog(repo, 1); },
-        "AI Config › MCP Setup": () { showAIConfigDialog(repo, 2); },
-        "AI Config › Skills": () { showAIConfigDialog(repo, 3); },
-        "Context7 submit": () { showContext7SubmitDialog(repo); },
         "Create content": () { showCreateContentMenu(opts); },
         "New file": () { showNewFileLauncher(opts); },
         "New project": () { showNewProjectDialog(repo); },
@@ -3917,7 +3912,7 @@ private VibratoProbeBridge* makeVibratoProbeBridge(DevCenterApp dc, bool marshal
 {
     auto bridge = new VibratoProbeBridge();
     bridge.app = &dc.app;
-    bridge.appTitle = "DevCentr Vibrato";
+    bridge.appTitle = "DevCentr Home";
     bridge.appVersion = vibratoVersion;
     bridge.marshalToUiThread = marshalToUiThread;
     bridge.getThemeMode = () @safe => dc.isDark ? "dark" : "light";
@@ -3979,7 +3974,7 @@ private void runProbeRegressionChecks() @trusted
 
     ProbePingResponse pingResp;
     assert(client.ping(pingResp).isOk);
-    assert(pingResp.appTitle == "DevCentr Vibrato");
+    assert(pingResp.appTitle == "DevCentr Home");
     static if (uiTestProbeEnabled)
         assert(pingResp.testProbeEnabled);
 
@@ -4032,8 +4027,8 @@ private void runProbeRegressionChecks() @trusted
             auto pipeClient = new UiProbeClient(tr);
             ProbePingResponse pp;
             auto ppRes = pipeClient.ping(pp);
-            assert(ppRes.isOk, "Vibrato pipe ping failed: " ~ ppRes.message);
-            assert(pp.appTitle == "DevCentr Vibrato");
+            assert(ppRes.isOk, "DevCentr Home pipe ping failed: " ~ ppRes.message);
+            assert(pp.appTitle == "DevCentr Home");
         }
     }
 }

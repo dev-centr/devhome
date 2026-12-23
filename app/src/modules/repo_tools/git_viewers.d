@@ -80,10 +80,10 @@ GitViewer[] detectInstalledViewers()
 {
     GitViewer[] viewers;
 
-    // Always include the built-in Vibrato Git viewer.
+    // Always include the built-in DevCentr Home Git viewer.
     viewers ~= GitViewer(
         "vibrato-builtin",
-        "Vibrato Git Viewer",
+        "DevCentr Home Git Viewer",
         GitViewerType.builtin,
         "builtin-git-viewer",
         "",

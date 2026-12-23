@@ -15,7 +15,31 @@ import std.uuid : randomUUID;
 import modules.infra.kdl_util;
 
 import app_essentials : AppEssentials, UpdatesDiagnosticsSnapshot;
-import modules.control_plane.tasks_panel : devcentrTasksPath, resolveReadableTasksPath;
+private string devcentrTasksPath()
+{
+    auto home = environment.get("DROPIN_HOME");
+    if (home.length == 0)
+    {
+        home = environment.get("USERPROFILE");
+        if (home.length == 0)
+            home = environment.get("HOME");
+        if (home.length == 0)
+            home = ".";
+        home = buildPath(home, ".dropin");
+    }
+    return buildPath(home, "sessions", "devcentr", "tasks.kdl");
+}
+
+private string resolveReadableTasksPath(string kdlPath)
+{
+    import std.path : stripExtension;
+    if (exists(kdlPath))
+        return kdlPath;
+    auto legacySdl = stripExtension(kdlPath) ~ ".sdl";
+    if (exists(legacySdl))
+        return legacySdl;
+    return kdlPath;
+}
 import modules.infra.self_update : buildVibratoBuildInfo, vibratoVersion;
 import modules.repo_tools.repo_browser : RepoNode, scanCodeRoot;
 import modules.system_overview.tool_manager : ToolManager;
@@ -166,7 +190,7 @@ int runVibratoCli(string[] args) @trusted
 
     if (cmd == "--version" || cmd == "-V")
     {
-        writeln("DevCentr Vibrato ", vibratoVersion);
+        writeln("DevCentr Home ", vibratoVersion);
         return 0;
     }
     if (cmd == "--help" || cmd == "-h" || cmd == "help")
@@ -281,7 +305,7 @@ int runVibratoCli(string[] args) @trusted
         if (asJson)
         {
             JSONValue o = JSONValue.emptyObject;
-            o["app"] = JSONValue("DevCentr Vibrato");
+            o["app"] = JSONValue("DevCentr Home");
             o["version"] = JSONValue(vibratoVersion);
             o["codeRoot"] = JSONValue(codeRoot);
             o["tasksPath"] = JSONValue(tasksPath);
@@ -298,7 +322,7 @@ int runVibratoCli(string[] args) @trusted
         }
         else
         {
-            writefln("DevCentr Vibrato %s", vibratoVersion);
+            writefln("DevCentr Home %s", vibratoVersion);
             writefln("codeRoot:     %s", codeRoot);
             writefln("tasksPath:    %s (%d task(s))", tasksPath, tasks.length);
             writefln("helpersd:     %s", helpersd);
@@ -421,7 +445,7 @@ int runVibratoCli(string[] args) @trusted
                 id = pos[1];
             if (!id.length)
             {
-                stderr.writeln("Usage: vibrato tasks set --id=<id> [--status=...] [--title=...] [--detail=...] [--json]");
+                stderr.writeln("Usage: devhome tasks set --id=<id> [--status=...] [--title=...] [--detail=...] [--json]");
                 return 2;
             }
             auto rows = loadTasksKdl(tasksPath);
@@ -499,7 +523,7 @@ int runVibratoCli(string[] args) @trusted
         auto sub = pos.length ? pos[0] : "status";
         if (sub != "status" && sub != "check")
         {
-            stderr.writeln("Usage: vibrato helpers status|check [--json]");
+            stderr.writeln("Usage: devhome helpers status|check [--json]");
             return 2;
         }
         auto exe = findSiblingHelpersd();
@@ -516,7 +540,7 @@ int runVibratoCli(string[] args) @trusted
         auto sub = pos.length ? pos[0] : "check";
         if (sub != "check" && sub != "apply")
         {
-            stderr.writeln("Usage: vibrato update check|apply [--feed=<url>] [--yes] [--json]");
+            stderr.writeln("Usage: devhome update check|apply [--feed=<url>] [--yes] [--json]");
             return 2;
         }
         auto dataRoot = dirName(devcentrTasksPath());
@@ -833,7 +857,7 @@ int runVibratoCli(string[] args) @trusted
                     cached.scannedAtIso, cached.findingCount, formatBytes(cached.totalReclaimableBytes),
                     cached.warningCount, cached.criticalCount);
             else
-                writeln("  Last scan: none yet (run `vibrato storage scan`)");
+                writeln("  Last scan: none yet (run `devhome storage scan`)");
         }
         return 0;
     }
@@ -872,21 +896,21 @@ private JSONValue updateSnapshotJson(in UpdatesDiagnosticsSnapshot snap, bool ap
 
 private void printCliHelp() @trusted
 {
-    writefln("DevCentr Vibrato %s — Agent & CLI interface", vibratoVersion);
+    writefln("DevCentr Home %s — Agent & CLI interface", vibratoVersion);
     writeln();
     writeln("Usage:");
-    writeln("  vibrato status [--json]");
-    writeln("  vibrato repos [--filter=<text>] [--json]");
-    writeln("  vibrato tasks path|list|add|set|clear [--id=...] [--title=...] [--status=...] [--json]");
-    writeln("  vibrato tools [--installed] [--json]");
-    writeln("  vibrato helpers status|check [--json]");
-    writeln("  vibrato storage status|scan|profiles [--json]");
-    writeln("  vibrato storage clean [--dry-run] [--all-stale|--all-targets] [--include-recycle-bin]");
+    writeln("  devhome status [--json]");
+    writeln("  devhome repos [--filter=<text>] [--json]");
+    writeln("  devhome tasks path|list|add|set|clear [--id=...] [--title=...] [--status=...] [--json]");
+    writeln("  devhome tools [--installed] [--json]");
+    writeln("  devhome helpers status|check [--json]");
+    writeln("  devhome storage status|scan|profiles [--json]");
+    writeln("  devhome storage clean [--dry-run] [--all-stale|--all-targets] [--include-recycle-bin]");
     writeln("                        [--include-legacy-stores] [--prune-stores] [--min-size-mb=<N>]");
     writeln("                        [--filter=<text>] [--id=<id>] [--yes] [--json]");
-    writeln("  vibrato update check|apply [--feed=<url>] [--yes] [--json]");
-    writeln("  vibrato open <path>");
-    writeln("  vibrato --version | --help | --self-test");
+    writeln("  devhome update check|apply [--feed=<url>] [--yes] [--json]");
+    writeln("  devhome open <path>");
+    writeln("  devhome --version | --help | --self-test");
 }
 
 unittest

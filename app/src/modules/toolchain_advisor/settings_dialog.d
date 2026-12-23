@@ -13,7 +13,7 @@ private final class AdvisorSettingsModal : Modal
 
     this(string dataRoot, string currentRepoUrl, void delegate(string) onSave)
     {
-        super("Stack Advisor definitions");
+        super("Stack Advisor settings");
         this.dataRoot = dataRoot;
         this.onSave = onSave;
         url = currentRepoUrl;
@@ -29,7 +29,7 @@ private final class AdvisorSettingsModal : Modal
 
     private void save()
     {
-        AdvisorSettings s;
+        auto s = loadAdvisorSettings(dataRoot);
         s.definitionsRepoUrl = url.value;
         saveAdvisorSettings(dataRoot, s);
         closeModal(this);

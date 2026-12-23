@@ -5,8 +5,9 @@ import modules.helpers.probes : applyPersistedVerification, currentOsBuildSignat
 import modules.helpers.scm_adapter : WatchedServiceSpec, probeWindowsService;
 import modules.storage.volume : formatBytes, loadCachedStorageSummary, loadStorageThresholds,
     probeVolumeUsage, StorageSeverity;
-import modules.system_overview.windows_path_setup : probeWindowsPathSetup;
+import modules.system_overview.windows_path_setup : probeWindowsPathSetup, WindowsPathSetupStatus;
 import std.algorithm : canFind;
+import std.array : join;
 import std.datetime.systime : Clock, SysTime;
 import std.file : exists, readText;
 import std.format : format;
@@ -107,7 +108,7 @@ SystemCondition[] collectSystemConditions()
             SystemCondition sc;
             sc.id = "workspace-disk-space";
             sc.title = "Workspace Drive & Build Cache Pressure";
-            sc.fallbackAction = "Open Vibrato Storage to inspect ecosystem build caches, stale worktrees, legacy package stores, and Recycle Bin.";
+            sc.fallbackAction = "Open DevCentr Home Storage to inspect ecosystem build caches, stale worktrees, legacy package stores, and Recycle Bin.";
             sc.docsUrl = "https://docs.devcentr.org/";
 
             if (vol.severity == StorageSeverity.critical || (storageThresholds.warningsEnabled && cached.criticalCount > 0))
@@ -134,7 +135,7 @@ SystemCondition[] collectSystemConditions()
             }
             else
             {
-                sc.summary = format("Drive %s is %.1f%% full (%s free of %s). Run a Vibrato Storage scan for ecosystem breakdown.",
+                sc.summary = format("Drive %s is %.1f%% full (%s free of %s). Run a DevCentr Home Storage scan for ecosystem breakdown.",
                     vol.volumeRoot, vol.usedPercent, formatBytes(vol.freeBytes), formatBytes(vol.totalBytes));
             }
             sc.detail = format("Thresholds: drive warn >= %u%% / crit >= %u%%, stale artifacts >= %s & idle >= %ud.",
@@ -239,7 +240,7 @@ private HelperEntry probeExplorerPathFixHelper()
             {
                 h.health = HelperHealth.inactive;
                 h.statusBadge = "STOPPED";
-                h.problemSummary = "Installed, but hook is not active in the current Explorer session.";
+                h.problemSummary = "Installed, but hook is not active in the current Explorer session." ~ explorerShellNote(st);
             }
             else
             {
@@ -270,7 +271,7 @@ private HelperEntry probeEncodingGuardHelper()
     );
     h.shortDescription = "Global git pre-commit guard that blocks double-encoded UTF-8 mojibake from Windows PowerShell 5.1 writes.";
     h.docsUrl = "https://docs.devcentr.org/";
-    h.issueRepoUrl = "https://github.com/dev-centr/vibrato";
+    h.issueRepoUrl = "https://github.com/dev-centr/devhome";
 
     try
     {
@@ -550,4 +551,45 @@ private bool isProcessRunning(string exeBase)
             return false;
         }
     }
+}
+
+/// Explains "hook not active" using the shell fields from explorer-path-fix
+/// (pathman agent/shell-path-fix, 4f4dce2): which process owns the first taskbar window,
+/// and whether the PATH fix is loaded in running rustyfiles / Arke processes.
+private string explorerShellNote(const ref WindowsPathSetupStatus st)
+{
+    import std.conv : to;
+
+    version (Windows)
+    {
+        string note;
+        if (st.alternativeShellTray && st.firstTrayProcess.length)
+            note ~= " The first taskbar window belongs to " ~ st.firstTrayProcess
+                ~ ", not explorer.exe; Explorer's own taskbar window (PID " ~ st.explorerPid.to!string
+                ~ ") was checked, and the hook is not loaded there.";
+        string[] unloaded;
+        foreach (sh; st.shells)
+            if (!sh.hookLoaded)
+            {
+                string n = sh.target;
+                if (!unloaded.canFind(n))
+                    unloaded ~= n;
+            }
+        if (unloaded.length)
+            note ~= " The PATH fix is also not loaded in the running " ~ unloaded.join(" and ")
+                ~ (unloaded.length == 1 ? " process." : " processes.");
+        if (note.length)
+            return note;
+        try
+        {
+            if (isProcessRunning("rustyfiles"))
+                return " rustyfiles is running as the desktop shell; the hook targets explorer.exe.";
+            if (isProcessRunning("arke"))
+                return " Arke is running; the hook targets explorer.exe.";
+        }
+        catch (Exception)
+        {
+        }
+    }
+    return "";
 }

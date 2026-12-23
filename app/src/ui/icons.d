@@ -237,23 +237,19 @@ const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
         &iconProjects,   // browse
         &iconAnalysis,   // project
         &iconTools,      // tools
+        &iconHelpers,    // helpers
         &iconWorkflows,  // workflows
         &iconInfra,      // infra
         &iconInstall,    // install
         &iconAdvisor,    // advisor
         &iconWsl,        // wsl
         &iconFlutter,    // flutter
-        &iconTasks,      // tasks
-        &iconRules,      // rules
-        &iconExtensions, // extensions
-        &iconHelpers,    // helpers
         &iconFonts,      // fonts
-        &iconAnalysis,   // chatSearch
         null,            // scripting
         &iconStorage,    // storage
         &iconSettingsCog,// settings
     ];
-    if (pageIndex == 16)
+    if (pageIndex == 12)
         return lucideCpu();
     if (pageIndex >= icons.length || icons[pageIndex] is null)
         return &iconVibratoMark;
@@ -268,21 +264,17 @@ const(IconGlyph)* pageFeatureIcon(size_t pageIndex) @trusted
     case 1: return lucideLayers();
     case 2: return lucideBookOpen();
     case 3: return lucideWrench();
-    case 4: return lucideTerminal();
-    case 5: return lucideGlobe();
-    case 6: return lucidePlus();
-    case 7: return lucideSlidersHorizontal();
-    case 8: return lucideTerminal();
-    case 9: return lucideCode();
-    case 10: return lucideListTodo();
-    case 11: return lucideShield();
-    case 12: return lucideLayers();
-    case 13: return lucideBug();
-    case 14: return lucideType();
-    case 15: return lucideMessageSquare();
-    case 16: return lucideCpu();
-    case 17: return &iconStorage;
-    case 18: return lucideSettings();
+    case 4: return lucideBug();
+    case 5: return lucideTerminal();
+    case 6: return lucideGlobe();
+    case 7: return lucidePlus();
+    case 8: return lucideSlidersHorizontal();
+    case 9: return lucideTerminal();
+    case 10: return lucideCode();
+    case 11: return lucideType();
+    case 12: return lucideCpu();
+    case 13: return &iconStorage;
+    case 14: return lucideSettings();
     default: return pageIcon(pageIndex);
     }
 }
@@ -296,23 +288,19 @@ Widget themedIconButton(ChromeIcon icon, ClickHandler onClick,
 
 string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
 {
-    static immutable string[20] keys = [
+    static immutable string[16] keys = [
         "nav:home",
         "nav:browse",
         "nav:project",
         "nav:tools",
+        "nav:helpers",
         "nav:workflows",
         "nav:infra",
         "nav:install",
         "nav:advisor",
         "nav:wsl",
         "nav:flutter",
-        "nav:tasks",
-        "nav:rules",
-        "nav:extensions",
-        "nav:helpers",
         "nav:fonts",
-        "nav:chatSearch",
         "nav:scripting",
         "nav:storage",
         "nav:settings",
@@ -323,7 +311,7 @@ string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
 
 /// Sidebar row: crisp multi-slot vector icon + label + optional external-link glyph.
 Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, ClickHandler onClick,
-    bool isExternal = false) @trusted
+    bool isExternal = false, string focusKeyOverride = null) @trusted
 {
     Widget[] children = [
         VectorIcon(pageIcon(pageIndex), 16),
@@ -332,23 +320,24 @@ Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, Click
     if (isExternal)
         children ~= VectorIcon(lucideExternalLink(), 13);
     auto row = HStack(children).spacing(8).paddingXY(8, 6).alignItems(AlignItems.Center)
-        .width(Length.percent(100)).focusable().focusKey(sidebarFocusKey(pageIndex)).onClick(onClick);
+        .width(Length.percent(100)).focusable().focusKey(focusKeyOverride.length ? focusKeyOverride : sidebarFocusKey(pageIndex)).onClick(onClick);
     return hintSurface(row, selected ? SurfaceRole.listRowSelected : SurfaceRole.listRow, false, 6);
 }
 
 unittest
 {
     bool[string] seen;
-    foreach (idx; 0 .. 20)
+    foreach (idx; 0 .. 16)
     {
         const k = sidebarFocusKey(idx);
         assert(k.length > 4 && k[0 .. 4] == "nav:");
         assert((k in seen) is null, "Duplicate sidebarFocusKey");
         seen[k] = true;
     }
-    assert(sidebarFocusKey(5) == "nav:infra");
+    assert(sidebarFocusKey(4) == "nav:helpers");
+    assert(sidebarFocusKey(6) == "nav:infra");
     assert(sidebarFocusKey(3) == "nav:tools");
-    assert(sidebarFocusKey(17) == "nav:storage");
-    assert(sidebarFocusKey(18) == "nav:settings");
+    assert(sidebarFocusKey(13) == "nav:storage");
+    assert(sidebarFocusKey(14) == "nav:settings");
     assert(sidebarFocusKey(99) == "nav:unknown");
 }

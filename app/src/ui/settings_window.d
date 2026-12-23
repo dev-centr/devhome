@@ -155,11 +155,11 @@ static immutable SettingsEntryMeta[] settingsCatalogMeta = [
         "terminal shell nushell powershell cmd bash zsh fish env refresh autorun"),
     SettingsEntryMeta("system.file_manager", SettingsTopic.system,
         "File Manager Integration",
-        "Add or remove DevCentr Vibrato folder context-menu entries in Explorer.",
+        "Add or remove DevCentr Home folder context-menu entries in Explorer.",
         "explorer file manager context menu shell integration windows install remove"),
     SettingsEntryMeta("system.install", SettingsTopic.system,
         "Desktop Installation",
-        "Install Vibrato for the current user under %LOCALAPPDATA%\\Programs\\Vibrato.",
+        "Install DevCentr Home for the current user under %LOCALAPPDATA%\\Programs\\DevCentr.",
         "install desktop shortcut start menu localappdata per-user portable direct"),
     SettingsEntryMeta("settings.updates", SettingsTopic.updates,
         "Version & Updates",
@@ -549,7 +549,7 @@ final class SettingsWindowController
                 return false;
             };
             // Use GPU Vello backend on Settings for smooth variable-weight display titles & fast resize.
-            if (host.create("DevCentr Vibrato — Settings", 1040, 720, WindowChromeMode.rimless,
+            if (host.create("DevCentr Home — Settings", 1040, 720, WindowChromeMode.rimless,
                     "DevCentrVibratoSettingsWindow", cast(HWND) ownerHwnd, true))
             {
                 if (bindings.getIsDark !is null)
@@ -677,7 +677,7 @@ final class SettingsWindowController
         Widget[] leftKids = [
             VectorIcon(lucideSettings(), 16),
             Label("Settings", LabelStyle.title3),
-            Badge("DevCentr Vibrato", BadgeVariant.outline),
+            Badge("DevCentr Home", BadgeVariant.outline),
         ];
         Widget[] rightKids = [
             themedIconButton((bindings.getIsDark !is null && bindings.getIsDark()) ? ChromeIcon.sun : ChromeIcon.moon, () @trusted {
@@ -1083,7 +1083,7 @@ final class SettingsWindowController
                     ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Start);
                 return settingAnchor(deepLink, "appearance.fonts", Card(
                     fontHeader,
-                    Muted("Select the primary monospace font used in Vibrato terminals and code previews.", w),
+                    Muted("Select the primary monospace font used in DevCentr Home terminals and code previews.", w),
                     RadioGroup(cast(const(char)[][]) fontLabels, fontIndex),
                     !checked
                         ? Muted("Checking installed fonts…", w)
@@ -1122,7 +1122,7 @@ final class SettingsWindowController
                 const status = bindings.getExplorerStatus !is null ? bindings.getExplorerStatus() : "Status: unknown";
                 return settingAnchor(deepLink, "system.file_manager", Card(
                     Label("File Manager Integration", LabelStyle.title3),
-                    Muted("Adds DevCentr Vibrato folder context-menu entries (New File, New Project, New Installer, Open).", w),
+                    Muted("Adds DevCentr Home folder context-menu entries (New File, New Project, New Installer, Open).", w),
                     Label(status, LabelStyle.tertiary),
                     Actions(
                         Act("Install File-Manager Menu", () @trusted {
@@ -1145,11 +1145,11 @@ final class SettingsWindowController
                         isInst ? Badge("Installed", BadgeVariant.accent) : Badge("Portable / Dev", BadgeVariant.outline)
                     ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center),
                     Muted(isInst
-                        ? "Running from the per-user installation under %LOCALAPPDATA%\\Programs\\Vibrato."
+                        ? "Running from the per-user installation under %LOCALAPPDATA%\\Programs\\DevCentr."
                         : "Running outside the per-user install folder. Install to receive direct in-app updates and a Start Menu shortcut.", w),
                     isInst
                         ? Muted("Use Updates & Diagnostics to check for and apply newer releases.", w)
-                        : Row(PrimaryBtn("Install Vibrato", () @trusted {
+                        : Row(PrimaryBtn("Install DevCentr Home", () @trusted {
                             if (bindings.onInstallSelf !is null) bindings.onInstallSelf();
                         }))
                 ));
@@ -1177,7 +1177,7 @@ final class SettingsWindowController
                 snap = ess.snapshot();
         }
         UpdatesDiagnosticsModel m;
-        m.appName = snap.appName.length ? snap.appName : "DevCentr Vibrato";
+        m.appName = snap.appName.length ? snap.appName : "DevCentr Home";
         m.currentVersion = snap.currentVersion.length ? snap.currentVersion : "0.0.0";
         m.buildId = snap.buildId;
         m.installChannel = snap.installChannel;

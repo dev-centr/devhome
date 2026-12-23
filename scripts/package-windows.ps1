@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-  Stage DevCentr Vibrato Windows payload, emit update-config.kdl, then build setup.exe, portable zip, optional MSI, SHA256SUMS, and canonical latest.json.
+  Stage DevCentr Home Windows payload, emit update-config.kdl, then build setup.exe, portable zip, optional MSI, SHA256SUMS, and canonical latest.json.
 #>
 param(
     [string]$Version = "",
@@ -45,8 +45,8 @@ function Emit-UpdateConfigFromInstallerKdl([string]$repoRoot, [string]$outPath, 
     $kdlPath = Join-Path $repoRoot "installer.kdl"
     Require-File $kdlPath "installer.kdl"
     $text = [System.IO.File]::ReadAllText($kdlPath, $utf8NoBom)
-    $appId = "org.devcentr.Vibrato"
-    $appName = "DevCentr Vibrato"
+    $appId = "org.devcentr.DevHome"
+    $appName = "DevCentr Home"
     $channel = "stable"
     $repo = ""
     $wingetId = ""
@@ -126,7 +126,7 @@ if (-not $Version) {
 }
 
 $root = Resolve-RepoRoot $RepoRoot
-if (-not $ExePath) { $ExePath = Join-Path $root "app\Vibrato.exe" }
+if (-not $ExePath) { $ExePath = Join-Path $root "app\DevHome.exe" }
 if (-not $HelpersdPath) { $HelpersdPath = Join-Path $root "app\helpersd.exe" }
 if (-not $LicensePath) { $LicensePath = Join-Path $root "LICENSE" }
 if (-not $NsiPath) { $NsiPath = Join-Path $root "packaging\windows\Vibrato.nsi" }
@@ -136,24 +136,27 @@ if (-not $MsiGenerator) {
     if (Test-Path -LiteralPath $candidate) { $MsiGenerator = $candidate }
 }
 
-Require-File $ExePath "Vibrato.exe"
+Require-File $ExePath "DevHome.exe"
 Require-File $HelpersdPath "helpersd.exe"
 Require-File $LicensePath "LICENSE"
 Require-File $NsiPath "NSIS script"
 
-$icoPath = Join-Path $root "app\assets\icons\vibrato.ico"
+$icoPath = Join-Path $root "app\assets\icons\devhome.ico"
+if (-not (Test-Path -LiteralPath $icoPath -PathType Leaf)) {
+    $icoPath = Join-Path $root "app\assets\icons\vibrato.ico"
+}
 if (Test-Path -LiteralPath $icoPath -PathType Leaf) {
     & (Join-Path $PSScriptRoot "set-exe-icon.ps1") -ExePath $ExePath -IcoPath $icoPath
 } else {
-    Write-Warning "vibrato.ico missing; shipping without embedded PE icon"
+    Write-Warning "devhome.ico / vibrato.ico missing; shipping without embedded PE icon"
 }
 
 $payload = Join-Path $DistDir "payload"
-$portableFolder = Join-Path $DistDir "Vibrato-windows-x64"
+$portableFolder = Join-Path $DistDir "DevHome-windows-x64"
 $upload = Join-Path $DistDir "upload"
-$setupName = "Vibrato-windows-x64-setup.exe"
-$zipName = "Vibrato-windows-x64.zip"
-$msiName = "Vibrato-windows-x64.msi"
+$setupName = "DevHome-windows-x64-setup.exe"
+$zipName = "DevHome-windows-x64.zip"
+$msiName = "DevHome-windows-x64.msi"
 $setupPath = Join-Path $DistDir $setupName
 $zipPath = Join-Path $DistDir $zipName
 $msiPath = Join-Path $DistDir $msiName
@@ -167,7 +170,7 @@ New-Item -ItemType Directory -Force -Path $payload | Out-Null
 New-Item -ItemType Directory -Force -Path $portableFolder | Out-Null
 New-Item -ItemType Directory -Force -Path $upload | Out-Null
 
-Copy-Item -LiteralPath $ExePath -Destination (Join-Path $payload "Vibrato.exe")
+Copy-Item -LiteralPath $ExePath -Destination (Join-Path $payload "DevHome.exe")
 Copy-Item -LiteralPath $HelpersdPath -Destination (Join-Path $payload "helpersd.exe")
 Copy-Item -LiteralPath $LicensePath -Destination (Join-Path $payload "LICENSE")
 
@@ -179,14 +182,13 @@ Require-File $updateConfigOut "update-config.kdl"
 # Bundled data the exe loads from its own folder (installed exe never depends on getcwd()).
 # Keep in sync with installFiles in app/src/modules/infra/self_update.d and Vibrato.nsi.
 $assetCopies = @(
+    @{ Src = "app\assets\icons\devhome.ico"; Dest = "devhome.ico" },
     @{ Src = "app\assets\icons\vibrato.ico"; Dest = "vibrato.ico" },
     @{ Src = "app\src\modules\cli_tools\fallback-tools.json"; Dest = "fallback-tools.json" },
     @{ Src = "app\src\modules\toolchain_advisor\fallback-advisor.kdl"; Dest = "fallback-advisor.kdl" },
     @{ Src = "app\src\modules\toolchain_advisor\fallback-advisor.json"; Dest = "fallback-advisor.json" },
     @{ Src = "app\src\modules\wsl_manager\distro-guide.kdl"; Dest = "distro-guide.kdl" },
     @{ Src = "app\src\modules\content_create\content-types.kdl"; Dest = "content-types.kdl" },
-    @{ Src = "app\src\modules\services\ai_stack_domain_pack.kdl"; Dest = "ai_stack_domain_pack.kdl" },
-    @{ Src = "app\src\modules\services\agent_shell_registry.kdl"; Dest = "agent_shell_registry.kdl" },
     @{ Src = "app\assets\schemas\vibrato-settings.schema.json"; Dest = "schemas\vibrato-settings.schema.json" }
 )
 foreach ($a in $assetCopies) {
@@ -267,19 +269,19 @@ while ($fourPart.Count -lt 4) { $fourPart += "0" }
 $msiVersion = ($fourPart | Select-Object -First 4) -join "."
 
 if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
-    $specPath = Join-Path $DistDir "vibrato-msi-spec.json"
-    $exeUnix = Slant ((Join-Path $payload "Vibrato.exe"))
+    $specPath = Join-Path $DistDir "devhome-msi-spec.json"
+    $exeUnix = Slant ((Join-Path $payload "DevHome.exe"))
     $helpersdUnix = Slant ((Join-Path $payload "helpersd.exe"))
     $spec = @"
 {
-  "name": "DevCentr Vibrato",
+  "name": "DevCentr Home",
   "manufacturer": "DevCentr",
   "productVersion": "$msiVersion",
   "productCode": "{C0DD4421-D590-471A-B708-0BCA094867CA}",
   "upgradeCode": "{82432E2B-9B94-4F7A-BF1A-CD6D9EEB81D1}",
   "rootFolder": {
     "id": "INSTALLDIR",
-    "name": "Vibrato",
+    "name": "DevCentr",
     "parentId": "",
     "subfolders": []
   },
@@ -289,7 +291,7 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
       "guid": "{D14A301E-7AC2-41AA-AB57-9C2796E98B7C}",
       "directoryId": "INSTALLDIR",
       "files": [
-        { "id": "MainExe", "sourcePath": "$exeUnix", "targetName": "Vibrato.exe" },
+        { "id": "MainExe", "sourcePath": "$exeUnix", "targetName": "DevHome.exe" },
         { "id": "Helpersd", "sourcePath": "$helpersdUnix", "targetName": "helpersd.exe" }
       ],
       "registryEntries": []
@@ -298,7 +300,7 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
   "features": [
     {
       "id": "Complete",
-      "title": "DevCentr Vibrato",
+      "title": "DevCentr Home",
       "description": "Development Orchestration Suite",
       "level": 1,
       "componentIds": ["MainComponent"]
@@ -335,7 +337,7 @@ foreach ($file in $releaseFiles) {
         arch = "x64"
         kind = $kind
         name = $leaf
-        url = "https://github.com/dev-centr/vibrato/releases/download/v$Version/$leaf"
+        url = "https://github.com/dev-centr/devhome/releases/download/v$Version/$leaf"
         sha256 = $hash
         size = [int64](Get-Item -LiteralPath $file).Length
     }
@@ -348,12 +350,12 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $cleanVersion = $Version.TrimStart("v")
 $feedObj = [ordered]@{
     schema = "devcentr.update-feed/v1"
-    app = "vibrato"
+    app = "devhome"
     channel = "stable"
     version = $cleanVersion
     buildId = $cleanVersion
     publishedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-    releaseNotesUrl = "https://github.com/dev-centr/vibrato/releases/tag/v$cleanVersion"
+    releaseNotesUrl = "https://github.com/dev-centr/devhome/releases/tag/v$cleanVersion"
     artifacts = $artifacts
 }
 $feedPath = Join-Path $DistDir "latest.json"

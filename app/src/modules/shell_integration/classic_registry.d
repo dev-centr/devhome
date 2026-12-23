@@ -14,10 +14,10 @@ private string regQuote(string s)
 
 private string cascadeRoot(string classKey)
 {
-    return `HKCU\Software\Classes\` ~ classKey ~ `\shell\DevCentrVibrato`;
+    return `HKCU\Software\Classes\` ~ classKey ~ `\shell\DevCentrHome`;
 }
 
-/// Classic cascading DevCentr Vibrato menu (Win10 / Show more options).
+/// Classic cascading DevCentr Home menu (Win10 / Show more options).
 string installClassicExplorerMenu()
 {
     auto exe = thisExePath();
@@ -35,7 +35,7 @@ string installClassicExplorerMenu()
                 errors ~= cmd ~ " → " ~ r.output;
         }
 
-        run(`reg add "` ~ root ~ `" /v MUIVerb /d "DevCentr Vibrato" /f`);
+        run(`reg add "` ~ root ~ `" /v MUIVerb /d "DevCentr Home" /f`);
         run(`reg add "` ~ root ~ `" /v SubCommands /d "" /f`);
         run(`reg add "` ~ root ~ `" /v Icon /d "` ~ regQuote(exe) ~ `" /f`);
 
@@ -65,7 +65,7 @@ string installClassicExplorerMenu()
             ~ `\" --mode=inplace-path --path=` ~ pathArg ~ `" /f`);
 
         auto op = root ~ `\shell\06open`;
-        run(`reg add "` ~ op ~ `" /ve /d "Open folder in Vibrato" /f`);
+        run(`reg add "` ~ op ~ `" /ve /d "Open folder in DevCentr Home" /f`);
         run(`reg add "` ~ op ~ `\command" /ve /d "\"` ~ regQuote(exe)
             ~ `\" --mode=open --path=` ~ pathArg ~ `" /f`);
     }
@@ -83,7 +83,8 @@ string uninstallClassicExplorerMenu()
         auto r = executeShell(`reg delete "` ~ root ~ `" /f`, null, Config.suppressConsole);
         if (r.status != 0 && r.output.length)
             errors ~= r.output;
-        // Also clean up legacy pre-Vibrato menu key if present.
+        // Also clean up legacy menu keys if present.
+        executeShell(`reg delete "HKCU\Software\Classes\` ~ ck ~ `\shell\DevCentrVibrato" /f`, null, Config.suppressConsole);
         executeShell(`reg delete "HKCU\Software\Classes\` ~ ck ~ `\shell\DevCentr" /f`, null, Config.suppressConsole);
     }
     if (errors.length)
@@ -93,6 +94,6 @@ string uninstallClassicExplorerMenu()
 
 bool classicExplorerMenuInstalled()
 {
-    auto r = executeShell(`reg query "HKCU\Software\Classes\Directory\shell\DevCentrVibrato" /v MUIVerb`, null, Config.suppressConsole);
+    auto r = executeShell(`reg query "HKCU\Software\Classes\Directory\shell\DevCentrHome" /v MUIVerb`, null, Config.suppressConsole);
     return r.status == 0;
 }

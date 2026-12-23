@@ -201,13 +201,15 @@ SingleInstanceGuard acquireVibratoSingleInstance(string launchPayload = null,
     return g;
 }
 
-/// Prefer packaged / checkout `vibrato.ico`, then PE resource 1, then stock app icon.
+/// Prefer packaged / checkout `devhome.ico` or `vibrato.ico`, then PE resource 1, then stock app icon.
 private HICON loadAppIcon(HINSTANCE hInst) @trusted nothrow
 {
     try
     {
         const exeDir = dirName(thisExePath());
         foreach (cand; [
+            buildPath(exeDir, "devhome.ico"),
+            buildPath(exeDir, "assets", "icons", "devhome.ico"),
             buildPath(exeDir, "vibrato.ico"),
             buildPath(exeDir, "assets", "icons", "vibrato.ico"),
         ])
@@ -1693,16 +1695,15 @@ final class Win32Host : UiHost
         }
     }
 
-    private void syncAnimTimer() @trusted nothrow
+    private void syncAnimTimer() @trusted
     {
         if (hwnd is null || app is null)
             return;
         bool need = false;
+        // DUI 0.1.24 (agent/wish-components) dropped nothrow from hasActiveAnimations.
         try
             need = app.hasActiveAnimations();
-        catch (Exception)
-        {
-        }
+        catch (Exception) { }
         if (!need && onAnimTick !is null)
         {
             try

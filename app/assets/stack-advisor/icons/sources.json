@@ -1,0 +1,458 @@
+[
+  {
+    "file": "alpinelinux.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'alpinelinux'",
+    "license": "CC0-1.0",
+    "brandSource": "https://alpinelinux.org"
+  },
+  {
+    "file": "android.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'android'",
+    "license": "CC-BY-3.0",
+    "brandSource": "https://partnermarketinghub.withgoogle.com/brands/android/visual-identity/visual-identity/logo-lock-ups"
+  },
+  {
+    "file": "apple.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'apple'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.apple.com"
+  },
+  {
+    "file": "archlinux.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'archlinux'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.archlinux.org/art"
+  },
+  {
+    "file": "astro.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'astro'",
+    "license": "CC0-1.0",
+    "brandSource": "https://astro.build/press"
+  },
+  {
+    "file": "bun.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'bun'",
+    "license": "CC0-1.0",
+    "brandSource": "https://bun.sh/press-kit"
+  },
+  {
+    "file": "c.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'c'",
+    "license": "CC0-1.0",
+    "brandSource": "https://commons.wikimedia.org/wiki/File:The_C_Programming_Language_logo.svg"
+  },
+  {
+    "file": "cmake.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'cmake'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.kitware.com/platforms/"
+  },
+  {
+    "file": "cplusplus.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'cplusplus'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/isocpp/logos/tree/64ef037049f87ac74875dbe72695e59118b52186"
+  },
+  {
+    "file": "crystal.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'crystal'",
+    "license": "CC0-1.0",
+    "brandSource": "https://crystal-lang.org/media/"
+  },
+  {
+    "file": "d.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'd'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/dlang/dlang.org/blob/6d0e2e5f6a8249031cfd010e389b99ff014cd320/images/dlogo.svg"
+  },
+  {
+    "file": "dart.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'dart'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/dart-lang/site-shared/tree/18458ff440afd3d06f04e5cb871c4c5eda29c9d5/src/_assets/image/dart/logo"
+  },
+  {
+    "file": "debian.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'debian'",
+    "license": "CC-BY-SA-3.0",
+    "brandSource": "https://www.debian.org/logos"
+  },
+  {
+    "file": "deno.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'deno'",
+    "license": "MIT",
+    "brandSource": "https://github.com/denoland/docs/blob/5dee713844c7447f80acd4093caa9d350d80bf36/static/img/logo.svg"
+  },
+  {
+    "file": "docker.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'docker'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.docker.com/company/newsroom/media-resources"
+  },
+  {
+    "file": "dotnet.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'dotnet'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/dotnet/brand/blob/c7d0f51b8ec59531332d05fb27a5b758a7a3d689/logo/dotnet-logo.svg"
+  },
+  {
+    "file": "electron.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'electron'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.electronjs.org"
+  },
+  {
+    "file": "elixir.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'elixir'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/elixir-lang/elixir-lang.github.com/tree/031746384ee23b9be19298c92a9699c56cc05845/images/logo"
+  },
+  {
+    "file": "erlang.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'erlang'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/erlang/erlide_eclipse/blob/99d1d61fde8e32ef1630ca0e1b05a6822b3d6489/meta/media/erlang-logo.svg"
+  },
+  {
+    "file": "fedora.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'fedora'",
+    "license": "custom",
+    "brandSource": "https://docs.fedoraproject.org/en-US/project/brand/"
+  },
+  {
+    "file": "flutter.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'flutter'",
+    "license": "CC0-1.0",
+    "brandSource": "https://flutter.dev/brand"
+  },
+  {
+    "file": "freebsd.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'freebsd'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.freebsdfoundation.org/about/project/"
+  },
+  {
+    "file": "git.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'git'",
+    "license": "CC-BY-3.0",
+    "brandSource": "https://git-scm.com/downloads/logos"
+  },
+  {
+    "file": "github.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'github'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/logos"
+  },
+  {
+    "file": "gitlab.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'gitlab'",
+    "license": "CC0-1.0",
+    "brandSource": "https://about.gitlab.com/press/press-kit/"
+  },
+  {
+    "file": "gleam.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'gleam'",
+    "license": "Apache-2.0",
+    "brandSource": "https://gleam.run"
+  },
+  {
+    "file": "gnome.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'gnome'",
+    "license": "CC0-1.0",
+    "brandSource": "https://wiki.gnome.org/Engagement/BrandGuidelines"
+  },
+  {
+    "file": "gnu.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'gnu'",
+    "license": "CC-BY-SA-2.0",
+    "brandSource": "https://gnu.org"
+  },
+  {
+    "file": "gnubash.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'gnubash'",
+    "license": "MIT",
+    "brandSource": "https://github.com/odb/official-bash-logo/tree/61eff022f2dad3c7468f5deb4f06652d15f2c143"
+  },
+  {
+    "file": "go.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'go'",
+    "license": "CC0-1.0",
+    "brandSource": "https://blog.golang.org/go-brand"
+  },
+  {
+    "file": "haskell.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'haskell'",
+    "license": "CC0-1.0",
+    "brandSource": "https://wiki.haskell.org/Thompson-Wheeler_logo"
+  },
+  {
+    "file": "html5.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'html5'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.w3.org/html/logo/"
+  },
+  {
+    "file": "java.svg",
+    "source": "SVG Logos via Iconify 'logos:java'",
+    "license": "CC0-1.0",
+    "brandSource": ""
+  },
+  {
+    "file": "javascript.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'javascript'",
+    "license": "MIT",
+    "brandSource": "https://github.com/voodootikigod/logo.js/blob/1544bdeed6d618a6cfe4f0650d04ab8d9cfa76d9/js.svg"
+  },
+  {
+    "file": "julia.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'julia'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/JuliaLang/julia-logo-graphics/blob/b5551ca7946b4a25746c045c15fbb8806610f8d0/images/julia-dots.svg"
+  },
+  {
+    "file": "kotlin.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'kotlin'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.jetbrains.com/company/brand/logos/"
+  },
+  {
+    "file": "kubernetes.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'kubernetes'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/kubernetes/kubernetes/tree/cac53883f4714452f3084a22e4be20d042a9df33/logo"
+  },
+  {
+    "file": "linux.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'linux'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.linuxfoundation.org/the-linux-mark/"
+  },
+  {
+    "file": "llvm.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'llvm'",
+    "license": "CC0-1.0",
+    "brandSource": "https://llvm.org/Logo.html"
+  },
+  {
+    "file": "lua.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'lua'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.lua.org/images/"
+  },
+  {
+    "file": "mingww64.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'mingww64'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.mingw-w64.org"
+  },
+  {
+    "file": "nextdotjs.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'nextdotjs'",
+    "license": "CC0-1.0",
+    "brandSource": "https://vercel.com/design/brands#next-js"
+  },
+  {
+    "file": "nim.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'nim'",
+    "license": "CC0-1.0",
+    "brandSource": "https://nim-lang.org"
+  },
+  {
+    "file": "nixos.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'nixos'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/NixOS/nixos-homepage/tree/58cfdb770aba28b73446a1b3ee65a5cec4f0d44f/logo"
+  },
+  {
+    "file": "nodedotjs.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'nodedotjs'",
+    "license": "CC0-1.0",
+    "brandSource": "https://nodejs.org/en/about/branding"
+  },
+  {
+    "file": "ocaml.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'ocaml'",
+    "license": "Unlicense",
+    "brandSource": "https://ocaml.org/logo"
+  },
+  {
+    "file": "odin.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'odin'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/odin-lang/artwork/blob/5f887a73f3cc5a4b61971ec15854ae456b886426/logo/emblem-without-background.svg"
+  },
+  {
+    "file": "opensuse.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'opensuse'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/openSUSE/artwork/blob/33e94aa76837c09f03d1712705949b71a246a53b/logos/buttons/button-colour.svg"
+  },
+  {
+    "file": "perl.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'perl'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/metacpan/perl-assets/blob/56b555711934dde8fd0b20ec29ecc3bf81a3d493/blessed/src/010.svg"
+  },
+  {
+    "file": "php.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'php'",
+    "license": "CC-BY-SA-4.0",
+    "brandSource": "https://php.net/download-logos.php"
+  },
+  {
+    "file": "podman.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'podman'",
+    "license": "CC0-1.0",
+    "brandSource": "https://podman.io"
+  },
+  {
+    "file": "postgresql.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'postgresql'",
+    "license": "CC0-1.0",
+    "brandSource": "https://wiki.postgresql.org/wiki/Logo"
+  },
+  {
+    "file": "powershell.svg",
+    "source": "Devicon via Iconify 'devicon:powershell'",
+    "license": "MIT",
+    "brandSource": ""
+  },
+  {
+    "file": "python.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'python'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.python.org/community/logos/"
+  },
+  {
+    "file": "qt.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'qt'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.qt.io"
+  },
+  {
+    "file": "react.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'react'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/facebook/create-react-app/blob/282c03f9525fdf8061ffa1ec50dce89296d916bd/test/fixtures/relative-paths/src/logo.svg"
+  },
+  {
+    "file": "redhat.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'redhat'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.redhat.com/en/about/brand/new-brand/details"
+  },
+  {
+    "file": "ruby.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'ruby'",
+    "license": "CC-BY-SA-2.5",
+    "brandSource": "https://www.ruby-lang.org/en/about/logo/"
+  },
+  {
+    "file": "rust.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'rust'",
+    "license": "CC-BY-SA-4.0",
+    "brandSource": "https://www.rust-lang.org"
+  },
+  {
+    "file": "scala.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'scala'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.scala-lang.org"
+  },
+  {
+    "file": "solid.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'solid'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.solidjs.com/media"
+  },
+  {
+    "file": "sqlite.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'sqlite'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/sqlite/sqlite/blob/43e862723ec680542ca6f608f9963c0993dd7324/art/sqlite370.eps"
+  },
+  {
+    "file": "ssh.svg",
+    "source": "Lucide via Iconify 'lucide:square-terminal'",
+    "license": "ISC",
+    "brandSource": "https://lucide.dev"
+  },
+  {
+    "file": "svelte.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'svelte'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/sveltejs/branding/blob/c4dfca6743572087a6aef0e109ffe3d95596e86a/svelte-logo.svg"
+  },
+  {
+    "file": "swift.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'swift'",
+    "license": "CC0-1.0",
+    "brandSource": "https://developer.apple.com/swift/resources/"
+  },
+  {
+    "file": "tauri.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'tauri'",
+    "license": "CC-BY-NC-ND-4.0",
+    "brandSource": "https://github.com/tauri-apps/tauri-docs/blob/b1cdfa9d7c6d0b17dae60a90266ddced40a7b384/static/img/tauri.svg"
+  },
+  {
+    "file": "typescript.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'typescript'",
+    "license": "CC0-1.0",
+    "brandSource": "https://www.typescriptlang.org/branding"
+  },
+  {
+    "file": "ubuntu.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'ubuntu'",
+    "license": "CC0-1.0",
+    "brandSource": "https://design.ubuntu.com/resources"
+  },
+  {
+    "file": "v.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'v'",
+    "license": "MIT",
+    "brandSource": "https://github.com/vlang/v-logo/blob/eec050c901ed3afefce8cbe56092d55ed6770706/dist/v-logo.svg"
+  },
+  {
+    "file": "visualstudio.svg",
+    "source": "SVG Logos (gilbarbara/logos) via Iconify 'logos:visual-studio'",
+    "license": "CC0-1.0",
+    "brandSource": ""
+  },
+  {
+    "file": "vuedotjs.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'vuedotjs'",
+    "license": "CC-BY-NC-SA-4.0",
+    "brandSource": "https://github.com/vuejs/art/blob/a1c78b74569b70a25300925b4eacfefcc143b8f6/logo.svg"
+  },
+  {
+    "file": "wasmcloud.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'wasmcloud'",
+    "license": "CC0-1.0",
+    "brandSource": "https://github.com/wasmCloud/branding/blob/0827503c63f55471a0c709e97d609f56d716be40/03.Icon/Vector/SVG/Wasmcloud.Icon_Black.svg"
+  },
+  {
+    "file": "webassembly.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'webassembly'",
+    "license": "CC0-1.0",
+    "brandSource": "https://webassembly.org"
+  },
+  {
+    "file": "windows.svg",
+    "source": "CoreUI Brands (cib) via Iconify 'cib:windows'",
+    "license": "CC0-1.0",
+    "brandSource": ""
+  },
+  {
+    "file": "winui.svg",
+    "source": "File Icons via Iconify 'file-icons:winui'",
+    "license": "ISC",
+    "brandSource": ""
+  },
+  {
+    "file": "zig.svg",
+    "source": "simple-icons 16.1.0 (npm) slug 'zig'",
+    "license": "CC-BY-SA-4.0",
+    "brandSource": "https://github.com/ziglang/logo/blob/6446ba8e37a0651da720d8869e1ce9264fa0c0b9/zig-mark.svg"
+  }
+]
