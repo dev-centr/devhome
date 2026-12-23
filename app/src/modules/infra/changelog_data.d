@@ -21,6 +21,36 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.5.0",
+        "Default container clipping everywhere, instant pre-warmed Settings with Icon & Brand Archive, non-stretching square Home tiles with Install modal, and detachable embedded virtual terminal.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.5.0",
+        [
+            ChangelogHighlight(
+                "shield",
+                "Default container clipping (dew v0.1.24 / dui v0.3.0)",
+                "Every layout container and leaf text node now clips by default with explicit Overflow.visible opt-out, eliminating overflowing buttons and badges at narrow viewports."
+            ),
+            ChangelogHighlight(
+                "grid",
+                "Fixed-aspect Home tiles & Install modal",
+                "Square app tiles keep a crisp 156x156 aspect ratio and add more columns as space grows. Clicking an uninstalled app opens a dedicated Install modal showing its icon and exact catalog script."
+            ),
+            ChangelogHighlight(
+                "settings",
+                "Instant warm-cached Settings & Icon Archive",
+                "Settings pre-warms silently with the fast GDI backend, hides warm on close, supports Dock/Detach, and includes an Icon & Brand Archive comparing the new teal-green & white Home mark against history."
+            ),
+            ChangelogHighlight(
+                "code",
+                "Embedded virtual terminal & Plus Shell",
+                "Repository Terminal adds a lazy ConPTY + VT100 Virtual Terminal view alongside Command Blocks, with Plus Shell support and a Detach to Window action for context-linked standalone shells.",
+                "terminal.shell",
+                "Open this setting"
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.4.0",
         "DevCentr Home now uses a calm nested workspace, square full-color app cards with noun titles, and script-installed standalone tools.",
         "GitHub",

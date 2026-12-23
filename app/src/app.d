@@ -453,12 +453,51 @@ class DevCenterApp
                     reloadCliToolsCatalogAsync(false);
                 });
         }
-        if (!cliCatalogPanel.installById(spec.toolId))
+        import modules.cli_tools.model : CliToolEntry, CliToolInstallMethod;
+        CliToolEntry entry;
+        CliToolInstallMethod method;
+        if (!cliCatalogPanel.lookupInstallPreview(spec.toolId, entry, method))
         {
             toolsTab = 2;
             showPage(Page.tools);
             uiMessage("Install " ~ spec.title, spec.title ~ " was not found in the active catalog. Try refreshing the catalog under Tools.");
+            return;
         }
+        const toolIdCopy = spec.toolId;
+        const toolTitle = spec.title;
+        const toolSubtitle = spec.subtitle;
+        const toolDesc = entry.description.length ? entry.description : toolSubtitle;
+        const cmdText = method.command;
+        const noteText = method.auditNote;
+        const ctxText = method.context;
+        const iconPtr = suiteAppIcon(toolIdCopy);
+        Modal m;
+        m = new FnModal("Install " ~ toolTitle, () @trusted {
+            Widget[] kids = [
+                HStack(
+                    VectorIcon(iconPtr, 56),
+                    VStack(
+                        Label(toolTitle, LabelStyle.title2),
+                        Muted(toolDesc, contentWidth() - 120f),
+                        Badge(ctxText.length ? ctxText : "catalog script", BadgeVariant.outline)
+                    ).spacing(4).flexGrow(1).alignItems(AlignItems.Start)
+                ).spacing(14).alignItems(AlignItems.Center).width(Length.percent(100)),
+                Card(
+                    Label("Install script", LabelStyle.headline),
+                    CodeBlock(cmdText.length ? cmdText : "(no command for this host context)", 220),
+                    noteText.length ? Muted(noteText, contentWidth() - 64f) : Label("", LabelStyle.caption)
+                ),
+                HStack(
+                    PrimaryBtn("Install " ~ toolTitle, () @trusted {
+                        closeModal(m);
+                        cliCatalogPanel.installConfirmed(toolIdCopy);
+                    }, cmdText.length == 0),
+                    Btn("Cancel", () @trusted { closeModal(m); }, ButtonVariant.bordered)
+                ).spacing(8).alignItems(AlignItems.Center)
+            ];
+            return VStack(kids).spacing(14).width(Length.percent(100)).alignItems(AlignItems.Stretch);
+        });
+        pushModal(m);
     }
 
     void applyScrollbarStyle() @trusted
@@ -1505,7 +1544,12 @@ class DevCenterApp
         Widget[] main;
         {
             const crumbs = nav.currentCrumbs().length ? nav.currentCrumbs() : crumbsForPage(cast(Page) page);
-            main ~= BreadcrumbBar(
+            Widget[] bcItems = [
+                VectorIconButton(&iconBack, () @trusted { nav.back(); }, ButtonVariant.bordered, !nav.canBack(), 26, 14),
+            ];
+            if (nav.canForward())
+                bcItems ~= VectorIconButton(&iconForward, () @trusted { nav.forward(); }, ButtonVariant.plain, false, 26, 14);
+            bcItems ~= Breadcrumb(
                 cast(const(char)[][]) crumbs,
                 (size_t idx) @trusted {
                     if (idx == 0)
@@ -1516,10 +1560,12 @@ class DevCenterApp
                         nav.updateCrumbs(crumbsForPage(Page.browse));
                         uiRebuild();
                     }
-                },
-                () @trusted { nav.back(); }, nav.canBack(),
-                () @trusted { nav.forward(); }, nav.canForward()
-            );
+                }
+            ).flexGrow(1);
+            main ~= hintSurface(
+                HStack(bcItems).spacing(8).paddingXY(12, 6).width(Length.percent(100)).height(36)
+                    .alignItems(AlignItems.Center),
+                SurfaceRole.toolbar, false);
             main ~= Separator();
         }
         if (startupError.length)
@@ -2062,22 +2108,19 @@ class DevCenterApp
         return hintSurface(inner, mutedStyle ? SurfaceRole.muted : SurfaceRole.card, true, 12);
     }
 
-    private Widget tileGrid(Widget[] tiles, size_t cols, float gap)
+    private Widget tileGrid(Widget[] tiles, size_t cols, float gap, float tileW = 156f, float tileH = 156f)
     {
+        import std.algorithm : max;
+        const size_t safeCols = max(cast(size_t) 1, cols);
         Widget[] rows;
-        for (size_t i = 0; i < tiles.length; i += cols)
+        for (size_t i = 0; i < tiles.length; i += safeCols)
         {
             Widget[] rowKids;
-            foreach (c; 0 .. cols)
-            {
-                if (i + c < tiles.length)
-                    rowKids ~= keepAuto(VStack(tiles[i + c]).flexGrow(1).alignItems(AlignItems.Stretch));
-                else
-                    rowKids ~= Spacer().flexGrow(1);
-            }
-            rows ~= HStack(rowKids).spacing(gap).alignItems(AlignItems.Stretch).width(Length.percent(100));
+            for (size_t c = 0; c < safeCols && (i + c) < tiles.length; c++)
+                rowKids ~= VStack(tiles[i + c]).width(tileW).height(tileH).alignItems(AlignItems.Stretch);
+            rows ~= HStack(rowKids).spacing(gap).alignItems(AlignItems.Start).width(Length.percent(100));
         }
-        return VStack(rows).spacing(gap).alignItems(AlignItems.Stretch).width(Length.percent(100));
+        return VStack(rows).spacing(gap).alignItems(AlignItems.Start).width(Length.percent(100));
     }
 
     private bool shouldRebuildForResize(float prevW, float prevH, float newW, float newH) @trusted
@@ -2114,11 +2157,12 @@ class DevCenterApp
 
     private Widget buildHome()
     {
+        import std.algorithm : max;
         const w = contentWidth();
-        const size_t cols = w >= 1040f ? 5 : (w >= 820f ? 4 : (w >= 580f ? 3 : 2));
         enum float gap = 14f;
-        const float tileW = (w - gap * (cols - 1)) / cols;
-        const float tileH = clamp(tileW * 0.96f, 148f, 184f);
+        enum float tileSize = 156f;
+        const size_t cols = max(cast(size_t) 1, cast(size_t)((w + gap) / (tileSize + gap)));
+        const float tileH = tileSize;
 
         // Primary band: built-in DevCentr Home areas + already-installed standalone DevCentr apps.
         Widget[] primaryTiles = [
@@ -2166,7 +2210,7 @@ class DevCenterApp
 
         Widget[] sections = [
             PageHeader("DevCentr Home", "Select an area or launch an app."),
-            tileGrid(primaryTiles, cols, gap),
+            tileGrid(primaryTiles, cols, gap, tileSize, tileH),
         ];
         if (availableTiles.length)
         {
@@ -2175,7 +2219,7 @@ class DevCenterApp
                 Label("Available DevCentr Apps", LabelStyle.title3),
                 Muted("Install standalone apps via the equivalence-rules-cli catalog.")
             ).spacing(4).alignItems(AlignItems.Start).width(Length.percent(100));
-            sections ~= tileGrid(availableTiles, cols, gap);
+            sections ~= tileGrid(availableTiles, cols, gap, tileSize, tileH);
         }
         return Col(sections).spacing(18);
     }
@@ -2280,7 +2324,8 @@ class DevCenterApp
             if (tools.length)
                 label ~= "  🔧" ~ to!string(tools.length);
             const r = repo;
-            rows ~= TextRow(label, selectedRepoPath == repo.fullPath, makeRepoRowClick(r));
+            rows ~= TextRow(elideRightText(label, width > 60f ? width - 32f : 260f, 12f),
+                selectedRepoPath == repo.fullPath, makeRepoRowClick(r));
         }
         return LongCol(rows, 2);
     }
@@ -3146,6 +3191,8 @@ private int runApp(string[] args)
         }
         scope (exit)
         {
+            if (dc.settingsWin !is null)
+                dc.settingsWin.dispose();
             dc.stopLiveWatchers();
             if (dc.probeHost !is null)
             {
@@ -3158,6 +3205,14 @@ private int runApp(string[] args)
             dc.registerSelfInUniConfig();
             dc.startLiveWatchers();
             dc.startBackgroundWork();
+            version (Windows)
+            {
+                if (dc.host !is null && dc.host.hwnd !is null)
+                {
+                    dc.ensureSettingsController();
+                    dc.settingsWin.prewarm(dc.host.hwnd);
+                }
+            }
         }
         return dc.host.run();
     }
@@ -3290,8 +3345,9 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snap("devhome_env_labs_light_100.png", Page.environments, false, 1.0f);
     dc.envTab = 0;
 
-    // Separate Settings window screenshots (Light, Dark, What's new, Global Search)
-    void snapSettings(string name, SettingsTopic topic, bool dark, string globalQ = "", string subQ = "")
+    // Separate Settings window screenshots (Light, Dark, What's new, Global Search, Narrow 760x520)
+    void snapSettings(string name, SettingsTopic topic, bool dark, string globalQ = "", string subQ = "",
+        float swW = 1040f, float swH = 720f)
     {
         dc.ensureSettingsController();
         auto sw = dc.settingsWin;
@@ -3305,14 +3361,14 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
         version (Windows)
             setGdiMeasureScale(1.0f);
         sw.app.dew.backend = backend;
-        host.width = 1040f;
-        host.height = 720f;
-        sw.app.dew.resize(1040f, 720f);
+        host.width = swW;
+        host.height = swH;
+        sw.app.dew.resize(swW, swH);
         sw.app.rebuild();
         fixIntrinsicSizes(sw.app.dew.ui.store, sw.app.dew.root);
-        layoutTree(sw.app.dew.ui.store, sw.app.dew.root, 1040f, 720f);
+        layoutTree(sw.app.dew.ui.store, sw.app.dew.root, swW, swH);
         clampScrollAreas(sw.app.dew.ui.store);
-        layoutTree(sw.app.dew.ui.store, sw.app.dew.root, 1040f, 720f);
+        layoutTree(sw.app.dew.ui.store, sw.app.dew.root, swW, swH);
         sw.app.markLayoutValid();
         version (Windows)
             backend.clearColor = sw.app.theme.current.colors.windowBackground;
@@ -3335,6 +3391,10 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snapSettings("devhome_settings_dark_100.png", SettingsTopic.updates, true);
     snapSettings("devhome_settings_whatsnew_dark_100.png", SettingsTopic.whatsNew, true);
     snapSettings("devhome_settings_search_light_100.png", SettingsTopic.workspace, false, "font");
+    snapSettings("devhome_settings_narrow_workspace.png", SettingsTopic.workspace, true, "", "", 760f, 520f);
+    snapSettings("devhome_settings_narrow_appearance.png", SettingsTopic.appearance, true, "", "", 760f, 520f);
+    snapSettings("devhome_settings_narrow_rendering.png", SettingsTopic.rendering, true, "", "", 760f, 520f);
+    snapSettings("devhome_settings_narrow_updates.png", SettingsTopic.updates, true, "", "", 760f, 520f);
 
     return 0;
 }

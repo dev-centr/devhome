@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.devcentr.org/themed-svg/schemas/themed-svg-manifest-v1.schema.json",
+  "schemaVersion": 1,
+  "namespace": "vibrato-mark",
+  "tokens": [
+    { "id": "color.icon.fg", "description": "Wave stroke" },
+    { "id": "color.icon.tile", "description": "App tile fill (mark only)" }
+  ],
+  "defaultPreset": "light",
+  "presets": {
+    "light": {
+      "color.icon.fg": "#1c2430",
+      "color.icon.tile": "#e8eef7"
+    },
+    "dark": {
+      "color.icon.fg": "#e8eef7",
+      "color.icon.tile": "#0f172a"
+    }
+  },
+  "bindings": [
+    {
+      "kind": "presentation",
+      "token": "color.icon.fg",
+      "selector": "[data-icon-role=fg]",
+      "attribute": "stroke"
+    }
+  ]
+}

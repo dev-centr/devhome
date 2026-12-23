@@ -30,6 +30,8 @@ static immutable SuiteAppSpec[] devCentrSuiteApps = [
     SuiteAppSpec("devcentr-library-toolbox", "Libraries", "Package shelves", "library-toolbox.exe", "LibraryToolbox", "library-toolbox/library-toolbox.exe", null),
     SuiteAppSpec("devcentr-themed-svg-studio", "SVG Studio", "Themed SVGs", "themed-svg-studio.exe", "ThemedSvgStudio", "themed-svg-studio/themed-svg-studio.exe", null),
     SuiteAppSpec("rules-manager", "Rules Manager", "Agent rules", "rulesd.exe", "AgentRulesManager", "agent-rules-manager/rulesd.exe", null),
+    SuiteAppSpec("freecli-plush", "Plus Shell", "Structured shell", "plush.exe", "FreeCLI\\Plush", "", null),
+    SuiteAppSpec("devcentr-pkgpublish", "PkgPublish", "Package publisher", "pkgpublish.exe", "PkgPublish", "pkgpublish/pkgpublish.exe", null),
 ];
 
 /// Return the best existing executable path for a suite app, or "" if not installed.

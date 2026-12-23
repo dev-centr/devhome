@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="dhMarkTitle dhMarkDesc">
+  <title id="dhMarkTitle">DevCentr Home</title>
+  <desc id="dhMarkDesc">App icon tile: deep slate rounded square framing an architectural 2x2 launcher grid with a subtle pitched gable roofline, indigo keystone module, cool steel modules, and warm amber-gold accent module.</desc>
+  <defs>
+    <linearGradient id="dhMarkTile" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="128">
+      <stop offset="0" stop-color="#161B26"/>
+      <stop offset="0.55" stop-color="#121721"/>
+      <stop offset="1" stop-color="#0F131C"/>
+    </linearGradient>
+    <linearGradient id="dhMarkIndigo" gradientUnits="userSpaceOnUse" x1="6" y1="8" x2="45.5" y2="45.5">
+      <stop offset="0" stop-color="#818CF8"/>
+      <stop offset="1" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="dhMarkSteelTR" gradientUnits="userSpaceOnUse" x1="54.5" y1="8" x2="94" y2="45.5">
+      <stop offset="0" stop-color="#E8EEF7"/>
+      <stop offset="1" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="dhMarkSteelBL" gradientUnits="userSpaceOnUse" x1="6" y1="54.5" x2="45.5" y2="92">
+      <stop offset="0" stop-color="#E8EEF7"/>
+      <stop offset="1" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="dhMarkAmber" gradientUnits="userSpaceOnUse" x1="54.5" y1="54.5" x2="94" y2="92">
+      <stop offset="0" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Restrained deep slate app tile with thin rim -->
+  <rect width="128" height="128" rx="28" fill="url(#dhMarkTile)"/>
+  <rect x="1" y="1" width="126" height="126" rx="27" fill="none" stroke="#2B3345" stroke-width="2"/>
+
+  <!-- Centered gabled 2x2 launcher glyph (exact geometric midpoint cy=52.22) -->
+  <g transform="translate(64 64) scale(0.96) translate(-50 -52.22)">
+    <path fill="url(#dhMarkIndigo)" d="M6.00 30.82 A7.50 7.50 0 0 1 10.39 24.00 L34.18 13.16 A8.00 8.00 0 0 1 45.50 20.44 L45.50 41.00 A4.50 4.50 0 0 1 41.00 45.50 L10.50 45.50 A4.50 4.50 0 0 1 6.00 41.00 Z"/>
+    <path fill="url(#dhMarkSteelTR)" d="M54.50 20.44 A8.00 8.00 0 0 1 65.82 13.16 L89.61 24.00 A7.50 7.50 0 0 1 94.00 30.82 L94.00 41.00 A4.50 4.50 0 0 1 89.50 45.50 L59.00 45.50 A4.50 4.50 0 0 1 54.50 41.00 Z"/>
+    <path fill="url(#dhMarkSteelBL)" d="M6.00 59.00 A4.50 4.50 0 0 1 10.50 54.50 L41.00 54.50 A4.50 4.50 0 0 1 45.50 59.00 L45.50 87.50 A4.50 4.50 0 0 1 41.00 92.00 L14.00 92.00 A8.00 8.00 0 0 1 6.00 84.00 Z"/>
+    <path fill="url(#dhMarkAmber)" d="M54.50 59.00 A4.50 4.50 0 0 1 59.00 54.50 L89.50 54.50 A4.50 4.50 0 0 1 94.00 59.00 L94.00 84.00 A8.00 8.00 0 0 1 86.00 92.00 L59.00 92.00 A4.50 4.50 0 0 1 54.50 87.50 Z"/>
+  </g>
+</svg>

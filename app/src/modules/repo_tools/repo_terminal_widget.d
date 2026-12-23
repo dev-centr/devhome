@@ -14,6 +14,34 @@ import std.process : pipeProcess, Redirect, Config, wait, spawnProcess;
 import std.string : strip;
 import core.sync.mutex : Mutex;
 import core.thread : Thread;
+import vt.color : Color, ColorKind;
+import vt.emulator : Emulator;
+
+version (Windows)
+{
+    import core.sys.windows.windows;
+    import pty : ConPty, PtyOpenOptions, PtySize;
+    import pty.windows_conpty : HPCON, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE;
+
+    private alias LPPROC_THREAD_ATTRIBUTE_LIST = void*;
+    private enum DWORD EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+
+    private struct STARTUPINFOEXW
+    {
+        STARTUPINFOW StartupInfo;
+        LPPROC_THREAD_ATTRIBUTE_LIST lpAttributeList;
+    }
+
+    private extern (Windows) nothrow @nogc
+    {
+        BOOL InitializeProcThreadAttributeList(LPPROC_THREAD_ATTRIBUTE_LIST lpAttributeList,
+            DWORD dwAttributeCount, DWORD dwFlags, PSIZE_T lpSize);
+        BOOL UpdateProcThreadAttribute(LPPROC_THREAD_ATTRIBUTE_LIST lpAttributeList,
+            DWORD dwFlags, DWORD_PTR Attribute, PVOID lpValue, SIZE_T cbSize,
+            PVOID lpPreviousValue, PSIZE_T lpReturnSize);
+        VOID DeleteProcThreadAttributeList(LPPROC_THREAD_ATTRIBUTE_LIST lpAttributeList);
+    }
+}
 
 private class TerminalCommandState
 {
@@ -86,11 +114,26 @@ final class RepoTerminalWidget
     private bool fingerprintBusy;
     private int ticks;
     private bool autoRun;
+    private bool virtualMode;
+    private Mutex vtMutex;
+    private Emulator vtEmu;
+    private size_t vtVersion;
+    private size_t vtRenderedVersion;
+    private bool vtRunning;
+    private string vtStatus;
+    private State!string vtInput;
+    version (Windows)
+    {
+        private ConPty vtPty;
+        private HANDLE vtProcHandle = null;
+    }
 
     this(string repoRoot, RepoToolsRegistry repoTools)
     {
         this.repoRoot = repoRoot;
         this.repoTools = repoTools;
+        vtMutex = new Mutex();
+        vtEmu = new Emulator(96, 24, 500);
         autoRun = uiSettings().envRefreshAutoRun;
         registerSelf();
         refreshPlan();
@@ -181,9 +224,177 @@ final class RepoTerminalWidget
                 changed = true;
             }
         }
+        if (vtMutex !is null)
+        {
+            synchronized (vtMutex)
+            {
+                if (vtVersion != vtRenderedVersion)
+                {
+                    vtRenderedVersion = vtVersion;
+                    changed = true;
+                }
+            }
+        }
         if (changed)
             uiRebuild();
         return changed;
+    }
+
+    private void startVirtualTerminal() @trusted
+    {
+        version (Windows)
+        {
+            if (vtRunning)
+                return;
+            try
+            {
+                import std.utf : toUTF16z;
+
+                const shell = resolveTerminalShell(uiSettings().terminalShell);
+                string cmdLine = "cmd.exe";
+                if (shell == TerminalShell.plush && commandOnPath("plush"))
+                    cmdLine = "plush.exe";
+                else if (shell == TerminalShell.nushell && commandOnPath("nu"))
+                    cmdLine = "nu.exe";
+                else if (shell == TerminalShell.powershell)
+                    cmdLine = commandOnPath("pwsh") ? "pwsh.exe -NoLogo" : "powershell.exe -NoLogo";
+
+                PtyOpenOptions opts;
+                opts.size = PtySize(96, 24);
+                vtPty = ConPty.open(opts);
+
+                SIZE_T attrSize = 0;
+                InitializeProcThreadAttributeList(null, 1, 0, &attrSize);
+                auto attrBuf = new ubyte[](attrSize);
+                auto attrList = cast(LPPROC_THREAD_ATTRIBUTE_LIST) attrBuf.ptr;
+                if (!InitializeProcThreadAttributeList(attrList, 1, 0, &attrSize))
+                {
+                    vtPty.close();
+                    vtPty = null;
+                    vtStatus = "Failed to initialize ConPTY attributes.";
+                    return;
+                }
+                scope (exit)
+                    DeleteProcThreadAttributeList(attrList);
+
+                if (!UpdateProcThreadAttribute(
+                        attrList,
+                        0,
+                        PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+                        vtPty.attributePseudoConsole(),
+                        HPCON.sizeof,
+                        null,
+                        null))
+                {
+                    vtPty.close();
+                    vtPty = null;
+                    vtStatus = "Failed to attach ConPTY to child process.";
+                    return;
+                }
+
+                STARTUPINFOEXW si;
+                si.StartupInfo.cb = STARTUPINFOEXW.sizeof;
+                si.lpAttributeList = attrList;
+                PROCESS_INFORMATION pi;
+                wchar[] cmdBuf;
+                foreach (wchar ch; toUTF16z(cmdLine)[0 .. cmdLine.length + 1])
+                    cmdBuf ~= ch;
+                const cwdPtr = repoRoot.length ? toUTF16z(repoRoot) : null;
+
+                if (!CreateProcessW(
+                        null,
+                        cmdBuf.ptr,
+                        null,
+                        null,
+                        FALSE,
+                        EXTENDED_STARTUPINFO_PRESENT,
+                        null,
+                        cwdPtr,
+                        &si.StartupInfo,
+                        &pi))
+                {
+                    vtPty.close();
+                    vtPty = null;
+                    vtStatus = "Failed to start shell: " ~ cmdLine;
+                    return;
+                }
+                CloseHandle(pi.hThread);
+                vtProcHandle = pi.hProcess;
+                vtRunning = true;
+                vtStatus = "Running " ~ cmdLine ~ " in " ~ repoRoot;
+
+                auto hRead = vtPty.outputReadHandle();
+                auto reader = new Thread(() @trusted {
+                    ubyte[4096] buf;
+                    DWORD got = 0;
+                    while (true)
+                    {
+                        if (!ReadFile(hRead, buf.ptr, cast(DWORD) buf.length, &got, null) || got == 0)
+                            break;
+                        synchronized (vtMutex)
+                        {
+                            vtEmu.feed(buf[0 .. got]);
+                            vtVersion++;
+                        }
+                    }
+                    synchronized (vtMutex)
+                    {
+                        vtRunning = false;
+                        vtStatus = "Session exited.";
+                        vtVersion++;
+                    }
+                });
+                reader.isDaemon = true;
+                reader.start();
+            }
+            catch (Exception e)
+            {
+                vtStatus = "Virtual Terminal error: " ~ e.msg;
+                logError(vtStatus);
+            }
+        }
+        else
+        {
+            vtStatus = "Embedded ConPTY is Windows-only; use Detach to Window.";
+        }
+        uiRebuild();
+    }
+
+    private void stopVirtualTerminal() @trusted
+    {
+        version (Windows)
+        {
+            if (vtProcHandle !is null)
+            {
+                TerminateProcess(vtProcHandle, 0);
+                CloseHandle(vtProcHandle);
+                vtProcHandle = null;
+            }
+            if (vtPty !is null)
+            {
+                vtPty.close();
+                vtPty = null;
+            }
+        }
+        vtRunning = false;
+        vtStatus = "Stopped.";
+        uiRebuild();
+    }
+
+    private void sendVtLine() @trusted
+    {
+        const line = vtInput.value;
+        vtInput = "";
+        version (Windows)
+        {
+            if (vtPty !is null && vtRunning)
+            {
+                const payload = line ~ "\r\n";
+                DWORD written = 0;
+                WriteFile(vtPty.inputWriteHandle(), payload.ptr, cast(DWORD) payload.length, &written, null);
+            }
+        }
+        uiRebuild();
     }
 
     private void onRefreshEnvClicked()
@@ -318,7 +529,78 @@ final class RepoTerminalWidget
                 VStack(blocksBox).flexGrow(1).alignItems(AlignItems.Stretch)).spacing(10).alignItems(AlignItems.Start)
                 .width(Length.percent(100))
             : blocksBox;
-        Widget[] k = [Card(Col(chrome).spacing(6)), body_, toolbar];
+        auto modeBar = HStack(
+            StyledButton("Command Blocks", !virtualMode ? ButtonVariant.accent : ButtonVariant.bordered, () @trusted {
+                virtualMode = false;
+                uiRebuild();
+            }),
+            StyledButton("Virtual Terminal", virtualMode ? ButtonVariant.accent : ButtonVariant.bordered, () @trusted {
+                virtualMode = true;
+                uiRebuild();
+            }),
+            Spacer(),
+            StyledButton("Detach to Window ↗", ButtonVariant.secondary, () @trusted {
+                openExternalTerminal();
+                uiRebuild();
+            })
+        ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center);
+
+        if (virtualMode)
+        {
+            Widget canvas = hintCustomPaint(
+                Container().width(Length.percent(100)).height(360f),
+                (ref DisplayList list, const ref ThemeTokens tokens, float x, float y, float bw, float bh) @trusted {
+                    const ColorRgba bg = ColorRgba(0x0F, 0x14, 0x1B, 255);
+                    const ColorRgba defaultFg = ColorRgba(0xE2, 0xE8, 0xF0, 255);
+                    list.fillRect(x, y, bw, bh, bg);
+                    enum float cellW = 7.6f;
+                    enum float cellH = 15f;
+                    synchronized (vtMutex)
+                    {
+                        if (vtEmu is null || vtEmu.screen is null)
+                            return;
+                        auto scr = vtEmu.screen;
+                        const int maxRows = cast(int)(bh / cellH);
+                        const int rowsToDraw = scr.rows < maxRows ? scr.rows : maxRows;
+                        const int maxCols = cast(int)(bw / cellW);
+                        const int colsToDraw = scr.cols < maxCols ? scr.cols : maxCols;
+                        foreach (r; 0 .. rowsToDraw)
+                        {
+                            char[] rowBuf;
+                            rowBuf.reserve(colsToDraw);
+                            foreach (c; 0 .. colsToDraw)
+                            {
+                                const ch = scr.at(c, r).ch;
+                                rowBuf ~= (ch >= 32 && ch < 127) ? cast(char) ch : ' ';
+                            }
+                            auto lineText = cast(string) rowBuf;
+                            if (lineText.length)
+                                list.textRun(x + 8f, y + 6f + r * cellH, 12f, false, lineText, defaultFg, "Cascadia Mono");
+                        }
+                        if (scr.cursorVisible && scr.cursorRow < rowsToDraw && scr.cursorCol < colsToDraw)
+                        {
+                            list.fillRect(x + 8f + scr.cursorCol * cellW, y + 6f + scr.cursorRow * cellH,
+                                cellW, cellH - 2f, ColorRgba(0x2D, 0xD4, 0xBF, 170));
+                        }
+                    }
+                }
+            );
+            auto vtToolbar = Row(
+                Field(&vtInput, "Send input to shell…", () @trusted { sendVtLine(); }).flexGrow(1).width(0),
+                PrimaryBtn("Send", () @trusted { sendVtLine(); }, !vtRunning),
+                !vtRunning
+                    ? PrimaryBtn("Start Virtual Terminal", () @trusted { startVirtualTerminal(); })
+                    : Btn("Stop", () @trusted { stopVirtualTerminal(); }, ButtonVariant.bordered)
+            ).width(Length.percent(100));
+            return Col(
+                modeBar,
+                Card(canvas),
+                vtToolbar,
+                Label(vtStatus.length ? vtStatus : "Lazy ConPTY + VT100 session. Click Start Virtual Terminal to spawn a shell in " ~ repoRoot ~ ".", LabelStyle.caption)
+            ).spacing(8);
+        }
+
+        Widget[] k = [modeBar, Card(Col(chrome).spacing(6)), body_, toolbar];
         k ~= Label("Session shell: " ~ (planReady ? plan.shellLabel : "…") ~ ". External: "
             ~ (hostAvailable ? "shell-host available" : "built-in external terminal")
             ~ (status.length ? ". " ~ status : ". History is kept across env refresh."), LabelStyle.caption);

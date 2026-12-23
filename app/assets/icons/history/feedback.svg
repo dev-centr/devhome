@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Feedback">
+  <path data-icon-role="fg" fill="none" stroke="#1c2430" stroke-width="1.75" stroke-linejoin="round"
+    d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>
+  <g data-icon-role="accent" stroke="#2563eb" stroke-width="1.7" stroke-linecap="round" fill="none">
+    <path d="M7.5 9.5h9"/>
+    <path d="M7.5 12.8h6"/>
+  </g>
+</svg>

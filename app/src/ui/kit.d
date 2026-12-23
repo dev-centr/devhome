@@ -388,7 +388,7 @@ Widget InfoCardWrapped(const(char)[] title, const(char)[] body, float wrapW, Wid
         kids ~= Muted(body, w);
     }
     if (actions.length)
-        kids ~= ButtonWrap(actions, null, wrapW > 0 ? wrapW : 0);
+        kids ~= ButtonWrap(actions, null, wrapW > 0 ? wrapW : contentWidth() - 48f);
     return Card(kids);
 }
 
@@ -629,5 +629,5 @@ Widget Actions(Act[] acts...) @trusted
         bs ~= StyledButton(a.label, a.variant, a.onClick, a.disabled);
         ls ~= a.label;
     }
-    return ButtonWrap(bs, ls);
+    return ButtonWrap(bs, ls, 0f);
 }

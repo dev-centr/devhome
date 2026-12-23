@@ -1,0 +1,33 @@
+= Vibrato icons
+
+== Product mark
+
+| File | Role |
+| --- | --- |
+| `vibrato-glyph.svg` | Isolated sine-wave V (accent stroke, transparent) |
+| `vibrato-glyph.light.svg` | Light-theme preset — dark ink on light hosts |
+| `vibrato-glyph.dark.svg` | Dark-theme preset — light ink on dark hosts |
+| `vibrato-glyph-mono.svg` | `currentColor` stroke for badges |
+| `vibrato-glyph.host.svg` | Themed-SVG host source (`data-icon-role=fg`) |
+| `vibrato-mark.svg` | Default app tile (dark) — **Start Menu / PE icon source** |
+| `vibrato-mark.light.svg` | Light tile preset |
+| `vibrato-mark.dark.svg` | Dark tile preset |
+| `vibrato-mark.theme.json` | Themed-SVG manifest (`light` / `dark` presets) |
+| `vibrato.ico` | Windows window / PE / installer (from dark tiled mark) |
+| `vibrato.light.ico` | Optional light-tile Windows icon |
+
+The wave spans **1.25 periods** with the **trough centered** (cursive **V**).
+Wave geometry is ~90% of the maximized tile inset on the 48px mark (breathing room inside the rounded square).
+
+Hosts switch light/dark via the `.light` / `.dark` files or by transforming
+`vibrato-glyph.host.svg` with `vibrato-mark.theme.json` (`@devcentr/themed-svg`).
+
+== Chrome icons (Themed SVG)
+
+Canonical chrome artwork uses the
+https://github.com/dev-centr/themed-svg[`@devcentr/themed-svg`] contract:
+
+* Source SVG with `data-icon-role` hooks
+* Sidecar manifest `chrome.theme.json` (tokens, `light` / `dark` / extended presets, bindings)
+* Host delivery exposes CSS custom properties with concrete fallbacks
+* Motion: CSS `@keyframes` / `animation` inside `<style>` only (no SMIL)

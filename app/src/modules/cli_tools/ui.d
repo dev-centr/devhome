@@ -63,6 +63,35 @@ class CliToolsCatalogPanel
         });
     }
 
+    /// Look up the catalog entry and resolved host install method for preview modals.
+    bool lookupInstallPreview(string toolId, out CliToolEntry entry, out CliToolInstallMethod method) @trusted
+    {
+        foreach (t; _catalog.tools)
+        {
+            if (t.id == toolId)
+            {
+                entry = t;
+                method = resolveInstallMethod(t, _contextId, _preferImmutable);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Run install immediately (caller already presented an explicit confirmation modal).
+    bool installConfirmed(string toolId) @trusted
+    {
+        foreach (t; _catalog.tools)
+        {
+            if (t.id == toolId)
+            {
+                runInstallTask(t, resolveInstallMethod(t, _contextId, _preferImmutable));
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Trigger the interactive script install flow for a single tool ID.
     bool installById(string toolId) @trusted
     {
@@ -88,6 +117,16 @@ class CliToolsCatalogPanel
         if (!uiConfirm("Install " ~ tool.name, "Run this command?\n\n" ~ method.command
                 ~ (method.auditNote.length ? "\n\n" ~ method.auditNote : "")))
             return;
+        runInstallTask(tool, method);
+    }
+
+    private void runInstallTask(CliToolEntry tool, CliToolInstallMethod method)
+    {
+        if (method.command.length == 0)
+        {
+            uiMessage("Install " ~ tool.name, "No install method for this host context.");
+            return;
+        }
         busyTool = tool.id;
         InstallAuditResult r;
         const dataRoot = _dataRoot;

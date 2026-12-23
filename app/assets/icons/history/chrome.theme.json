@@ -1,0 +1,70 @@
+{
+  "$schema": "https://docs.devcentr.org/themed-svg/schemas/themed-svg-manifest-v1.schema.json",
+  "schemaVersion": 1,
+  "namespace": "vibrato-chrome",
+  "tokens": [
+    {
+      "id": "color.icon.fg",
+      "description": "Primary icon stroke/fill"
+    },
+    {
+      "id": "color.icon.bg",
+      "description": "Optional icon backdrop"
+    },
+    {
+      "id": "color.icon.accent",
+      "description": "Accent mark (badges, selected)"
+    },
+    {
+      "id": "color.icon.muted",
+      "description": "Secondary / inactive mark"
+    }
+  ],
+  "defaultPreset": "light",
+  "presets": {
+    "light": {
+      "color.icon.fg": "#1c2430",
+      "color.icon.bg": "#00000000",
+      "color.icon.accent": "#2563eb",
+      "color.icon.muted": "#64748b"
+    },
+    "dark": {
+      "color.icon.fg": "#e8eef7",
+      "color.icon.bg": "#00000000",
+      "color.icon.accent": "#60a5fa",
+      "color.icon.muted": "#94a3b8"
+    },
+    "high-contrast": {
+      "color.icon.fg": "#ffffff",
+      "color.icon.bg": "#000000",
+      "color.icon.accent": "#ffff00",
+      "color.icon.muted": "#c0c0c0"
+    }
+  },
+  "bindings": [
+    {
+      "kind": "presentation",
+      "token": "color.icon.fg",
+      "selector": "[data-icon-role=fg]",
+      "attribute": "stroke"
+    },
+    {
+      "kind": "presentation",
+      "token": "color.icon.fg",
+      "selector": "[data-icon-role=fg-fill]",
+      "attribute": "fill"
+    },
+    {
+      "kind": "presentation",
+      "token": "color.icon.accent",
+      "selector": "[data-icon-role=accent]",
+      "attribute": "fill"
+    },
+    {
+      "kind": "presentation",
+      "token": "color.icon.muted",
+      "selector": "[data-icon-role=muted]",
+      "attribute": "stroke"
+    }
+  ]
+}

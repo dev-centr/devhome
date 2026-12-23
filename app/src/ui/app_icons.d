@@ -9,22 +9,22 @@ import dew.display_list : ColorRgba;
 private enum tileDark = ColorRgba(0x16, 0x1B, 0x26, 255);
 private enum rimDark = ColorRgba(0x2B, 0x33, 0x45, 255);
 
-/// DevCentr Home: architectural 2x2 launcher grid crowned by a calm gable roofline.
+/// DevCentr Home: architectural 2x2 launcher grid crowned by a calm gable roofline (DevCentr teal-green & white).
 static immutable IconGlyph appIconDevHome = IconGlyph("devhome-app", 128f, [
-    IconLayer(IconColorSlot.custom, true, 0f, true, tileDark, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0D, 0x1B, 0x1E, 255), [
         IconPrim.rect(0f, 0f, 128f, 128f, 28f),
     ]),
-    IconLayer(IconColorSlot.custom, false, 2f, true, rimDark, [
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x1D, 0x3B, 0x40, 255), [
         IconPrim.rect(1f, 1f, 126f, 126f, 27f),
     ]),
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x74, 0x7A, 0xF5, 255), [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0xD4, 0xBF, 255), [
         IconPrim.moveTo(24f, 44f),
         IconPrim.lineTo(58f, 26f),
         IconPrim.lineTo(58f, 60f),
         IconPrim.lineTo(24f, 60f),
         IconPrim.close(),
     ]),
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xE2, 0xE8, 0xF0, 255), [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF0, 0xFD, 0xFB, 255), [
         IconPrim.moveTo(70f, 26f),
         IconPrim.lineTo(104f, 44f),
         IconPrim.lineTo(104f, 60f),
@@ -32,8 +32,11 @@ static immutable IconGlyph appIconDevHome = IconGlyph("devhome-app", 128f, [
         IconPrim.close(),
         IconPrim.rect(24f, 70f, 34f, 34f, 8f),
     ]),
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF5, 0x9E, 0x0B, 255), [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0F, 0x76, 0x6E, 255), [
         IconPrim.rect(70f, 70f, 34f, 34f, 8f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x14, 0xB8, 0xA6, 255), [
+        IconPrim.rect(74f, 74f, 26f, 26f, 6f),
     ]),
 ]);
 
@@ -382,6 +385,75 @@ static immutable IconGlyph appIconSettings = IconGlyph("settings-app", 128f, [
     ]),
 ]);
 
+/// Archived DevCentr Home mark (indigo/amber gable) kept for the Icon & Brand Archive card.
+static immutable IconGlyph appIconDevHomeLegacy = IconGlyph("devhome-legacy-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x16, 0x1B, 0x26, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x2B, 0x33, 0x45, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x63, 0x66, 0xF1, 255), [
+        IconPrim.moveTo(24f, 44f),
+        IconPrim.lineTo(58f, 26f),
+        IconPrim.lineTo(58f, 60f),
+        IconPrim.lineTo(24f, 60f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF5, 0x9E, 0x0B, 255), [
+        IconPrim.moveTo(70f, 26f),
+        IconPrim.lineTo(104f, 44f),
+        IconPrim.lineTo(104f, 60f),
+        IconPrim.lineTo(70f, 60f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xE2, 0xE8, 0xF0, 255), [
+        IconPrim.rect(24f, 70f, 34f, 34f, 8f),
+        IconPrim.rect(70f, 70f, 34f, 34f, 8f),
+    ]),
+]);
+
+/// FreeCLI Plus Shell: deep slate tile with amber prompt chevron and plus glyph.
+static immutable IconGlyph appIconPlush = IconGlyph("plush-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x11, 0x18, 0x27, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x37, 0x41, 0x51, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 11f, true, ColorRgba(0x38, 0xBD, 0xF8, 255), [
+        IconPrim.moveTo(28f, 40f),
+        IconPrim.lineTo(54f, 64f),
+        IconPrim.lineTo(28f, 88f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 10f, true, ColorRgba(0xFB, 0xBF, 0x24, 255), [
+        IconPrim.line(68f, 64f, 100f, 64f),
+        IconPrim.line(84f, 48f, 84f, 80f),
+    ]),
+]);
+
+/// DevCentr PkgPublish: slate/teal shipping parcel with upward publish arrow.
+static immutable IconGlyph appIconPkgPublish = IconGlyph("pkgpublish-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0F, 0x17, 0x2A, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x1E, 0x29, 0x3B, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0D, 0x94, 0x88, 255), [
+        IconPrim.rect(26f, 52f, 76f, 50f, 10f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0xD4, 0xBF, 255), [
+        IconPrim.rect(26f, 48f, 76f, 14f, 6f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 9f, true, ColorRgba(0xF8, 0xFA, 0xFC, 255), [
+        IconPrim.line(64f, 86f, 64f, 26f),
+        IconPrim.moveTo(46f, 42f),
+        IconPrim.lineTo(64f, 24f),
+        IconPrim.lineTo(82f, 42f),
+    ]),
+]);
+
 /// Look up the full-color app icon for an `equivalence-rules-cli` DevCentr tool id.
 const(IconGlyph)* suiteAppIcon(string toolId) @trusted pure nothrow
 {
@@ -398,6 +470,8 @@ const(IconGlyph)* suiteAppIcon(string toolId) @trusted pure nothrow
     case "devcentr-library-toolbox": return &appIconLibraryToolbox;
     case "devcentr-themed-svg-studio": return &appIconThemedSvgStudio;
     case "rules-manager": return &appIconAgentRulesManager;
+    case "freecli-plush": return &appIconPlush;
+    case "devcentr-pkgpublish": return &appIconPkgPublish;
     default: return &appIconTools;
     }
 }

@@ -18,6 +18,7 @@ import dui;
 import dui.engine_defaults : defaultDuiEngineDefaultsPath;
 import dui.icons_lucide;
 import dui.updates_diagnostics;
+import dui.window.detachable;
 import modules.infra.changelog_data;
 import modules.uniconfig.launch : openUniConfigHome, openWithUniConfig;
 import modules.storage.volume : formatBytes, StorageThresholds;
@@ -148,6 +149,10 @@ static immutable SettingsEntryMeta[] settingsCatalogMeta = [
         "Scrollbar Interaction",
         "Choose safe-inset proximity expand scrollbars or macOS auto-hide overlay.",
         "scrollbar scroll overlay macos proximity ui sans font"),
+    SettingsEntryMeta("appearance.icons", SettingsTopic.appearance,
+        "Icon & Brand Archive",
+        "Compare the redesigned teal-green & white Home mark against archived historical icons and DevCentr org marks.",
+        "icon brand logo favicon archive history teal green indigo gable devhome vibrato"),
     SettingsEntryMeta("settings.rendering", SettingsTopic.rendering,
         "2D & Font Rendering",
         "Configure ClearType subpixel font smoothing and linear-light vector anti-aliasing.",
@@ -220,6 +225,7 @@ SettingsTopic topicForSettingId(string settingId) @safe pure nothrow
         return SettingsTopic.workspace;
     case "appearance.theme":
     case "appearance.scrollbars":
+    case "appearance.icons":
         return SettingsTopic.appearance;
     case "settings.rendering":
         return SettingsTopic.rendering;
@@ -353,6 +359,10 @@ final class SettingsWindowController
 
     string lastBuildError;
     bool testForceRimlessChrome;
+    WarmWindowState warmState = WarmWindowState.cold;
+    bool hideOnClose = true;
+    bool isDetached = false;
+    void* _cachedOwnerHwnd = null;
 
     private string _prevGlobalQuery;
     private size_t _appliedFontIndex;
@@ -365,7 +375,7 @@ final class SettingsWindowController
     private static immutable string[] fontLabels = [
         "Cascadia Mono (recommended default)", "JetBrains Mono", "Fira Code", "Iosevka", "GitHub Monaspace (Neon)",
     ];
-    private static immutable string[] shellItems = ["auto", "nushell", "powershell", "cmd", "bash", "zsh", "fish", "sh"];
+    private static immutable string[] shellItems = ["auto", "nushell", "plush", "powershell", "cmd", "bash", "zsh", "fish", "sh"];
 
     this(SettingsWindowBindings bindings) @trusted
     {
@@ -463,9 +473,38 @@ final class SettingsWindowController
     {
         version (Windows)
         {
+            import core.sys.windows.windows : ShowWindow, SW_HIDE;
             if (host !is null && host.hwnd !is null)
+            {
+                if (hideOnClose)
+                {
+                    ShowWindow(host.hwnd, SW_HIDE);
+                    warmState = WarmWindowState.warmHidden;
+                    return;
+                }
                 host.closeWindow();
+            }
         }
+    }
+
+    void prewarm(void* ownerHwnd = null) @trusted
+    {
+        version (Windows)
+        {
+            import core.sys.windows.windows : HWND;
+            if (host !is null && host.hwnd !is null)
+                return;
+            syncFromBindings();
+            warmState = WarmWindowState.warming;
+            ensureNativeHost(cast(HWND) ownerHwnd, false, null);
+        }
+    }
+
+    void dispose() @trusted
+    {
+        hideOnClose = false;
+        close();
+        warmState = WarmWindowState.cold;
     }
 
     void selectTopic(SettingsTopic topic) @trusted
@@ -503,81 +542,101 @@ final class SettingsWindowController
 
             if (host !is null && host.hwnd !is null)
             {
+                warmState = WarmWindowState.visible;
                 host.restoreAndFocus();
                 if (deepLinkId.length)
                     host.startAnimTimer();
                 requestRebuild();
                 return;
             }
-            host = new Win32Host(&app);
-            host.postQuitOnDestroy = false;
-            host.minLogicalWidth = 760;
-            host.minLogicalHeight = 520;
-            host.onClosed = () @trusted {
-                host = null;
-            };
-            host.onAnimTick = (float dtMs) @trusted {
-                const keep = deepLink.tick(dtMs);
-                if (!keep)
-                    app.requestRebuild();
-                return keep;
-            };
-            host.onPostLayout = () @trusted {
-                if (!deepLink.pendingScroll)
-                    return false;
-                deepLink.pendingScroll = false;
-                const svId = scrollAreaNodeId("settings-content");
-                float sy = scrollOffset("settings-content");
-                if (svId.valid && resolveDeepLinkScroll(app.dew.ui.store, svId, deepLink.targetId, sy))
-                {
-                    setScrollOffset("settings-content", sy);
-                    return true;
-                }
+            ensureNativeHost(cast(HWND) ownerHwnd, true, deepLinkId);
+        }
+    }
+
+    version (Windows)
+    private void ensureNativeHost(void* ownerHwnd, bool showNow, string deepLinkId) @trusted
+    {
+        import core.sys.windows.windows : HWND, ShowWindow, SW_HIDE;
+        host = new Win32Host(&app);
+        host.postQuitOnDestroy = false;
+        host.minLogicalWidth = 760;
+        host.minLogicalHeight = 520;
+        host.onClosed = () @trusted {
+            host = null;
+            warmState = WarmWindowState.cold;
+        };
+        host.onAnimTick = (float dtMs) @trusted {
+            const keep = deepLink.tick(dtMs);
+            if (!keep)
+                app.requestRebuild();
+            return keep;
+        };
+        host.onPostLayout = () @trusted {
+            if (!deepLink.pendingScroll)
                 return false;
-            };
-            host.onKeyPre = (KeyEvent ev) @trusted {
-                if (ev.phase == KeyPhase.Down && ev.key == "Escape")
-                {
-                    if (subpageSearch[cast(size_t) activeTopic].value.length)
-                    {
-                        subpageSearch[cast(size_t) activeTopic] = "";
-                        return true;
-                    }
-                    if (globalSearch.value.length)
-                    {
-                        globalSearch = "";
-                        showAllSearchResults = false;
-                        return true;
-                    }
-                    close();
-                    return true;
-                }
-                if (ev.phase == KeyPhase.Down && ev.ctrl && (ev.key == "K" || ev.key == "k"))
-                {
-                    focusByKey("settings:global-search");
-                    return true;
-                }
-                if (ev.phase == KeyPhase.Down && ev.ctrl && (ev.key == "F" || ev.key == "f"))
-                {
-                    focusByKey("settings:subpage-search");
-                    return true;
-                }
-                return false;
-            };
-            // Use GPU Vello backend on Settings for smooth variable-weight display titles & fast resize.
-            if (host.create("DevCentr Home — Settings", 1040, 720, WindowChromeMode.rimless,
-                    "DevCentrVibratoSettingsWindow", cast(HWND) ownerHwnd, true))
+            deepLink.pendingScroll = false;
+            const svId = scrollAreaNodeId("settings-content");
+            float sy = scrollOffset("settings-content");
+            if (svId.valid && resolveDeepLinkScroll(app.dew.ui.store, svId, deepLink.targetId, sy))
             {
-                if (bindings.getIsDark !is null)
-                    host.themeChanged(bindings.getIsDark());
+                setScrollOffset("settings-content", sy);
+                return true;
+            }
+            return false;
+        };
+        host.onKeyPre = (KeyEvent ev) @trusted {
+            if (ev.phase == KeyPhase.Down && ev.key == "Escape")
+            {
+                if (subpageSearch[cast(size_t) activeTopic].value.length)
+                {
+                    subpageSearch[cast(size_t) activeTopic] = "";
+                    return true;
+                }
+                if (globalSearch.value.length)
+                {
+                    globalSearch = "";
+                    showAllSearchResults = false;
+                    return true;
+                }
+                close();
+                return true;
+            }
+            if (ev.phase == KeyPhase.Down && ev.ctrl && (ev.key == "K" || ev.key == "k"))
+            {
+                focusByKey("settings:global-search");
+                return true;
+            }
+            if (ev.phase == KeyPhase.Down && ev.ctrl && (ev.key == "F" || ev.key == "f"))
+            {
+                focusByKey("settings:subpage-search");
+                return true;
+            }
+            return false;
+        };
+        // Fast GDI backend (allowGpu = false) avoids cold Vello/wgpu spin-up so Settings opens in <10ms.
+        _cachedOwnerHwnd = ownerHwnd;
+        if (host.create("DevCentr Home — Settings", 1040, 720, WindowChromeMode.rimless,
+                "DevCentrVibratoSettingsWindow", cast(HWND) ownerHwnd, false))
+        {
+            if (bindings.getIsDark !is null)
+                host.themeChanged(bindings.getIsDark());
+            if (showNow)
+            {
+                warmState = WarmWindowState.visible;
                 host.show();
                 if (deepLinkId.length)
                     host.startAnimTimer();
             }
             else
             {
-                host = null;
+                ShowWindow(host.hwnd, SW_HIDE);
+                warmState = WarmWindowState.warmHidden;
             }
+        }
+        else
+        {
+            host = null;
+            warmState = WarmWindowState.cold;
         }
     }
 
@@ -696,6 +755,9 @@ final class SettingsWindowController
             Badge("DevCentr Home", BadgeVariant.outline),
         ];
         Widget[] rightKids = [
+            StyledButton(isDetached ? "Dock" : "Detach", ButtonVariant.bordered, () @trusted {
+                toggleDetach();
+            }),
             themedIconButton((bindings.getIsDark !is null && bindings.getIsDark()) ? ChromeIcon.sun : ChromeIcon.moon, () @trusted {
                 if (bindings.onSetThemePref !is null && bindings.getIsDark !is null)
                     bindings.onSetThemePref(bindings.getIsDark() ? "light" : "dark");
@@ -902,6 +964,21 @@ final class SettingsWindowController
             .spacing(0).flexGrow(1).height(Length.percent(100)).clipContent(true).alignItems(AlignItems.Stretch);
     }
 
+    void toggleDetach() @trusted
+    {
+        isDetached = !isDetached;
+        version (Windows)
+        {
+            if (host !is null && host.hwnd !is null)
+            {
+                import core.sys.windows.windows : SetWindowLongPtrW, GWL_HWNDPARENT, LONG_PTR;
+                SetWindowLongPtrW(host.hwnd, GWL_HWNDPARENT,
+                    isDetached ? cast(LONG_PTR) 0 : cast(LONG_PTR) _cachedOwnerHwnd);
+            }
+        }
+        requestRebuild();
+    }
+
     private Widget buildEntryWidget(string id) @trusted
     {
         const w = contentWidth() - 48f;
@@ -1092,6 +1169,31 @@ final class SettingsWindowController
         case "settings.rendering":
             return buildRenderingCard(w);
 
+        case "appearance.icons":
+            return settingAnchor(deepLink, "appearance.icons", Card(
+                Label("Icon & Brand Archive", LabelStyle.title3),
+                Muted("Compare the current teal-green & white DevCentr Home icon with the archived indigo/amber gable mark. Full originals (including devcentr-org logo.svg and favicon.svg) are preserved under app/assets/icons/history/.", w),
+                ButtonWrap([
+                    hintSurface(
+                        VStack(
+                            VectorIcon(devHomeBrandIconPtr(), 56),
+                            Label("Current (Teal & White)", LabelStyle.headline),
+                            Badge("Active v0.5.0", BadgeVariant.accent)
+                        ).spacing(6).padding(14).alignItems(AlignItems.Center),
+                        SurfaceRole.muted, true, 10
+                    ),
+                    hintSurface(
+                        VStack(
+                            VectorIcon(&appIconDevHomeLegacy, 56),
+                            Label("Archived Gable", LabelStyle.headline),
+                            Badge("history/", BadgeVariant.outline)
+                        ).spacing(6).padding(14).alignItems(AlignItems.Center),
+                        SurfaceRole.muted, true, 10
+                    ),
+                ], null, w > 0f ? w : 360f, 12f),
+                Label("Archived org brand files: app/assets/icons/history/devcentr-org/logo.svg & favicon.svg", LabelStyle.caption)
+            ));
+
         case "appearance.fonts":
             {
                 const selectedFace = fontFaces[fontIndex.value < fontFaces.length ? fontIndex.value : 0];
@@ -1253,16 +1355,26 @@ final class SettingsWindowController
 
         if (cardId == "settings.updates")
         {
-            Widget[] kids = [
-                HStack(
+            const updW = contentWidth() - 48f;
+            Widget[] badgeRow = [
+                Badge("v" ~ cleanVer, BadgeVariant.accent),
+                Badge("build " ~ effBuild, BadgeVariant.secondary),
+                Badge(effChannel, BadgeVariant.outline),
+            ];
+            Widget updHeader = updW >= 500f
+                ? HStack(
                     Label("Version & Updates", LabelStyle.title3),
                     Spacer(),
-                    Badge("v" ~ cleanVer, BadgeVariant.accent),
-                    Badge("build " ~ effBuild, BadgeVariant.secondary),
-                    Badge(effChannel, BadgeVariant.outline)
-                ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Center),
+                    HStack(badgeRow).spacing(6).alignItems(AlignItems.Center)
+                ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Center)
+                : VStack(
+                    Label("Version & Updates", LabelStyle.title3),
+                    HStack(badgeRow).spacing(6).alignItems(AlignItems.Center)
+                ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Start);
+            Widget[] kids = [
+                updHeader,
                 Label(m.statusMessage.length ? m.statusMessage : "Click Check for updates to query the release feed.",
-                    LabelStyle.secondary),
+                    LabelStyle.secondary).wrap(true).width(Length.percent(100)),
             ];
             if (m.managedCommand.length)
                 kids ~= Label("Upgrade command: " ~ m.managedCommand, LabelStyle.caption);
@@ -1289,7 +1401,7 @@ final class SettingsWindowController
                 });
                 btnLabels ~= "View release";
             }
-            kids ~= ButtonWrap(btns, btnLabels, contentWidth() - 48f);
+            kids ~= ButtonWrap(btns, btnLabels, 0f);
             kids ~= SwitchControl(autoCheckState, "Check automatically on startup");
             return settingAnchor(deepLink, "settings.updates",
                 settingAnchor(deepLink, "updates.vibrato", Card(kids)));
@@ -1320,7 +1432,7 @@ final class SettingsWindowController
                 });
                 btnLabels ~= "Export debug dump…";
             }
-            kids ~= ButtonWrap(btns, btnLabels, contentWidth() - 48f);
+            kids ~= ButtonWrap(btns, btnLabels, 0f);
             if (m.feedbackMessage.length)
                 kids ~= Alert("Diagnostics", m.feedbackMessage, AlertVariant.info);
             return settingAnchor(deepLink, "settings.debug", Card(kids));
@@ -1344,7 +1456,7 @@ final class SettingsWindowController
                     }, bindings.onSendFeedback is null),
                 ],
                 ["Open log file", "Open logs folder", "Report issue…"],
-                contentWidth() - 48f
+                0f
             ),
             SwitchControl(verboseLogsState, "Debug logging (verbose)"),
         ];
@@ -1418,11 +1530,11 @@ final class SettingsWindowController
                 bindings.onSetRenderPolicy(next);
         }
 
-        Widget fontControl = w >= 600f
+        Widget fontControl = w >= 660f
             ? CompoundModeToggle("render-font-smoothing", fontItems, fontActiveIdx, (size_t idx) @trusted { applyFontMode(idx); })
             : Chips(fontLabelsList, fontActiveIdx, (size_t idx) @trusted { applyFontMode(idx); }, w);
 
-        Widget vecControl = w >= 520f
+        Widget vecControl = w >= 540f
             ? CompoundModeToggle("render-vector-smoothing", vecItems, vecActiveIdx, (size_t idx) @trusted { applyVecMode(idx); })
             : Chips(vecLabelsList, vecActiveIdx, (size_t idx) @trusted { applyVecMode(idx); }, w);
 
@@ -1503,8 +1615,8 @@ final class SettingsWindowController
                     : lucideSparkles();
                 const targetId = item.settingTarget;
                 Widget[] rightKids = [
-                    Label(item.title, LabelStyle.headline),
-                    Para(item.body, LabelStyle.secondary, w > 120f ? (w - 64f) : 140f),
+                    Label(item.title, LabelStyle.headline).wrap(true).width(Length.percent(100)),
+                    Para(item.body, LabelStyle.secondary, w > 120f ? (w - 88f) : 140f),
                 ];
                 if (targetId.length)
                 {
@@ -1517,7 +1629,7 @@ final class SettingsWindowController
                     HStack(
                         hintSurface(VStack(VectorIcon(ic, 18)).padding(8).alignItems(AlignItems.Center),
                             SurfaceRole.muted, false, 8),
-                        VStack(rightKids).spacing(4).flexGrow(1).alignItems(AlignItems.Start)
+                        VStack(rightKids).spacing(4).flexGrow(1).width(0).alignItems(AlignItems.Start)
                     ).spacing(12).alignItems(AlignItems.Start).width(Length.percent(100))
                 );
             }
@@ -1549,14 +1661,20 @@ final class SettingsWindowController
             if (ess !is null)
                 snap = ess.snapshot();
         }
+        auto feedBadge = snap.feedOverrideUrl.length
+            ? Badge("Override active", BadgeVariant.accent)
+            : Badge("Declarative config", BadgeVariant.outline);
+        Widget feedHeader = (contentWidth() - 48f) >= 540f
+            ? HStack(
+                Label("Update Feed Configuration & Probe Log", LabelStyle.title3).flexGrow(1),
+                feedBadge
+            ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center)
+            : VStack(
+                Label("Update Feed Configuration & Probe Log", LabelStyle.title3).wrap(true).width(Length.percent(100)),
+                feedBadge
+            ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Start);
         Widget[] kids = [
-            HStack(
-                Label("Update Feed Configuration & Probe Log", LabelStyle.title3),
-                Spacer(),
-                snap.feedOverrideUrl.length
-                    ? Badge("Override active", BadgeVariant.accent)
-                    : Badge("Declarative config", BadgeVariant.outline)
-            ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center),
+            feedHeader,
             kvRow("Config Source", snap.updateConfigSource.length ? snap.updateConfigSource : "(embedded fallback)"),
         ];
         if (snap.feedOverrideUrl.length)

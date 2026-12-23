@@ -13,6 +13,7 @@ import std.string : strip, toLower;
 enum TerminalShell
 {
     nushell,
+    plush,
     powershell,
     cmd,
     bash,
@@ -71,6 +72,8 @@ string terminalShellLabel(TerminalShell shell)
     {
     case TerminalShell.nushell:
         return "nushell";
+    case TerminalShell.plush:
+        return "plush";
     case TerminalShell.powershell:
         return "powershell";
     case TerminalShell.cmd:
@@ -100,6 +103,8 @@ TerminalShell resolveTerminalShell(string preference)
     auto pref = preference.strip.toLower;
     if (pref == "nushell" || pref == "nu")
         return TerminalShell.nushell;
+    if (pref == "plush" || pref == "plus-shell")
+        return TerminalShell.plush;
     if (pref == "powershell" || pref == "pwsh")
         return TerminalShell.powershell;
     if (pref == "cmd")
@@ -151,6 +156,8 @@ string builtinRefreshCommand(TerminalShell shell)
             return `$env.Path = ((^powershell -NoLogo -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')") | str trim)`;
         else
             return `exec nu -l`;
+    case TerminalShell.plush:
+        return `env-refresh`;
     case TerminalShell.powershell:
         return `$env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")`;
     case TerminalShell.cmd:
@@ -192,6 +199,8 @@ string[] shellInvokeArgs(TerminalShell shell, string command)
     {
     case TerminalShell.nushell:
         return ["nu", "-c", command];
+    case TerminalShell.plush:
+        return ["plush", "-c", command];
     case TerminalShell.powershell:
         if (commandOnPath("pwsh"))
             return ["pwsh", "-NoLogo", "-NoProfile", "-Command", command];
@@ -283,6 +292,9 @@ string[] externalTerminalArgs(string repoRoot, string shellPreference = "auto")
         case TerminalShell.nushell:
             return ["cmd", "/c", "start", "\"\"", "nu", "-c",
                 "cd '" ~ repoRoot.replace("'", "''") ~ "'; exec nu"];
+        case TerminalShell.plush:
+            return ["cmd", "/c", "start", "\"\"", "plush", "-c",
+                "cd \"" ~ repoRoot ~ "\"; exec plush"];
         case TerminalShell.powershell:
             auto ps = commandOnPath("pwsh") ? "pwsh" : "powershell";
             return ["cmd", "/c", "start", "\"\"", ps, "-NoExit", "-Command",
@@ -304,6 +316,8 @@ string[] externalTerminalArgs(string repoRoot, string shellPreference = "auto")
         {
         case TerminalShell.nushell:
             return ["sh", "-lc", "cd \"" ~ repoRoot ~ "\"; exec nu -l"];
+        case TerminalShell.plush:
+            return ["sh", "-lc", "cd \"" ~ repoRoot ~ "\"; exec plush"];
         case TerminalShell.powershell:
             return ["sh", "-lc", "cd \"" ~ repoRoot ~ "\"; exec pwsh -NoExit"];
         case TerminalShell.cmd:
