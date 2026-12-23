@@ -7,6 +7,8 @@
  */
 module app;
 
+import deep_link_protocol : ensureDeepLinkProtocolRegistered;
+
 import tgc.gcobj;
 import app_essentials;
 import dew.background : Background, BackgroundLayer;
@@ -2686,6 +2688,12 @@ int main(string[] args)
         // Logging is best-effort; keep going.
     }
     logInfo("DevCentr Vibrato " ~ vibratoVersion ~ " starting: " ~ to!string(args));
+    version (Windows)
+    {
+        // Let devcentr:// deep links (e.g. from Pathman GUI) reach this install.
+        if (!args.canFind("--self-test") && !args.canFind("--headless-test"))
+            ensureDeepLinkProtocolRegistered();
+    }
 
     const bool headlessCli = args.canFind("--test-interactions")
         || args.canFind("--probe-test")

@@ -281,6 +281,13 @@ Section "Install"
     "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "NoRepair" 1
+  ; Deep-link URL protocols: devcentr:// (alias vibrato://) -> "$INSTDIR\Vibrato.exe" "%1"
+  WriteRegStr HKCU "Software\Classes\devcentr" "" "URL:DevCentr Protocol"
+  WriteRegStr HKCU "Software\Classes\devcentr" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\devcentr\shell\open\command" "" '"$INSTDIR\Vibrato.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\vibrato" "" "URL:DevCentr Protocol"
+  WriteRegStr HKCU "Software\Classes\vibrato" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\vibrato\shell\open\command" "" '"$INSTDIR\Vibrato.exe" "%1"'
   WriteRegStr HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
   !insertmacro VLOG "INF" "Install complete (exit=0)"
 SectionEnd
@@ -301,6 +308,8 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
+  DeleteRegKey HKCU "Software\Classes\devcentr"
+  DeleteRegKey HKCU "Software\Classes\vibrato"
   DeleteRegKey HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}"
   !insertmacro VUNLOG "INF" "Uninstall complete (exit=0)"
 SectionEnd
