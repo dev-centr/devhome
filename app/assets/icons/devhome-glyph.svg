@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 10 92 84" width="92" height="84" role="img" aria-labelledby="dhGlyphTitle dhGlyphDesc">
+  <title id="dhGlyphTitle">DevCentr Home</title>
+  <desc id="dhGlyphDesc">Architectural 2x2 launcher grid crowned by a subtle pitched gable roofline, with an indigo keystone module, two cool steel modules, and a warm amber-gold module.</desc>
+  <defs>
+    <linearGradient id="dhGlyphIndigo" gradientUnits="userSpaceOnUse" x1="6" y1="12" x2="45.5" y2="45.5">
+      <stop offset="0" stop-color="#818CF8"/>
+      <stop offset="1" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="dhGlyphSteelTR" gradientUnits="userSpaceOnUse" x1="54.5" y1="12" x2="94" y2="45.5">
+      <stop offset="0" stop-color="#E8EEF7"/>
+      <stop offset="1" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="dhGlyphSteelBL" gradientUnits="userSpaceOnUse" x1="6" y1="54.5" x2="45.5" y2="92">
+      <stop offset="0" stop-color="#E8EEF7"/>
+      <stop offset="1" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="dhGlyphAmber" gradientUnits="userSpaceOnUse" x1="54.5" y1="54.5" x2="94" y2="92">
+      <stop offset="0" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+    <clipPath id="dhGlyphTRClip">
+      <path d="M54.50 20.44 A8.00 8.00 0 0 1 65.82 13.16 L89.61 24.00 A7.50 7.50 0 0 1 94.00 30.82 L94.00 41.00 A4.50 4.50 0 0 1 89.50 45.50 L59.00 45.50 A4.50 4.50 0 0 1 54.50 41.00 Z"/>
+    </clipPath>
+    <clipPath id="dhGlyphBLClip">
+      <path d="M6.00 59.00 A4.50 4.50 0 0 1 10.50 54.50 L41.00 54.50 A4.50 4.50 0 0 1 45.50 59.00 L45.50 87.50 A4.50 4.50 0 0 1 41.00 92.00 L14.00 92.00 A8.00 8.00 0 0 1 6.00 84.00 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Upper-left pitched keystone launcher module -->
+  <path fill="url(#dhGlyphIndigo)" d="M6.00 30.82 A7.50 7.50 0 0 1 10.39 24.00 L34.18 13.16 A8.00 8.00 0 0 1 45.50 20.44 L45.50 41.00 A4.50 4.50 0 0 1 41.00 45.50 L10.50 45.50 A4.50 4.50 0 0 1 6.00 41.00 Z"/>
+  <!-- Upper-right pitched launcher module (subtle clipped inner rim for light-surface contrast) -->
+  <path fill="url(#dhGlyphSteelTR)" d="M54.50 20.44 A8.00 8.00 0 0 1 65.82 13.16 L89.61 24.00 A7.50 7.50 0 0 1 94.00 30.82 L94.00 41.00 A4.50 4.50 0 0 1 89.50 45.50 L59.00 45.50 A4.50 4.50 0 0 1 54.50 41.00 Z"/>
+  <path fill="none" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2" clip-path="url(#dhGlyphTRClip)" d="M54.50 20.44 A8.00 8.00 0 0 1 65.82 13.16 L89.61 24.00 A7.50 7.50 0 0 1 94.00 30.82 L94.00 41.00 A4.50 4.50 0 0 1 89.50 45.50 L59.00 45.50 A4.50 4.50 0 0 1 54.50 41.00 Z"/>
+  <!-- Lower-left workspace module -->
+  <path fill="url(#dhGlyphSteelBL)" d="M6.00 59.00 A4.50 4.50 0 0 1 10.50 54.50 L41.00 54.50 A4.50 4.50 0 0 1 45.50 59.00 L45.50 87.50 A4.50 4.50 0 0 1 41.00 92.00 L14.00 92.00 A8.00 8.00 0 0 1 6.00 84.00 Z"/>
+  <path fill="none" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2" clip-path="url(#dhGlyphBLClip)" d="M6.00 59.00 A4.50 4.50 0 0 1 10.50 54.50 L41.00 54.50 A4.50 4.50 0 0 1 45.50 59.00 L45.50 87.50 A4.50 4.50 0 0 1 41.00 92.00 L14.00 92.00 A8.00 8.00 0 0 1 6.00 84.00 Z"/>
+  <!-- Lower-right warm amber accent module -->
+  <path fill="url(#dhGlyphAmber)" d="M54.50 59.00 A4.50 4.50 0 0 1 59.00 54.50 L89.50 54.50 A4.50 4.50 0 0 1 94.00 59.00 L94.00 84.00 A8.00 8.00 0 0 1 86.00 92.00 L59.00 92.00 A4.50 4.50 0 0 1 54.50 87.50 Z"/>
+</svg>

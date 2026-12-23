@@ -63,6 +63,20 @@ class CliToolsCatalogPanel
         });
     }
 
+    /// Trigger the interactive script install flow for a single tool ID.
+    bool installById(string toolId) @trusted
+    {
+        foreach (t; _catalog.tools)
+        {
+            if (t.id == toolId)
+            {
+                install(t);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void install(CliToolEntry tool)
     {
         auto method = resolveInstallMethod(tool, _contextId, _preferImmutable);

@@ -34,10 +34,10 @@ ShowInstDetails show
 
 !define MUI_ABORTWARNING
 !ifndef MUI_ICON
-  !define MUI_ICON "${PAYLOAD_DIR}\vibrato.ico"
+  !define MUI_ICON "${PAYLOAD_DIR}\devhome.ico"
 !endif
 !ifndef MUI_UNICON
-  !define MUI_UNICON "${PAYLOAD_DIR}\vibrato.ico"
+  !define MUI_UNICON "${PAYLOAD_DIR}\devhome.ico"
 !endif
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY

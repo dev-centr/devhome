@@ -40,8 +40,12 @@ struct AppearanceSettings
     string fontSmoothing = "os-default";
     /// 2D vector AA policy (`os-default`, `linear-aa`, `srgb-aa`, `crisp`).
     string vectorSmoothing = "os-default";
-    /// Check for updates automatically when Vibrato launches.
+    /// Check for updates automatically when DevCentr Home launches.
     bool autoCheckUpdates = true;
+    /// Auto-open What's new once on the next launch after upgrading.
+    bool showWhatsNewAfterUpdate = true;
+    /// Last app version whose What's new screen has been seen (or seeded on fresh install).
+    string lastSeenChangelogVersion;
     /// Enable volume pressure and stale build-cache threshold warnings.
     bool storageWarningsEnabled = true;
     /// Volume usage percent threshold for warning alerts (50–98).
@@ -197,6 +201,15 @@ AppearanceSettings loadAppearanceSettings(string dataRoot = null)
             else if (j["autoCheckUpdates"].type == JSONType.false_)
                 s.autoCheckUpdates = false;
         }
+        if ("showWhatsNewAfterUpdate" in j)
+        {
+            if (j["showWhatsNewAfterUpdate"].type == JSONType.true_)
+                s.showWhatsNewAfterUpdate = true;
+            else if (j["showWhatsNewAfterUpdate"].type == JSONType.false_)
+                s.showWhatsNewAfterUpdate = false;
+        }
+        if ("lastSeenChangelogVersion" in j && j["lastSeenChangelogVersion"].type == JSONType.string)
+            s.lastSeenChangelogVersion = j["lastSeenChangelogVersion"].str.strip;
         if ("storageWarningsEnabled" in j)
         {
             if (j["storageWarningsEnabled"].type == JSONType.true_)
@@ -268,6 +281,8 @@ void saveAppearanceSettings(string dataRoot, AppearanceSettings s)
     j["fontSmoothing"] = JSONValue(s.fontSmoothing);
     j["vectorSmoothing"] = JSONValue(s.vectorSmoothing);
     j["autoCheckUpdates"] = JSONValue(s.autoCheckUpdates);
+    j["showWhatsNewAfterUpdate"] = JSONValue(s.showWhatsNewAfterUpdate);
+    j["lastSeenChangelogVersion"] = JSONValue(s.lastSeenChangelogVersion);
     j["storageWarningsEnabled"] = JSONValue(s.storageWarningsEnabled);
     j["storageDriveWarnPercent"] = JSONValue(s.storageDriveWarnPercent);
     j["storageDriveCriticalPercent"] = JSONValue(s.storageDriveCriticalPercent);

@@ -46,6 +46,8 @@ import modules.infra.ui : InfraDiscoveryPanel, openUrlInBrowser;
 import modules.infra.self_update;
 import modules.infra.os_open : launchDetached;
 import modules.infra.projects_launch : launchProjectsApp;
+import modules.infra.suite_launch;
+import dui.icons_lucide : lucideSettings;
 import modules.infra.console_attach : attachParentConsoleIfAny;
 import modules.infra.ui_probe : VibratoProbeBridge, VibratoProbeHost, uiRemoteControlEnabled, uiTestProbeEnabled;
 import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
@@ -100,29 +102,18 @@ import std.string : toLower, strip;
 version (Windows)
     import ui.host.win32;
 
-/// Sidebar sections, in order.
+/// Nested top-level sidebar sections (calm 5-area model).
 enum Page : size_t
 {
     home,
     browse,
-    project,
     tools,
-    helpers,
-    workflows,
-    infra,
-    install,
-    advisor,
-    wsl,
-    flutter,
-    fonts,
-    scripting,
+    environments,
     storage,
 }
 
 immutable string[] pageLabels = [
-    "Overview", "Browse Projects", "Project Analysis", "Tools", "Helpers", "Workflow templates", "Infra",
-    "Install or add", "Stack Advisor", "WSL", "Flutter",
-    "Fonts", "Scripting & Resample", "Storage",
+    "Home", "Project Browser", "Tools", "Environments", "Storage",
 ];
 
 /// Background job state for a lazily loaded page section.
@@ -159,6 +150,10 @@ class DevCenterApp
 
     // Navigation / theme / deep-link
     size_t page = Page.home;
+    bool sidebarCollapsed;
+    size_t envTab;
+    string[string] suiteExePaths;
+    bool suiteProbedAsync;
     PageNavigator!Page nav;
     DeepLinkController deepLink;
     bool darkOverride;      /// user toggled away from the OS theme
@@ -279,6 +274,7 @@ class DevCenterApp
             logWarning("VCS profiles not loaded: " ~ e.msg);
         installed = runningFromInstallDir();
         initEssentials();
+        probeSuiteAppsFast();
         startupVolume = probeVolumeUsage(codeRoot, currentStorageThresholds());
         storageWorstSeverity = startupVolume.severity;
         registerRebuildBroadcaster(() @trusted nothrow {
@@ -348,6 +344,7 @@ class DevCenterApp
     /// Kick off background work once the window is visible.
     void startBackgroundWork()
     {
+        probeSuiteAppsAsync();
         reloadCliToolsCatalogAsync(false);
         syncAdvisorAsync(false, false);
         if (uiSettings.autoCheckUpdates)
@@ -357,7 +354,8 @@ class DevCenterApp
         ensureStoragePanel();
         if (pendingOpenHelpers)
         {
-            showPage(Page.helpers);
+            toolsTab = 3;
+            showPage(Page.tools);
             if (pendingHelperId.length)
                 helpersPanel.focusHelper(pendingHelperId);
         }
@@ -365,6 +363,101 @@ class DevCenterApp
         {
             selectedRepoPath = pendingOpenPath;
             showPage(Page.browse);
+        }
+        // In-app What's new changelog: seed fresh installs silently; open once after an upgrade.
+        if (!uiSettings.lastSeenChangelogVersion.length)
+        {
+            uiSettings.lastSeenChangelogVersion = vibratoVersion;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+        }
+        else if (uiSettings.lastSeenChangelogVersion != vibratoVersion && uiSettings.showWhatsNewAfterUpdate)
+        {
+            uiSettings.lastSeenChangelogVersion = vibratoVersion;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            openSettingsWindow("updates.whats_new");
+        }
+    }
+
+    private void probeSuiteAppsFast() @trusted
+    {
+        string[string] found;
+        foreach (ref spec; devCentrSuiteApps)
+        {
+            const p = findSuiteAppExe(spec, codeRoot, false);
+            if (p.length)
+                found[spec.toolId] = p;
+        }
+        suiteExePaths = found;
+    }
+
+    void probeSuiteAppsAsync() @trusted
+    {
+        const root = codeRoot;
+        string[string] found;
+        runAsync("suite-apps-probe", () @trusted {
+            foreach (ref spec; devCentrSuiteApps)
+            {
+                const p = findSuiteAppExe(spec, root, true);
+                if (p.length)
+                    found[spec.toolId] = p;
+            }
+        }, (string err) @trusted {
+            if (!err.length)
+                suiteExePaths = found;
+            suiteProbedAsync = true;
+            uiRebuild();
+        });
+    }
+
+    private void launchOrHandleSuiteApp(const SuiteAppSpec spec) @trusted
+    {
+        if (spec.toolId == "devcentr-projects")
+        {
+            openProjectsApp();
+            return;
+        }
+        if (spec.toolId == "devcentr-uniconfig")
+        {
+            openUniConfigHome();
+            return;
+        }
+        if (spec.toolId == "devcentr-font-browser")
+        {
+            openFontBrowserWindow();
+            return;
+        }
+        if (!launchSuiteApp(spec, codeRoot))
+            uiMessage(spec.title, "Could not launch " ~ spec.title ~ ". Try installing it from Tools → DevCentr Suite.");
+    }
+
+    private void installSuiteApp(const SuiteAppSpec spec) @trusted
+    {
+        if (cliCatalogPanel is null)
+        {
+            if (cliToolsCatalog.tools.length == 0)
+            {
+                try
+                {
+                    cliToolsCatalog = loadCliToolsCatalogFromJson(cliToolsFallbackJsonPath);
+                    _cachedCliContextId = detectHostContext(cliToolsCatalog, cliToolsSettings.preferImmutable);
+                }
+                catch (Exception e)
+                {
+                    uiMessage("Install " ~ spec.title, "Could not load tool catalog: " ~ e.msg);
+                    return;
+                }
+            }
+            cliCatalogPanel = new CliToolsCatalogPanel(cliToolsCatalog, _cachedCliContextId,
+                cliToolsSettings.preferImmutable, dataRootPath, () @trusted {
+                    probeSuiteAppsAsync();
+                    reloadCliToolsCatalogAsync(false);
+                });
+        }
+        if (!cliCatalogPanel.installById(spec.toolId))
+        {
+            toolsTab = 2;
+            showPage(Page.tools);
+            uiMessage("Install " ~ spec.title, spec.title ~ " was not found in the active catalog. Try refreshing the catalog under Tools.");
         }
     }
 
@@ -406,6 +499,7 @@ class DevCenterApp
             toolDashboard = null;
             cliCatalogPanel = null;
             toolsLoad = Load.ready;
+            probeSuiteAppsAsync();
             uiRebuild();
         });
     }
@@ -553,7 +647,7 @@ class DevCenterApp
 
     void initNavigation()
     {
-        nav.initRoot(Page.home, "Overview");
+        nav.initRoot(Page.home, "Home");
         nav.attach(app, (Page target) @trusted {
             openPageInternal(target, false);
         });
@@ -845,6 +939,8 @@ class DevCenterApp
         b.getCodeFontLigatures = () @trusted => uiSettings.codeFontLigatures;
         b.getEnvRefreshAutoRun = () @trusted => uiSettings.envRefreshAutoRun;
         b.getAutoCheckUpdates = () @trusted => uiSettings.autoCheckUpdates;
+        b.getShowWhatsNewAfterUpdate = () @trusted => uiSettings.showWhatsNewAfterUpdate;
+        b.getSettingsFilePath = () @trusted => buildPath(dataRootPath, "ui-settings.json");
         b.getVerboseLogs = () @trusted { initEssentials(); return essentials.snapshot().verboseLogging; };
         b.getFeedbackText = () @trusted => settingsFeedback;
         b.getFontsChecked = () @trusted => settingsFontsChecked;
@@ -1006,6 +1102,10 @@ class DevCenterApp
             initEssentials();
             essentials.setAutoCheck(on);
         };
+        b.onToggleShowWhatsNew = (bool on) @trusted {
+            uiSettings.showWhatsNewAfterUpdate = on;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+        };
         b.onToggleVerboseLogs = (bool on) @trusted {
             initEssentials();
             essentials.setVerboseLogging(on);
@@ -1142,10 +1242,10 @@ class DevCenterApp
     private string[] crumbsForPage(Page p)
     {
         if (p == Page.home)
-            return ["Overview"];
+            return ["Home"];
         if (p == Page.browse && selectedRepoPath.length)
-            return ["Overview", pageLabels[p], baseName(selectedRepoPath)];
-        return ["Overview", p < pageLabels.length ? pageLabels[p] : "Page"];
+            return ["Home", pageLabels[p], baseName(selectedRepoPath)];
+        return ["Home", p < pageLabels.length ? pageLabels[p] : "Page"];
     }
 
     private void openPageInternal(Page target, bool recordHistory)
@@ -1163,55 +1263,49 @@ class DevCenterApp
         final switch (target)
         {
         case Page.home:
+            probeSuiteAppsFast();
             break;
         case Page.browse:
             if (reposLoad == Load.idle)
                 refreshReposAsync();
-            break;
-        case Page.project:
-            refreshProjectAsync();
+            if (repoTab == 1 && projectLoad == Load.idle)
+                refreshProjectAsync();
+            else if (repoTab == 3 && workflowsLoad == Load.idle)
+                refreshWorkflowsAsync();
+            else if (repoTab == 4 && infraLoad == Load.idle)
+                refreshInfraAsync();
             break;
         case Page.tools:
             if (toolsLoad == Load.idle || toolsLoad == Load.failed)
                 reloadCliToolsCatalogAsync(false);
+            if (toolsTab == 3)
+            {
+                if (helpersPanel is null)
+                    helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
+                else
+                    helpersPanel.refresh();
+                warnIfDamagedHelperBlocksAction("installing tools or technologies", ["explorer-path-fix"],
+                    () { toolsTab = 3; showPage(Page.tools); });
+            }
             break;
-        case Page.workflows:
-            if (workflowsLoad != Load.loading)
-                refreshWorkflowsAsync();
-            break;
-        case Page.infra:
-            if (infraLoad != Load.loading)
-                refreshInfraAsync();
-            break;
-        case Page.install:
-            warnIfDamagedHelperBlocksAction("installing tools or technologies", ["explorer-path-fix"],
-                () { showPage(Page.helpers); });
-            break;
-        case Page.advisor:
-            if (advisorLoad == Load.idle || advisorLoad == Load.failed)
+        case Page.environments:
+            if (envTab == 0 && (advisorLoad == Load.idle || advisorLoad == Load.failed))
                 syncAdvisorAsync(false, false);
-            break;
-        case Page.wsl:
-            if (wslPanel is null)
-                wslPanel = new WslManagerPanel(loadDistroGuideFromKdl(bundledGuideKdlPath()));
-            wslPanel.refresh();
-            break;
-        case Page.flutter:
-            mountFlutterAsync();
-            break;
-        case Page.helpers:
-            if (helpersPanel is null)
-                helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
-            else
-                helpersPanel.refresh();
-            break;
-        case Page.fonts:
-            if (fontPreviewPanel is null)
-                fontPreviewPanel = new FontPreviewPanel(dataRootPath);
-            break;
-        case Page.scripting:
-            if (scriptingLab is null)
-                scriptingLab = new ScriptingLabPanel();
+            else if (envTab == 1)
+            {
+                if (wslPanel is null)
+                    wslPanel = new WslManagerPanel(loadDistroGuideFromKdl(bundledGuideKdlPath()));
+                wslPanel.refresh();
+            }
+            else if (envTab == 2)
+                mountFlutterAsync();
+            else if (envTab == 3)
+            {
+                if (fontPreviewPanel is null)
+                    fontPreviewPanel = new FontPreviewPanel(dataRootPath);
+                if (scriptingLab is null)
+                    scriptingLab = new ScriptingLabPanel();
+            }
             break;
         case Page.storage:
             ensureStoragePanel();
@@ -1404,9 +1498,9 @@ class DevCenterApp
             beginKitBuild(app.theme.current, vw - modalHorizontalInsetPx);
             return VStack(Label("Closing…")).padding(pagePaddingPx).width(Length.percent(100)).height(Length.percent(100));
         }
-        const sidebarW = sidebarWidthPx;
+        const effectiveSidebarW = sidebarCollapsed ? 0f : sidebarWidthPx;
         // gContentWidth is the inner scroll column after chrome, sidebar, and page padding.
-        beginKitBuild(app.theme.current, vw - sidebarW - chromeHorizontalInsetPx - 2f * pagePaddingPx);
+        beginKitBuild(app.theme.current, vw - effectiveSidebarW - chromeHorizontalInsetPx - 2f * pagePaddingPx);
 
         Widget[] main;
         {
@@ -1462,7 +1556,7 @@ class DevCenterApp
             }
             else
             {
-                const float wrapW = vw - sidebarW - 40f;
+                const float wrapW = vw - effectiveSidebarW - 40f;
                 bannerInner = VStack(
                     Para(bannerMsg, LabelStyle.headline, wrapW > 120f ? wrapW : 120f),
                     ButtonWrap(bActs, ["Inspect & Clean…", "Thresholds…", "Dismiss"], wrapW > 120f ? wrapW : 120f)
@@ -1470,7 +1564,6 @@ class DevCenterApp
             }
             main ~= hintSurface(bannerInner, isCrit ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
         }
-        auto sidebar = buildSidebar(sidebarW);
         main ~= ScrollArea_("page", VStack(buildPage()).padding(pagePaddingPx).spacing(16)
             .alignItems(AlignItems.Stretch).width(Length.percent(100)), true);
 
@@ -1480,11 +1573,24 @@ class DevCenterApp
             .height(Length.percent(100))
             .clipContent(true)
             .alignItems(AlignItems.Stretch);
-        Widget body = HStack(sidebar, Separator(true), content)
-            .flexGrow(1)
-            .clipContent(true)
-            .alignItems(AlignItems.Stretch)
-            .width(Length.percent(100));
+        Widget body;
+        if (sidebarCollapsed)
+        {
+            body = HStack(content)
+                .flexGrow(1)
+                .clipContent(true)
+                .alignItems(AlignItems.Stretch)
+                .width(Length.percent(100));
+        }
+        else
+        {
+            auto sidebar = buildSidebar(effectiveSidebarW);
+            body = HStack(sidebar, Separator(true), content)
+                .flexGrow(1)
+                .clipContent(true)
+                .alignItems(AlignItems.Stretch)
+                .width(Length.percent(100));
+        }
 
         return VStack(buildTopBar(), Separator(), body, Separator(), buildStatusBar())
             .width(Length.percent(100)).height(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -1494,7 +1600,12 @@ class DevCenterApp
     {
         const vw = uiViewportWidth();
         Widget[] leftKids = [
-            VectorIcon(&iconVibratoMark, 18),
+            VectorIconButton(&iconSidebarToggle, () @trusted {
+                sidebarCollapsed = !sidebarCollapsed;
+                uiRebuild();
+            }, sidebarCollapsed ? ButtonVariant.bordered : ButtonVariant.plain, false, 28, 16)
+                .focusKey("top:sidebar-toggle"),
+            VectorIcon(devHomeBrandIconPtr(), 20),
             Label(vw < 780f ? "DevCentr" : "DevCentr Home", LabelStyle.title3),
         ];
         Widget[] rightKids;
@@ -1507,15 +1618,7 @@ class DevCenterApp
                 rightKids ~= StyledButton(vw < 820f ? "Install" : "Install DevCentr Home", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
         }
         if (vw >= 980f)
-            rightKids ~= Btn("Overview", () @trusted { showPage(Page.home); }, ButtonVariant.plain);
-        if (vw >= 860f)
-        {
-            rightKids ~= Btn("UniConfig", () @trusted { openUniConfigHome(); }, ButtonVariant.plain);
-        }
-        if (vw >= 980f)
-        {
             rightKids ~= Btn("Help", () @trusted { openHelp(); }, ButtonVariant.plain);
-        }
         if (vw >= 820f)
             rightKids ~= IconLabelButton(&iconFeedback, "Feedback", () @trusted { reportIssue(); }, ButtonVariant.plain);
         else
@@ -1562,20 +1665,6 @@ class DevCenterApp
 
     private ClickHandler makeSidebarClickHandler(size_t idx) @trusted
     {
-        if (idx == Page.fonts)
-        {
-            return () @trusted {
-                version (Windows)
-                {
-                    if (host !is null && host.hwnd !is null)
-                    {
-                        openFontBrowserWindow();
-                        return;
-                    }
-                }
-                showPage(idx);
-            };
-        }
         return () @trusted { showPage(idx); };
     }
 
@@ -1585,8 +1674,8 @@ class DevCenterApp
         foreach (i, label; pageLabels)
         {
             string text = label;
-            if (i == Page.helpers && helpersAttention > 0)
-                text = "Helpers (" ~ to!string(helpersAttention) ~ ")";
+            if (i == Page.tools && helpersAttention > 0)
+                text = "Tools (" ~ to!string(helpersAttention) ~ ")";
             else if (i == Page.storage && storageAttention > 0)
                 text = "Storage (" ~ to!string(storageAttention) ~ ")";
             else if (i == Page.storage && startupVolume.valid && startupVolume.severity != StorageSeverity.ok)
@@ -1594,16 +1683,17 @@ class DevCenterApp
             navItems ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), false);
         }
         auto navList = VStack(navItems)
-            .spacing(2)
-            .paddingXY(10, 2)
+            .spacing(3)
+            .paddingXY(10, 4)
             .width(Length.percent(100))
             .alignItems(AlignItems.Stretch);
         auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
         auto pinnedFooter = VStack(
             Separator(),
-            sidebarNavRow(1, "Projects", false, () @trusted { openProjectsApp(); }, true, "nav:projects-app"),
-            sidebarNavRow(19, "UniConfig", false, () @trusted { openUniConfigHome(); }, true),
-            sidebarNavRow(18, "Settings", false, () @trusted { openSettingsWindow(); }, true)
+            sidebarNavRowWithIcon(uniConfigIconPtr(), "UniConfig", false,
+                () @trusted { openUniConfigHome(); }, "nav:uniconfig", true),
+            sidebarNavRowWithIcon(settingsIconPtr(), "Settings", false,
+                () @trusted { openSettingsWindow(); }, "nav:settings", false)
         ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
 
         return hintSurface(
@@ -1794,28 +1884,42 @@ class DevCenterApp
             return buildHome();
         case Page.browse:
             return buildBrowse();
-        case Page.project:
-            return buildProject();
         case Page.tools:
             return buildTools();
-        case Page.workflows:
-            return buildWorkflows();
-        case Page.infra:
-            return buildInfra();
-        case Page.install:
-            return buildInstall();
-        case Page.advisor:
-            return buildAdvisor();
-        case Page.wsl:
-            return Col(PageHeader("WSL",
-                "Instance management lives here (list, default, guidance). WSL Settings is complementary—shared VM options like memory and networking."),
+        case Page.environments:
+            return buildEnvironments();
+        case Page.storage:
+            ensureStoragePanel();
+            return storagePanel.build();
+        }
+    }
+
+    private Widget buildEnvironments()
+    {
+        static immutable const(char)[][] tabs = ["Stack Advisor", "WSL", "Flutter", "Labs"];
+        Widget body;
+        switch (envTab)
+        {
+        case 0:
+            body = buildAdvisor();
+            break;
+        case 1:
+            if (wslPanel is null)
+            {
+                wslPanel = new WslManagerPanel(loadDistroGuideFromKdl(bundledGuideKdlPath()));
+                wslPanel.refresh();
+            }
+            body = Col(
                 Row(Btn("Refresh", () @trusted { wslPanel.refresh(); })),
-                wslPanel !is null ? wslPanel.build() : Muted("Loading…")).spacing(12);
-        case Page.flutter:
-            return buildFlutter();
-        case Page.helpers:
-            return helpersPanel !is null ? helpersPanel.build() : Muted("Loading…");
-        case Page.fonts:
+                wslPanel.build()
+            ).spacing(12);
+            break;
+        case 2:
+            body = buildFlutter();
+            break;
+        default:
+            if (scriptingLab is null)
+                scriptingLab = new ScriptingLabPanel();
             if (fontPreviewPanel is null)
             {
                 fontPreviewPanel = new FontPreviewPanel(dataRootPath);
@@ -1825,15 +1929,38 @@ class DevCenterApp
                     rebuildAllWindows();
                 };
             }
-            return fontPreviewPanel.build();
-        case Page.scripting:
-            if (scriptingLab is null)
-                scriptingLab = new ScriptingLabPanel();
-            return scriptingLab.build();
-        case Page.storage:
-            ensureStoragePanel();
-            return storagePanel.build();
+            body = Col(
+                Card(
+                    HStack(
+                        VectorIcon(&appIconFontBrowser, 28),
+                        VStack(
+                            Label("Font Comparison Lab", LabelStyle.headline),
+                            Muted("Compare installed UI and monospace typefaces or launch the standalone Font Browser.")
+                        ).spacing(2).flexGrow(1).alignItems(AlignItems.Start),
+                        PrimaryBtn("Open Font Browser", () @trusted { openFontBrowserWindow(); })
+                    ).spacing(12).alignItems(AlignItems.Center).width(Length.percent(100))
+                ),
+                scriptingLab.build()
+            ).spacing(12);
+            break;
         }
+        return Col(
+            PageHeader("Environments", "Toolchains, WSL distros, language ecosystems, and developer labs."),
+            Chips(cast(const(char)[][]) tabs, envTab, (size_t i) @trusted {
+                envTab = i;
+                if (i == 0 && (advisorLoad == Load.idle || advisorLoad == Load.failed))
+                    syncAdvisorAsync(false, false);
+                else if (i == 1 && wslPanel is null)
+                {
+                    wslPanel = new WslManagerPanel(loadDistroGuideFromKdl(bundledGuideKdlPath()));
+                    wslPanel.refresh();
+                }
+                else if (i == 2)
+                    mountFlutterAsync();
+                uiRebuild();
+            }),
+            body
+        ).spacing(12);
     }
 
     private Widget loadingOr(Load l, string err, lazy Widget ready, string what)
@@ -1909,38 +2036,48 @@ class DevCenterApp
         return "home:card:" ~ to!string(target);
     }
 
-    private Widget homeCard(string title, string body, size_t target, float wrapW, bool external = false,
-        ClickHandler customClick = null)
+    private Widget homeSquareTile(const(IconGlyph)* icon, string title, string subtitle,
+        string badgeText, string focusKeyStr, ClickHandler onClick, float tileH, bool mutedStyle = false)
     {
-        Widget[] titleKids = [Label(title, LabelStyle.headline)];
-        if (external)
-            titleKids ~= Badge("External ↗", BadgeVariant.outline);
-        titleKids ~= Spacer();
+        Widget[] kids = [
+            VectorIcon(icon, 52),
+            Label(title, LabelStyle.headline),
+            Label(subtitle, LabelStyle.caption),
+        ];
+        if (badgeText.length)
+            kids ~= Badge(badgeText, mutedStyle ? BadgeVariant.outline : BadgeVariant.secondary);
         auto inner = keepAuto(
-            HStack(
-                VStack(VectorIcon(pageFeatureIcon(target), 44))
-                    .width(50).alignItems(AlignItems.Center).paddingXY(2, 4),
-                VStack(
-                    HStack(titleKids).spacing(8).alignItems(AlignItems.Center).width(Length.percent(100)),
-                    Para(body, LabelStyle.secondary).width(Length.percent(100))
-                ).spacing(6).flexGrow(1).alignItems(AlignItems.Stretch)
-            )
-            .spacing(14)
-            .padding(18)
-            .alignItems(AlignItems.Center)
-            .width(Length.percent(100))
-            .background(Background(
-                BackgroundLayer.solid(kitTokens().colors.cardBackground),
-                BackgroundLayer.image(homeCardBackdrop(target, isDark), 256, 128, ImageFit.tile, 0.5f, 0.5f, 1.0f)
-                    .withBrightness(0.2f)
-                    .withOpacity(isDark ? 0.55f : 0.25f)
-            ))
-            .focusable()
-            .focusKey(homeCardFocusKey(target))
-            .cursor(CursorShape.Pointer)
-            .onClick(customClick !is null ? customClick : makeHomeCardClick(target))
+            VStack(kids)
+                .spacing(6)
+                .paddingXY(10, 14)
+                .height(tileH)
+                .alignItems(AlignItems.Center)
+                .justifyContent(JustifyContent.Center)
+                .width(Length.percent(100))
+                .focusable()
+                .focusKey(focusKeyStr)
+                .cursor(CursorShape.Pointer)
+                .onClick(onClick)
         );
-        return hintSurface(inner, SurfaceRole.card, true);
+        return hintSurface(inner, mutedStyle ? SurfaceRole.muted : SurfaceRole.card, true, 12);
+    }
+
+    private Widget tileGrid(Widget[] tiles, size_t cols, float gap)
+    {
+        Widget[] rows;
+        for (size_t i = 0; i < tiles.length; i += cols)
+        {
+            Widget[] rowKids;
+            foreach (c; 0 .. cols)
+            {
+                if (i + c < tiles.length)
+                    rowKids ~= keepAuto(VStack(tiles[i + c]).flexGrow(1).alignItems(AlignItems.Stretch));
+                else
+                    rowKids ~= Spacer().flexGrow(1);
+            }
+            rows ~= HStack(rowKids).spacing(gap).alignItems(AlignItems.Stretch).width(Length.percent(100));
+        }
+        return VStack(rows).spacing(gap).alignItems(AlignItems.Stretch).width(Length.percent(100));
     }
 
     private bool shouldRebuildForResize(float prevW, float prevH, float newW, float newH) @trusted
@@ -1953,51 +2090,94 @@ class DevCenterApp
         {
             return (a >= bp) != (b >= bp);
         }
-        const float prevContent = prevW - sidebarWidthPx - 1f - 2f * pagePaddingPx;
-        const float newContent = newW - sidebarWidthPx - 1f - 2f * pagePaddingPx;
-        if (crossed(prevContent, newContent, 760f))
-            return true;
-        foreach (bp; [780f, 820f, 860f, 980f])
+        const float sbW = sidebarCollapsed ? 0f : sidebarWidthPx;
+        const float prevContent = prevW - sbW - chromeHorizontalInsetPx - 2f * pagePaddingPx;
+        const float newContent = newW - sbW - chromeHorizontalInsetPx - 2f * pagePaddingPx;
+        foreach (bp; [580f, 820f, 1040f])
+            if (crossed(prevContent, newContent, bp))
+                return true;
+        foreach (bp; [780f, 820f, 980f])
             if (crossed(prevW, newW, bp))
                 return true;
         return false;
     }
 
+    private ClickHandler makeSuiteLaunchClick(const SuiteAppSpec spec) @trusted
+    {
+        return () @trusted { launchOrHandleSuiteApp(spec); };
+    }
+
+    private ClickHandler makeSuiteInstallClick(const SuiteAppSpec spec) @trusted
+    {
+        return () @trusted { installSuiteApp(spec); };
+    }
+
     private Widget buildHome()
     {
-        auto w = contentWidth();
-        const twoCol = w >= 760;
-        const cardColW = twoCol ? (w - 16f) * 0.5f : w;
-        const cardWrapW = cardColW > 80f ? cardColW - 44f : 80f;
-        Widget[] cards = [
-            homeCard("Open DevCentr Projects", "The separate Projects app: navigation tree, project content, and a context sidebar with automatic analysis.", Page.browse, cardWrapW, true,
-                () @trusted { openProjectsApp(); }),
-            homeCard("Open Project Browser", "Explore templates, discover local projects, and manage your workspace.", Page.browse, cardWrapW),
-            homeCard("Inspect Tools", "Overview of installed development tools, PATH variables, and available missing tools.", Page.tools, cardWrapW),
-            homeCard("Browse Workflow Templates", "Browse full workflow files to copy. Not GitHub Marketplace actions — real templates.", Page.workflows, cardWrapW),
-            homeCard("Install IaC or Tech", "Add Infrastructure as Code (OpenTofu) or project technologies (frameworks, runtimes) to this repo.", Page.install, cardWrapW),
-            homeCard("Run Stack Advisor", "Choose host OS, target platform, and toolchain—WSL vs MinGW vs MSVC and cross-build paths explained.", Page.advisor, cardWrapW),
-            homeCard("Manage WSL Distros", "List distros, set the default, read which Linux to pick, and open Windows WSL Settings.", Page.wsl, cardWrapW),
-            homeCard("Inspect Flutter Ecosystem", "Ecosystem management: community version bridges, control-plane advisory, and docs.", Page.flutter, cardWrapW),
-            homeCard("Run Julia / D Scripts & Resample", "Composable Julia and D-lang script runner alongside dew:resample adaptive profiling.", Page.scripting, cardWrapW),
-            homeCard("Monitor Storage & Caches", "Analyze drive pressure, ecosystem dedup models, stale build caches, legacy pnpm stores, and cleanup actions.", Page.storage, cardWrapW),
+        const w = contentWidth();
+        const size_t cols = w >= 1040f ? 5 : (w >= 820f ? 4 : (w >= 580f ? 3 : 2));
+        enum float gap = 14f;
+        const float tileW = (w - gap * (cols - 1)) / cols;
+        const float tileH = clamp(tileW * 0.96f, 148f, 184f);
+
+        // Primary band: built-in DevCentr Home areas + already-installed standalone DevCentr apps.
+        Widget[] primaryTiles = [
+            homeSquareTile(pageFeatureIcon(Page.browse), "Project Browser", "Repos & analysis",
+                "", "home:card:browse", () @trusted { showPage(Page.browse); }, tileH),
+            homeSquareTile(pageFeatureIcon(Page.tools), "Tools", "Suite & helpers",
+                "", "home:card:tools", () @trusted { showPage(Page.tools); }, tileH),
+            homeSquareTile(pageFeatureIcon(Page.environments), "Environments", "Advisor, WSL & labs",
+                "", "home:card:environments", () @trusted { showPage(Page.environments); }, tileH),
+            homeSquareTile(pageFeatureIcon(Page.storage), "Storage", "Drives & caches",
+                "", "home:card:storage", () @trusted { showPage(Page.storage); }, tileH),
         ];
-        Widget[] rows;
-        if (twoCol)
+
+        Widget[] availableTiles;
+        foreach (ref spec; devCentrSuiteApps)
         {
-            for (size_t i = 0; i < cards.length; i += 2)
+            const bool isInst = (spec.toolId in suiteExePaths) !is null;
+            if (isInst)
             {
-                auto a = keepAuto(VStack(cards[i]).flexGrow(1).alignItems(AlignItems.Stretch));
-                auto b = i + 1 < cards.length
-                    ? keepAuto(VStack(cards[i + 1]).flexGrow(1).alignItems(AlignItems.Stretch))
-                    : Spacer().flexGrow(1);
-                rows ~= HStack(a, b).spacing(16).alignItems(AlignItems.Stretch).width(Length.percent(100));
+                primaryTiles ~= homeSquareTile(
+                    suiteAppIcon(spec.toolId),
+                    spec.title,
+                    spec.subtitle,
+                    "",
+                    "home:app:" ~ spec.toolId,
+                    makeSuiteLaunchClick(spec),
+                    tileH,
+                    false
+                );
+            }
+            else
+            {
+                availableTiles ~= homeSquareTile(
+                    suiteAppIcon(spec.toolId),
+                    spec.title,
+                    spec.subtitle,
+                    "Install",
+                    "home:install:" ~ spec.toolId,
+                    makeSuiteInstallClick(spec),
+                    tileH,
+                    true
+                );
             }
         }
-        else
-            rows = cards;
-        return Col(PageHeader("Welcome to DevCentr Home", "Pick an area to start. Everything is also available in the sidebar."),
-            VStack(rows).spacing(16).alignItems(AlignItems.Stretch).width(Length.percent(100))).spacing(20);
+
+        Widget[] sections = [
+            PageHeader("DevCentr Home", "Select an area or launch an app."),
+            tileGrid(primaryTiles, cols, gap),
+        ];
+        if (availableTiles.length)
+        {
+            sections ~= Separator();
+            sections ~= VStack(
+                Label("Available DevCentr Apps", LabelStyle.title3),
+                Muted("Install standalone apps via the equivalence-rules-cli catalog.")
+            ).spacing(4).alignItems(AlignItems.Start).width(Length.percent(100));
+            sections ~= tileGrid(availableTiles, cols, gap);
+        }
+        return Col(sections).spacing(18);
     }
 
     // --- Browse Projects --------------------------------------------------
@@ -2114,8 +2294,17 @@ class DevCenterApp
             kids ~= buildOrgProfile();
         if (selectedRepoPath.length)
         {
-            static immutable const(char)[][] tabs = ["Overview", "Terminal"];
-            kids ~= Chips(cast(const(char)[][]) tabs, repoTab, (size_t i) @trusted { repoTab = i; uiRebuild(); });
+            static immutable const(char)[][] tabs = ["Overview", "Analysis", "Terminal", "Workflows", "Infra"];
+            kids ~= Chips(cast(const(char)[][]) tabs, repoTab, (size_t i) @trusted {
+                repoTab = i;
+                if (i == 1 && projectLoad == Load.idle)
+                    refreshProjectAsync();
+                else if (i == 3 && workflowsLoad == Load.idle)
+                    refreshWorkflowsAsync();
+                else if (i == 4 && infraLoad == Load.idle)
+                    refreshInfraAsync();
+                uiRebuild();
+            });
             if (repoTab == 0)
             {
                 const detailWrap = wrapBesideList(380f);
@@ -2123,13 +2312,14 @@ class DevCenterApp
                     Label("Repository Details", LabelStyle.title3),
                     Para("Repository: " ~ selectedRepoPath, LabelStyle.secondary, detailWrap),
                     Actions(
+                        Act("Open in Projects", () @trusted { openProjectsApp(); }, ButtonVariant.accent),
                         Act("Open Context7 Skills Browser", () @trusted { openUrlInBrowser("https://context7.com/skills/"); }),
                         Act("New file / project…", () @trusted {
                             CreateContentOptions opts;
                             opts.repoPath = selectedRepoPath;
                             showCreateContentMenu(opts);
                         })),
-                    Muted("Use the Terminal tab for repo-scoped commands. Use AI Config for Context7 MCP and skills. Submit docs to Context7 sends a source URL to the index.",
+                    Muted("Use the Analysis, Terminal, Workflows, and Infra tabs for repo-scoped actions.",
                         detailWrap));
                 // Surgical "Change font…" actions for detected font declarations
                 auto fontBlocks = detectFontBlocksInRepo(selectedRepoPath, 6);
@@ -2177,7 +2367,11 @@ class DevCenterApp
                     }
                 }
             }
-            else
+            else if (repoTab == 1)
+            {
+                kids ~= buildProject();
+            }
+            else if (repoTab == 2)
             {
                 if (terminal is null || terminalRepo != selectedRepoPath)
                 {
@@ -2185,6 +2379,15 @@ class DevCenterApp
                     terminalRepo = selectedRepoPath;
                 }
                 kids ~= terminal.build();
+            }
+            else if (repoTab == 3)
+            {
+                kids ~= buildWorkflows();
+            }
+            else
+            {
+                kids ~= buildInfra();
+                kids ~= buildInstall();
             }
         }
         else if (!(selectedOwner.length && selectedHost.length))
@@ -2264,9 +2467,36 @@ class DevCenterApp
 
     // --- Tool Status ----------------------------------------------------------------
 
+    private Widget buildDevCentrSuiteTab()
+    {
+        Widget[] rows;
+        foreach (ref spec; devCentrSuiteApps)
+        {
+            const exe = suiteExePaths.get(spec.toolId, "");
+            const bool isInst = exe.length > 0;
+            const copySpec = spec;
+            rows ~= Card(
+                HStack(
+                    VectorIcon(suiteAppIcon(spec.toolId), 36),
+                    VStack(
+                        HStack(
+                            Label(spec.title, LabelStyle.headline),
+                            isInst ? Badge("Installed", BadgeVariant.accent) : Badge("Available", BadgeVariant.outline)
+                        ).spacing(8).alignItems(AlignItems.Center),
+                        Label(spec.subtitle ~ (isInst ? " · " ~ exe : " · installs via equivalence-rules-cli"), LabelStyle.caption)
+                    ).spacing(2).flexGrow(1).alignItems(AlignItems.Start),
+                    isInst
+                        ? PrimaryBtn("Launch", () @trusted { launchOrHandleSuiteApp(copySpec); })
+                        : StyledButton("Install via script", ButtonVariant.bordered, () @trusted { installSuiteApp(copySpec); })
+                ).spacing(12).alignItems(AlignItems.Center).width(Length.percent(100))
+            );
+        }
+        return LongCol(rows, 10);
+    }
+
     private Widget buildTools()
     {
-        string ctxText = "CLI install profiles from dev-centr/equivalence-rules-cli. Installs run interactively and are logged to ~/.dev-center/install-audit/.";
+        string ctxText = "DevCentr Suite apps, installed CLI tools, equivalence-rules-cli catalog, and background helpers.";
         if (toolsLoad == Load.ready)
         {
             string ctx = _cachedCliContextId;
@@ -2276,11 +2506,21 @@ class DevCenterApp
                 toolDashboard = new ToolStatusDashboard(toolManager, true);
             if (cliCatalogPanel is null)
                 cliCatalogPanel = new CliToolsCatalogPanel(cliToolsCatalog, ctx, cliToolsSettings.preferImmutable,
-                    dataRootPath, () { reloadCliToolsCatalogAsync(false); });
+                    dataRootPath, () { probeSuiteAppsAsync(); reloadCliToolsCatalogAsync(false); });
         }
-        const(char)[][] tabs = ["Installed", "All tools"];
+        static immutable const(char)[][] tabs = ["DevCentr Suite", "Installed", "Catalog", "Helpers"];
         Widget body;
-        if (toolsLoad == Load.failed)
+        if (toolsTab == 0)
+        {
+            body = buildDevCentrSuiteTab();
+        }
+        else if (toolsTab == 3)
+        {
+            if (helpersPanel is null)
+                helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
+            body = helpersPanel.build();
+        }
+        else if (toolsLoad == Load.failed)
             body = Alert("Could not load tools", toolsError.length ? toolsError : "See the log for details.", AlertVariant.warning);
         else if (toolsLoad != Load.ready)
             body = LongCol([
@@ -2288,11 +2528,23 @@ class DevCenterApp
                 PlaceholderCard("Developer CLI Tooling", "Scanning installed developer tools in background…", 3),
             ], 10);
         else
-            body = toolsTab == 0 ? toolDashboard.build() : cliCatalogPanel.build();
+            body = toolsTab == 1 ? toolDashboard.build() : cliCatalogPanel.build();
         return Col(PageHeader("Tools", ctxText),
-            WideRow(Chips(tabs, toolsTab, (size_t i) @trusted { toolsTab = i; uiRebuild(); }),
-                Spacer(), Btn("Refresh catalog", () @trusted { reloadCliToolsCatalogAsync(true); }, ButtonVariant.secondary,
-                    toolsLoad == Load.loading)),
+            WideRow(Chips(cast(const(char)[][]) tabs, toolsTab, (size_t i) @trusted {
+                toolsTab = i;
+                if (i == 3)
+                {
+                    if (helpersPanel is null)
+                        helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
+                    else
+                        helpersPanel.refresh();
+                }
+                uiRebuild();
+            }),
+                Spacer(), Btn("Refresh catalog", () @trusted {
+                    probeSuiteAppsAsync();
+                    reloadCliToolsCatalogAsync(true);
+                }, ButtonVariant.secondary, toolsLoad == Load.loading)),
             body).spacing(12);
     }
 
@@ -2760,13 +3012,15 @@ private int runApp(string[] args)
             }
             else if (payload.length > 7 && payload[0 .. 7] == "helper:")
             {
-                dc.showPage(Page.helpers);
+                dc.toolsTab = 3;
+                dc.showPage(Page.tools);
                 if (dc.helpersPanel !is null)
                     dc.helpersPanel.focusHelper(payload[7 .. $]);
             }
             else if (payload == "helpers")
             {
-                dc.showPage(Page.helpers);
+                dc.toolsTab = 3;
+                dc.showPage(Page.tools);
             }
             dc.app.requestRebuild();
             dc.host.invalidate();
@@ -2972,11 +3226,6 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     void snap(string name, size_t targetPage, bool dark, float scale, float logW = 1280f, float logH = 820f)
     {
         dc.page = targetPage;
-        if (targetPage == Page.fonts && dc.fontPreviewPanel is null)
-            dc.fontPreviewPanel = new FontPreviewPanel(dc.dataRootPath);
-        if (targetPage == Page.scripting && dc.scriptingLab is null)
-            dc.scriptingLab = new ScriptingLabPanel();
-
         dc.isDark = dark;
         dc.app.theme.reset(dark ? ThemeMode.dark : ThemeMode.light);
         dc.app.dew.contentScale = ScaleFactor(scale, scale);
@@ -3008,137 +3257,40 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
         }
     }
 
-    snap("vibrato_home_light_100.png", Page.home, false, 1.0f);
-    snap("vibrato_home_dark_100.png", Page.home, true, 1.0f);
-    snap("vibrato_home_wide_100.png", Page.home, true, 1.0f, 1600f, 820f);
-    snap("vibrato_home_narrow_100.png", Page.home, true, 1.0f, 860f, 820f);
-    snap("vibrato_home_light_150.png", Page.home, false, 1.5f);
-    snap("vibrato_small_720x480_dark_100.png", Page.home, true, 1.0f, 720f, 480f);
-    snap("vibrato_small_900x520_light_100.png", Page.home, false, 1.0f, 900f, 520f);
+    dc.sidebarCollapsed = false;
+    snap("devhome_home_dark_100.png", Page.home, true, 1.0f);
+    snap("devhome_home_light_100.png", Page.home, false, 1.0f);
+    snap("devhome_home_wide_100.png", Page.home, true, 1.0f, 1600f, 820f);
+    snap("devhome_home_narrow_100.png", Page.home, true, 1.0f, 860f, 820f);
+    snap("devhome_home_light_150.png", Page.home, false, 1.5f);
+    snap("devhome_small_720x480_dark_100.png", Page.home, true, 1.0f, 720f, 480f);
+    snap("devhome_small_900x520_light_100.png", Page.home, false, 1.0f, 900f, 520f);
 
-    // Small window with sidebar scrolled to bottom (verifies Scripting & Resample revealed above Settings)
-    dc.page = Page.home;
-    dc.isDark = true;
-    dc.app.theme.reset(ThemeMode.dark);
-    dc.app.dew.contentScale = ScaleFactor(1.0f, 1.0f);
-    version (Windows)
-        setGdiMeasureScale(1.0f);
-    host.width = 720f;
-    host.height = 480f;
-    resetScroll("sidebar");
-    dc.app.dew.resize(720f, 480f);
-    dc.app.rebuild();
-    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
-    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 720f, 480f);
-    clampScrollAreas(dc.app.dew.ui.store);
-    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 720f, 480f);
-    {
-        const sbNodeId = scrollAreaNodeId("sidebar");
-        if (sbNodeId.valid)
-        {
-            const sbNode = dc.app.dew.ui.store[sbNodeId];
-            foreach (_; 0 .. 12)
-                dc.app.wheel(wheelEvent(sbNode.x + sbNode.w * 0.5f, sbNode.y + sbNode.h * 0.5f, 0f, -10.0f));
-        }
-    }
-    dc.app.markLayoutValid();
-    version (Windows)
-        backend.clearColor = dc.app.theme.current.colors.windowBackground;
-    dc.app.frame(0);
-    version (Windows)
-    {
-        ubyte[] sbRgba;
-        uint sbpw, sbph;
-        if (backend.captureRgba(sbRgba, sbpw, sbph))
-        {
-            write(buildPath(outDir, "vibrato_small_720x480_sidebar_scrolled_100.png"), encodeRgbaToPng(sbRgba, sbpw, sbph));
-            writeln("shot: ", buildPath(outDir, "vibrato_small_720x480_sidebar_scrolled_100.png"), " (", sbpw, "x", sbph, ")");
-        }
-    }
-    resetScroll("sidebar");
-    host.width = 1280f;
-    host.height = 820f;
+    // Collapsed sidebar launcher focus shot
+    dc.sidebarCollapsed = true;
+    snap("devhome_home_collapsed_dark_100.png", Page.home, true, 1.0f);
+    dc.sidebarCollapsed = false;
 
-    // Home scrolled state (verifies smooth card backdrops while scrolling)
-    dc.page = Page.home;
-    dc.isDark = true;
-    dc.app.theme.reset(ThemeMode.dark);
-    dc.app.dew.contentScale = ScaleFactor(1.0f, 1.0f);
-    version (Windows)
-        setGdiMeasureScale(1.0f);
-    dc.app.dew.resize(1280f, 820f);
-    dc.app.rebuild();
-    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
-    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280f, 820f);
-    dc.app.wheel(wheelEvent(640f, 400f, 0f, -5.0f));
-    dc.app.markLayoutValid();
-    version (Windows)
-        backend.clearColor = dc.app.theme.current.colors.windowBackground;
-    dc.app.frame(0);
-    version (Windows)
-    {
-        ubyte[] sRgba;
-        uint spw, sph;
-        if (backend.captureRgba(sRgba, spw, sph))
-        {
-            write(buildPath(outDir, "vibrato_home_scrolled_100.png"), encodeRgbaToPng(sRgba, spw, sph));
-            writeln("shot: ", buildPath(outDir, "vibrato_home_scrolled_100.png"), " (", spw, "x", sph, ")");
-        }
-    }
+    // Nested Tools -> DevCentr Suite & Helpers
+    dc.toolsTab = 0;
+    snap("devhome_tools_suite_dark_100.png", Page.tools, true, 1.0f);
+    dc.toolsTab = 3;
+    snap("devhome_helpers_dark_100.png", Page.tools, true, 1.0f);
+    dc.toolsTab = 0;
 
-    // Infra focused state (verifies sidebar focus ring strictly tracks Infra across page switch)
-    dc.page = Page.infra;
-    dc.isDark = false;
-    dc.app.theme.reset(ThemeMode.light);
-    dc.app.dew.focus(NodeId.init);
-    dc.app.rebuild();
-    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
-    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280f, 820f);
-    foreach (i, ref n; dc.app.dew.ui.store.nodes)
-        if (n.focusKey == "nav:infra")
-        {
-            dc.app.dew.focus(NodeId(cast(uint) i));
-            break;
-        }
-    dc.app.rebuild();
-    fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
-    layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1280f, 820f);
-    dc.app.markLayoutValid();
-    version (Windows)
-        backend.clearColor = dc.app.theme.current.colors.windowBackground;
-    dc.app.frame(0);
-    version (Windows)
-    {
-        ubyte[] iRgba;
-        uint ipw, iph;
-        if (backend.captureRgba(iRgba, ipw, iph))
-        {
-            write(buildPath(outDir, "vibrato_infra_focused_100.png"), encodeRgbaToPng(iRgba, ipw, iph));
-            writeln("shot: ", buildPath(outDir, "vibrato_infra_focused_100.png"), " (", ipw, "x", iph, ")");
-        }
-    }
-
-    snap("vibrato_tools_loading_dark_100.png", Page.tools, true, 1.0f);
-    snap("devhome_helpers_dark_100.png", Page.helpers, true, 1.0f);
-    snap("vibrato_fonts_light_100.png", Page.fonts, false, 1.0f);
-    snap("vibrato_scripting_dark_100.png", Page.scripting, true, 1.0f);
-
-    // Stack Advisor: default preview (example screenshot) and the large-icon variant.
+    // Environments -> Stack Advisor & Labs
     {
         auto bundled = ToolchainAdvisorPanel.loadBundledCatalog();
         dc.advisorPanel = new ToolchainAdvisorPanel(bundled);
         dc.advisorLoad = Load.ready;
     }
-    snap("vibrato_advisor_preview_screenshot_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
-    snap("vibrato_advisor_preview_screenshot_light_100.png", Page.advisor, false, 1.0f, 1500f, 1100f);
-    setScrollOffset("page", 640f);
-    snap("vibrato_advisor_scrolled_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
-    setScrollOffset("page", 1500f);
-    snap("vibrato_advisor_scrolled2_dark_100.png", Page.advisor, true, 1.0f, 1500f, 1100f);
-    setScrollOffset("page", 0f);
-    snap("vibrato_advisor_narrow_dark_100.png", Page.advisor, true, 1.0f, 900f, 1100f);
+    dc.envTab = 0;
+    snap("devhome_env_advisor_dark_100.png", Page.environments, true, 1.0f, 1500f, 1100f);
+    dc.envTab = 3;
+    snap("devhome_env_labs_light_100.png", Page.environments, false, 1.0f);
+    dc.envTab = 0;
 
-    // Separate Settings window screenshots (Light, Dark, Global Search)
+    // Separate Settings window screenshots (Light, Dark, What's new, Global Search)
     void snapSettings(string name, SettingsTopic topic, bool dark, string globalQ = "", string subQ = "")
     {
         dc.ensureSettingsController();
@@ -3179,9 +3331,10 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
         }
     }
 
-    snapSettings("vibrato_settings_light_100.png", SettingsTopic.updates, false);
-    snapSettings("vibrato_settings_dark_100.png", SettingsTopic.updates, true);
-    snapSettings("vibrato_settings_search_light_100.png", SettingsTopic.workspace, false, "font");
+    snapSettings("devhome_settings_light_100.png", SettingsTopic.updates, false);
+    snapSettings("devhome_settings_dark_100.png", SettingsTopic.updates, true);
+    snapSettings("devhome_settings_whatsnew_dark_100.png", SettingsTopic.whatsNew, true);
+    snapSettings("devhome_settings_search_light_100.png", SettingsTopic.workspace, false, "font");
 
     return 0;
 }
@@ -3421,20 +3574,38 @@ private int selfTest(DevCenterApp dc)
         pump();
         render(pageLabels[p]);
     }
-    // Browse with a selected repository (toolbar, terminal, attached tools).
+    // Browse with a selected repository (all 5 nested tabs).
     if (dc.allRepos.length)
     {
         dc.page = Page.browse;
         dc.selectedRepoPath = dc.allRepos[0].fullPath;
-        foreach (tab; 0 .. 2)
+        static immutable string[5] repoTabNames = ["Overview", "Analysis", "Terminal", "Workflows", "Infra"];
+        foreach (tab; 0 .. 5)
         {
             dc.repoTab = tab;
-            render("Browse › " ~ dc.selectedRepoPath ~ (tab ? " › Terminal" : " › Overview"));
+            render("Browse › " ~ dc.selectedRepoPath ~ " › " ~ repoTabNames[tab]);
             pump(10.seconds);
-            render("Browse › settled");
+            render("Browse › " ~ repoTabNames[tab] ~ " settled");
         }
         dc.repoTab = 0;
     }
+    // Nested Tools & Environments sub-tabs.
+    dc.page = Page.tools;
+    foreach (tab; 0 .. 4)
+    {
+        dc.toolsTab = tab;
+        render("Tools › tab " ~ to!string(tab));
+        pump(10.seconds);
+    }
+    dc.toolsTab = 0;
+    dc.page = Page.environments;
+    foreach (tab; 0 .. 4)
+    {
+        dc.envTab = tab;
+        render("Environments › tab " ~ to!string(tab));
+        pump(10.seconds);
+    }
+    dc.envTab = 0;
     // Separate Settings window: render every topic, global search, per-subpage search, and deep-link!
     dc.ensureSettingsController();
     auto sw = dc.settingsWin;
@@ -3607,27 +3778,30 @@ private void runInteractionRegressionChecks() @trusted
     dc.app.frame(0);
     assert(!hasCloseRed(), "Close button red background must clear on hover exit");
 
-    // 2. Clicking Infra tab keeps focus strictly on "nav:infra" across page switch (never shifts to Tool status)
-    float infraX = 0, infraY = 0;
-    bool foundInfra;
+    // 2. Clicking Tools tab keeps focus strictly on "nav:tools" across page switch
+    float toolsX = 0, toolsY = 0;
+    bool foundTools;
     foreach (ref n; dc.app.dew.ui.store.nodes)
-        if (n.focusKey == "nav:infra")
+        if (n.focusKey == "nav:tools")
         {
-            infraX = n.x + n.w * 0.5f;
-            infraY = n.y + n.h * 0.5f;
-            foundInfra = true;
+            toolsX = n.x + n.w * 0.5f;
+            toolsY = n.y + n.h * 0.5f;
+            foundTools = true;
             break;
         }
-    assert(foundInfra, "Expected sidebar node with focusKey nav:infra");
-    const bool downInfra = dc.app.pointer(mouseDown(infraX, infraY));
-    assert(downInfra, "mouseDown on nav:infra should hit");
-    const bool upInfra = dc.app.pointer(mouseUp(infraX, infraY));
-    assert(upInfra, "mouseUp on nav:infra should hit");
+    assert(foundTools, "Expected sidebar node with focusKey nav:tools");
+    assert(dc.app.pointer(mouseDown(toolsX, toolsY)), "mouseDown on nav:tools should hit");
+    assert(dc.app.pointer(mouseUp(toolsX, toolsY)), "mouseUp on nav:tools should hit");
     dc.app.rebuild();
-    assert(dc.page == Page.infra, "Expected page to switch to Infra after clicking nav:infra");
-    assert(dc.app.dew.focused.valid, "Expected valid focus after clicking nav:infra");
-    assert(dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "nav:infra",
-        "Expected focusKey to remain nav:infra");
+    assert(dc.page == Page.tools, "Expected page to switch to Tools after clicking nav:tools");
+    assert(dc.app.dew.focused.valid, "Expected valid focus after clicking nav:tools");
+    assert(dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "nav:tools",
+        "Expected focusKey to remain nav:tools");
+
+    // 2b. Verify brand, UniConfig, and Settings icons NEVER fall back to Vibrato wave mark.
+    assert(uniConfigIconPtr() !is &iconVibratoMark);
+    assert(settingsIconPtr() !is &iconVibratoMark);
+    assert(devHomeBrandIconPtr() !is &iconVibratoMark);
 
     // 3. Live scrollbar thumb drag & middle-click autoscroll work on Homepage scroll area
     dc.showPage(Page.home);
@@ -3719,34 +3893,44 @@ private void runInteractionRegressionChecks() @trusted
         const codeRootId = findNodeByKeyOrAnchor("status:code_root");
         const updId = findNodeByKeyOrAnchor("status:updates");
         const sbId = findNodeByKeyOrAnchor("sidebar:scroll");
+        const uniConfigId = findNodeByKeyOrAnchor("nav:uniconfig");
         const settingsId = findNodeByKeyOrAnchor("nav:settings");
+        const toggleId = findNodeByKeyOrAnchor("top:sidebar-toggle");
         assert(footerId.valid, "Missing status:footer");
         assert(codeRootId.valid, "Missing status:code_root");
         assert(updId.valid, "Missing status:updates");
         assert(sbId.valid, "Missing sidebar:scroll");
+        assert(uniConfigId.valid, "Missing nav:uniconfig");
         assert(settingsId.valid, "Missing nav:settings");
+        assert(toggleId.valid, "Missing top:sidebar-toggle");
 
         const footer = dc.app.dew.ui.store[footerId];
         const codeRootNode = dc.app.dew.ui.store[codeRootId];
         const upd = dc.app.dew.ui.store[updId];
-        const sb = dc.app.dew.ui.store[sbId];
+        const uniConfigNode = dc.app.dew.ui.store[uniConfigId];
         const settingsNode = dc.app.dew.ui.store[settingsId];
 
         assert(footer.y >= 447.0f && footer.y + footer.h <= h + 0.5f && footer.h >= 31.0f && footer.x + footer.w <= w + 0.5f,
             format("Footer off screen at %.0fx%.0f: (%.1f, %.1f, %.1fx%.1f)", w, h, footer.x, footer.y, footer.w, footer.h));
         assert(upd.x + upd.w <= footer.x + footer.w + 0.5f,
             format("status:updates overflows footer at %.0fx%.0f: %.1f > %.1f", w, h, upd.x + upd.w, footer.x + footer.w));
+        assert(uniConfigNode.y >= topBarHeightPx && uniConfigNode.y + uniConfigNode.h <= footer.y + 0.5f,
+            format("nav:uniconfig off screen at %.0fx%.0f: y=%.1f..%.1f footer.y=%.1f", w, h, uniConfigNode.y, uniConfigNode.y + uniConfigNode.h, footer.y));
         assert(settingsNode.y >= topBarHeightPx && settingsNode.y + settingsNode.h <= footer.y + 0.5f,
             format("nav:settings off screen at %.0fx%.0f: y=%.1f..%.1f footer.y=%.1f", w, h, settingsNode.y, settingsNode.y + settingsNode.h, footer.y));
-        assert(maxScrollYFor(dc.app.dew.ui.store, sbId) > 40.0f,
-            format("Expected sidebar to scroll at %.0fx%.0f, maxScrollY=%.1f", w, h, maxScrollYFor(dc.app.dew.ui.store, sbId)));
 
-        // Clipped hit-testing at scrollY == 0: overflowed sidebar rows must NOT steal clicks from Settings or footer.
+        // Clipped hit-testing: Settings, UniConfig, and Code root are clickable.
         const sx = settingsNode.x + settingsNode.w * 0.5f;
         const sy = settingsNode.y + settingsNode.h * 0.5f;
         const hitSettings = hitInteractive(dc.app.dew.ui.store, dc.app.dew.root, sx, sy, mouseDown(sx, sy));
         assert(hitSettings.valid && dc.app.dew.ui.store[hitSettings].focusKey == "nav:settings",
             format("Expected click on Settings at (%.1f, %.1f) to hit nav:settings, got node=%s", sx, sy, hitSettings.index));
+
+        const ux = uniConfigNode.x + uniConfigNode.w * 0.5f;
+        const uy = uniConfigNode.y + uniConfigNode.h * 0.5f;
+        const hitUni = hitInteractive(dc.app.dew.ui.store, dc.app.dew.root, ux, uy, mouseDown(ux, uy));
+        assert(hitUni.valid && dc.app.dew.ui.store[hitUni].focusKey == "nav:uniconfig",
+            format("Expected click on UniConfig at (%.1f, %.1f) to hit nav:uniconfig, got node=%s", ux, uy, hitUni.index));
 
         const crx = codeRootNode.x + codeRootNode.w * 0.5f;
         const cry = codeRootNode.y + codeRootNode.h * 0.5f;
@@ -3754,44 +3938,16 @@ private void runInteractionRegressionChecks() @trusted
         assert(hitCr == codeRootId,
             format("Expected click on Code root at (%.1f, %.1f) to hit status:code_root, got node=%s", crx, cry, hitCr.index));
 
-        // Sidebar wheel scroll reveals bottom nav item ("Scripting & Resample") and clicking it switches page.
-        assert(dc.app.wheel(wheelEvent(sb.x + sb.w * 0.5f, sb.y + sb.h * 0.5f, 0f, -10.0f)),
-            "Wheel over sidebar should scroll");
-        assert(dc.app.dew.ui.store[sbId].scrollY > 0, "Sidebar scrollY should increase after wheel");
-
-        foreach (_; 0 .. 12)
-            dc.app.wheel(wheelEvent(sb.x + sb.w * 0.5f, sb.y + sb.h * 0.5f, 0f, -10.0f));
-        syncScrollOffsetsFromStore(dc.app.dew.ui.store);
+        // Collapsible sidebar toggle works cleanly at small window sizes with 0 layout issues.
+        dc.sidebarCollapsed = true;
         layoutAt(w, h);
-        const sbBottom = dc.app.dew.ui.store[scrollAreaNodeId("sidebar")];
-        const scriptId = findNodeByKeyOrAnchor("nav:scripting");
-        assert(scriptId.valid, "Missing nav:scripting");
-        const scriptNode = dc.app.dew.ui.store[scriptId];
-        assert(scriptNode.y >= sbBottom.y - 0.5f && scriptNode.y + scriptNode.h <= sbBottom.y + sbBottom.h + 0.5f,
-            format("nav:scripting should be visible after scrolling sidebar: y=%.1f..%.1f sv=%.1f..%.1f",
-                scriptNode.y, scriptNode.y + scriptNode.h, sbBottom.y, sbBottom.y + sbBottom.h));
-        const scx = scriptNode.x + scriptNode.w * 0.5f;
-        const scy = scriptNode.y + scriptNode.h * 0.5f;
-        assert(dc.app.pointer(mouseDown(scx, scy)), "mouseDown on nav:scripting failed");
-        assert(dc.app.pointer(mouseUp(scx, scy)), "mouseUp on nav:scripting failed");
-        dc.app.rebuild();
-        assert(dc.page == Page.scripting, "Expected clicking scrolled nav:scripting to open Scripting page");
-
-        // Sidebar scrollbar thumb drag works cleanly from scrollY == 0.
-        resetScroll("sidebar");
+        auto collapsedIss = auditLayout(dc.app.dew.ui.store, dc.app.dew.root, dc.app.dew.list);
+        assert(collapsedIss.length == 0, format("Collapsed sidebar produced %s layout issue(s) at %.0fx%.0f", collapsedIss.length, w, h));
+        dc.sidebarCollapsed = false;
         layoutAt(w, h);
-        const sbDragId = scrollAreaNodeId("sidebar");
-        const sbDrag = dc.app.dew.ui.store[sbDragId];
-        const sbBarX = sbDrag.x + sbDrag.w - dc.app.scrollbars.edgeInset - 3.0f;
-        assert(dc.app.pointer(mouseDown(sbBarX, sbDrag.y + 18)), "Sidebar scrollbar thumb mouseDown failed");
-        assert(dc.app.scrollbars.isDragging(), "Sidebar scrollbar should enter dragging state");
-        assert(dc.app.pointer(mouseMove(sbBarX, sbDrag.y + 120, true)), "Sidebar scrollbar thumb mouseMove failed");
-        assert(dc.app.dew.ui.store[sbDragId].scrollY > 0, "Sidebar scrollbar drag should increase scrollY");
-        assert(dc.app.pointer(mouseUp(sbBarX, sbDrag.y + 120)), "Sidebar scrollbar thumb mouseUp failed");
-        assert(!dc.app.scrollbars.isDragging(), "Sidebar scrollbar should exit dragging state");
     }
 
-    // 5. Large window (1280x820): all 17 nav rows fit without needing a sidebar scrollbar.
+    // 5. Large window (1280x820): all 5 nested nav rows + footer fit cleanly without scrolling.
     dc.showPage(Page.home);
     resetScroll("sidebar");
     layoutAt(1280f, 820f);
@@ -3806,6 +3962,13 @@ private void runInteractionRegressionChecks() @trusted
         const footer = dc.app.dew.ui.store[footerId];
         assert(settingsNode.y + settingsNode.h <= footer.y + 0.5f);
         assert(footer.y + footer.h <= 820.5f);
+        // Verify Home launcher cards are square / near-square (aspect ratio between 0.65 and 1.55).
+        const tileId = findNodeByKeyOrAnchor("home:card:tools");
+        assert(tileId.valid, "Missing home:card:tools");
+        const tile = dc.app.dew.ui.store[tileId];
+        const ratio = tile.h > 0 ? tile.w / tile.h : 99f;
+        assert(ratio >= 0.65f && ratio <= 1.55f,
+            format("Home tile should be near-square, got %.1fx%.1f (ratio=%.2f)", tile.w, tile.h, ratio));
     }
 
     // 6. Storage, Flutter, and Settings › Workspace layout audit (0 issues required).
@@ -3879,8 +4042,10 @@ private void runInteractionRegressionChecks() @trusted
     }
 
     dc.mountFlutter();
-    dc.showPage(Page.flutter);
-    assertZeroLayoutIssues("Flutter", 1280f, 820f);
+    dc.envTab = 2;
+    dc.showPage(Page.environments);
+    assertZeroLayoutIssues("Environments › Flutter", 1280f, 820f);
+    dc.envTab = 0;
 
     dc.ensureSettingsController();
     auto swCheck = dc.settingsWin;
@@ -3983,9 +4148,9 @@ private void runProbeRegressionChecks() @trusted
     assert(snap.root.children.length > 0);
 
     UiCommandResult clickRes;
-    assert(client.clickAnchor("nav:infra", clickRes).isOk);
+    assert(client.clickAnchor("nav:tools", clickRes).isOk);
     assert(clickRes.accepted);
-    assert(dc.page == Page.infra);
+    assert(dc.page == Page.tools);
 
     UiCommand navCmd;
     navCmd.kind = UiCommandKind.navigate;

@@ -4,129 +4,25 @@ ifndef::env-github[:icons: font]
 :toclevels: 2
 :sectanchors:
 
-ifdef::env-github[]
-++++
-<a id="readme-top"></a>
-<div align="center">
-<a href="https://github.com/dev-centr/vibrato/graphs/contributors"><img src="https://img.shields.io/github/contributors/dev-centr/vibrato.svg?style=for-the-badge" alt="Contributors"></a>
-<a href="https://github.com/dev-centr/vibrato/network/members"><img src="https://img.shields.io/github/forks/dev-centr/vibrato.svg?style=for-the-badge" alt="Forks"></a>
-<a href="https://github.com/dev-centr/vibrato/stargazers"><img src="https://img.shields.io/github/stars/dev-centr/vibrato.svg?style=for-the-badge" alt="Stars"></a>
-<a href="https://github.com/dev-centr/vibrato/issues"><img src="https://img.shields.io/github/issues/dev-centr/vibrato.svg?style=for-the-badge" alt="Issues"></a>
-<a href="https://github.com/dev-centr/vibrato/blob/main/LICENSE"><img src="https://img.shields.io/github/license/dev-centr/vibrato.svg?style=for-the-badge" alt="License"></a>
-<br />
-<h3 align="center">DevCentr Vibrato — Development Orchestration Suite (DOS)</h3>
-<p align="center">
-A desktop orchestration suite for configuring dev machines and managing software projects.<br />
-<a href="https://docs.devcentr.org"><strong>Explore the docs »</strong></a><br /><br />
-<a href="https://github.com/dev-centr/vibrato/issues">Report Bug</a>
-&middot;
-<a href="https://github.com/dev-centr/vibrato/issues">Request Feature</a>
-</p>
-</div>
-++++
-endif::[]
+= DevCentr Home — Development Orchestration Suite (DOS)
 
-ifndef::env-github[]
-image:https://img.shields.io/github/contributors/dev-centr/vibrato.svg?style=for-the-badge[Contributors,link=https://github.com/dev-centr/vibrato/graphs/contributors]
-image:https://img.shields.io/github/forks/dev-centr/vibrato.svg?style=for-the-badge[Forks,link=https://github.com/dev-centr/vibrato/network/members]
-image:https://img.shields.io/github/stars/dev-centr/vibrato.svg?style=for-the-badge[Stars,link=https://github.com/dev-centr/vibrato/stargazers]
-image:https://img.shields.io/github/issues/dev-centr/vibrato.svg?style=for-the-badge[Issues,link=https://github.com/dev-centr/vibrato/issues]
-image:https://img.shields.io/github/license/dev-centr/vibrato.svg?style=for-the-badge[License,link=https://github.com/dev-centr/vibrato/blob/main/LICENSE]
-
-= DevCentr Vibrato — Development Orchestration Suite (DOS)
-
-A desktop orchestration suite for configuring dev machines and managing software projects.
+A calm desktop launcher and orchestration hub for configuring developer machines, managing toolchains, monitoring storage, and launching standalone DevCentr apps.
 
 link:https://docs.devcentr.org[Explore the docs] ·
-link:https://github.com/dev-centr/vibrato/issues[Report Bug] ·
-link:https://github.com/dev-centr/vibrato/issues[Request Feature]
-endif::[]
+link:https://github.com/dev-centr/devhome/issues[Report Bug] ·
+link:https://github.com/dev-centr/devhome/issues[Request Feature]
 
-++++
-<details>
-<summary>Table of Contents</summary>
-++++
-toc::[]
-++++
-</details>
-++++
+== Architecture
 
-**TL;DR:** **DevCentr Vibrato** (short: **Vibrato**) is a desktop app to manage software development on Windows, macOS, and Linux+GNU.
+DevCentr Home (`devhome`) organizes the workspace into a nested 5-area model:
 
-DevCentr Vibrato is a **Development Orchestration Suite (DOS)**—a platform (collection of apps and services) that sits a layer above the code to manage the complexity of the modern developer's world. By treating development as an integrated ecosystem rather than just a hodgepodge of siloed tools, Vibrato provides an integrated workspace and infrastructure environment designed for the future of engineering. *Dev OS* is a useful casual association, not the public category. **DevOps** is one facet of the suite (CI/CD, infra, traditional ops)—not the whole product.
+* **Home:** Square full-color launcher cards with noun titles for core views and installed standalone apps, plus a quieter section to install missing DevCentr tools via `equivalence-rules-cli`.
+* **Project Browser:** Repositories, automatic Project Analysis, Terminal, Workflows, and Infrastructure in one workspace (or launch standalone `DevCentr Projects`).
+* **Tools:** Unbundled DevCentr Suite installer/launcher, Installed CLI dashboard, full `equivalence-rules-cli` Catalog, and Helpers diagnostics.
+* **Environments:** Stack Advisor, WSL, Ecosystems (Flutter), and Labs.
+* **Storage:** Drive pressure warnings and stale build/cache cleanup.
 
-== About The Project
-
-=== The DOS Vision
-
-While traditional IDEs focus on the editor, DevCentr focuses on the **Orchestration** of the entire lifecycle. As a DOS, it is designed for:
-
-*   **Ecosystem Management:** Author and version your entire environment—shells, toolchains, and infrastructure—as first-class citizens.
-*   **Visual DevEx:** A "Live Blueprint" approach that visually models project architecture, moving beyond simple file trees into system design.
-*   **AI Vibe-Coding Synergy:** A hub that provides the deep contextual metadata necessary for human-in-the-loop AI coding to be truly effective.
-*   **DevOps (one facet):** Pipelines, infrastructure, and delivery ops on the path—without reducing the suite to a DevOps tool.
-
-DevCentr is an open, extension-based platform for pure human development and emergent AI-assisted workflows.
-
-xref:ROOT:ide-history.adoc[This tool is what an IDE should have been in the first place.]
-
-=== Capabilities
-
-DevCentr's environment management can install, configure, manage, and visually model environments including:
-* System shell environments
-* Global system tools
-* Developer toolchains (Node.js, Python, D, etc.)
-* Virtual environments (Docker, venv, pnpm)
-
-==== Core Functions
-* **Installation:** Automated setup of developer tools.
-* **Configuration:** Reproducible configuration management.
-* **Management:** Lifecycle control of multiple project environments.
-* **Visualization:** Visual modeling of local project architectures — Live Blueprint / Project Visualizer (dependency + control graphs, interaction mental models at the repo root).
-
-=== Repository & VCS Management
-
-Managed, browse, and sync local and remote codebases while connecting to various versioning systems and hosting providers:
-
-[cols="1,2", options="header"]
-|===
-| Version Control System | Common Hosting Providers
-| **Git** | GitHub, GitLab, Bitbucket, SourceForge, Gitea, Codeberg, Self-hosted
-| **Mercurial** | Heptapod, SourceForge, Bitbucket (Legacy), Self-hosted
-| **Subversion (SVN)** | Apache (Self-hosted), SourceForge, Assembla
-| **Bazaar** | Launchpad
-| **Perforce** | Helix Core, Assembla
-| **TFS / Azure DevOps** | Microsoft Azure, Self-hosted
-| **CVS** | SourceForge (Legacy)
-| **ClearCase** | IBM (Enterprise)
-|===
-
-DevCentr maintains a community-driven list of common self-hosted repository providers at link:https://github.com/dev-centr/repository-providers[repository-providers].
-
-=== Structure
-* **App:** Located in `/app`
-* **Docs:** Centralized in `/docs` (built with Antora)
-* **Supporting Ecosystem:** Includes a suite of ancillary builders, optimized libraries, and infrastructure templates.
-* **Extension Architecture:** Copy-left source-available for community improvement.
-
-Site: link:https://devcentr.org[devcentr.org] — Docs: link:https://docs.devcentr.org[docs.devcentr.org]
-
-++++
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-++++
-
-== Built With
-
-* App core
-** link:https://dlang.org/[image:https://img.shields.io/badge/D-B03931?style=for-the-badge&logo=d&logoColor=white[D]]
-* Docs
-** link:https://antora.org/[image:https://img.shields.io/badge/Antora-4A4A55?style=for-the-badge&logo=asciidoctor&logoColor=white[Antora]]
-* Tooling
-** link:https://pnpm.io/[image:https://img.shields.io/badge/pnpm-F69220?style=for-the-badge&logo=pnpm&logoColor=white[pnpm]]
-
-++++
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-++++
+AI / vibe-coding tools (Rules Editor, Chat Search, Agent Task List, AI Config, Extensions) live in the standalone link:https://github.com/dev-centr/vibrato[DevCentr Vibrato] app.
 
 == Getting Started
 
@@ -134,72 +30,21 @@ Site: link:https://devcentr.org[devcentr.org] — Docs: link:https://docs.devcen
 
 [source,powershell]
 ----
-winget install DevCentr.Vibrato
+winget install DevCentr.DevHome
 ----
 
-**Windows x64 (direct installer):** download `Vibrato-windows-x64-setup.exe` from link:https://github.com/dev-centr/vibrato/releases/latest[the latest GitHub release] (or from link:https://devcentr.org/vibrato[devcentr.org/vibrato]). The zip on that release is a **portable** build (`Vibrato.exe` + `helpersd.exe` + bundled data), not the installer.
+**Windows x64 (direct installer):** download `DevHome-windows-x64-setup.exe` from link:https://github.com/dev-centr/devhome/releases/latest[the latest GitHub release].
 
-Tagged `v*` builds are produced by CI (`.github/workflows/release.yml`), which also triggers the Winget publishing job on stable release tags. See `CI-INSTALLER.adoc`.
+== Build & Test
 
-See link:https://docs.devcentr.org[docs.devcentr.org] for install and setup guides.
-
-== Usage
-
-Changelogs are recorded to the docs in xref:ROOT:changelog.adoc[Changelog]. Viewable on the site at link:https://docs.devcentr.org/changelog.html[Changelog].
-
-=== Rules editor
-
-Open **Rules** from the home screen. The list on the right is the templates already on this computer. **Install more templates** opens the extensions store in the browser (https://devcentr.org/extensions?type=rules-template). Installing a template saves the link to the file, the same kind of pointer as `DOCS_TEMPLATE`. The field names are the Antora Supplemental extensions catalog names. See xref:specifications:extensions-catalog.adoc[Extensions catalog].
-
-=== AI Local Docs
-
-If you use AI tools on this repo, do not trust model memory for D or library APIs when precision matters.
-
-Prefer repo-local library docs and source clones for version-sensitive work:
-
-* Run `pwsh ./scripts/refresh-local-library-docs.ps1`
-* Keep the generated clones under `docs/_local-library-docs/` (ignored by git)
-* Keep your machine-specific manifest in `AI-LOCAL-LIBRARY-DOCS.local.json5` (ignored by git)
-* Use `AI-LOCAL-LIBRARY-DOCS.example.json5` as the template
-
-For DevCentr, local indexed docs are usually better than web search for `std`, `dew`, `dui`, and `sdlang-d`, because AI agents can search the exact checked-out sources inside the repo tree. Use web search only as a fallback when the local docs are missing or obviously stale.
-
-== Contributing
-
-See link:CONTRIBUTING.md[CONTRIBUTING.md].
-
-=== Top contributors
-
-++++
-<a href="https://github.com/dev-centr/vibrato/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=dev-centr/vibrato" alt="contributors" />
-</a>
-++++
-
-++++
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-++++
+[source,powershell]
+----
+cd app
+dub test --compiler=ldc2
+dub build --build=release --compiler=ldc2
+.\DevHome.exe --self-test
+----
 
 == License
 
-See link:LICENSE[LICENSE] (**CSL-1.0-BCI**). Family overview: xref:publishing:licensing.adoc[Licensing].
-
-== Contact
-
-DevCentr.org — support@devcentr.org
-
-* Project: https://github.com/dev-centr/vibrato
-* Product page: https://devcentr.org/vibrato
-* Site: https://devcentr.org
-
-++++
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-++++
-
-== Acknowledgments
-
-This project is the brain child of Ryan Johnson, a computer scientist and UX visionary based in the greater Memphis, Tennessee area.
-
-== Code of Conduct
-
-Eh, don't destroy things. Disagreements are fine.
+See link:LICENSE[LICENSE] (**CSL-1.0-BCI**).

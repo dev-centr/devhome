@@ -1,13 +1,14 @@
 /**
- * Chrome & sidebar vector icons for Vibrato (built on `dew.icon`).
+ * Chrome, sidebar, and full-color launcher icon helpers for DevCentr Home.
  *
- * Replaces single-color Unicode symbol fallbacks with crisp multi-slot
- * vector geometry that recolors dynamically with Light / Dark themes.
+ * Uses explicit `IconGlyph*` bindings for pinned footer entries (UniConfig,
+ * Settings) so out-of-range page indices can never fall back to the wrong mark.
  */
 module ui.icons;
 
 import dui;
 import dui.icons_lucide;
+public import ui.app_icons;
 
 /// Toolbar / status icons.
 enum ChromeIcon
@@ -21,7 +22,6 @@ enum ChromeIcon
     inspect,
 }
 
-// Sidebar / Vibrato-specific multi-slot vector glyphs (24x24 viewBox)
 static immutable IconGlyph iconProjects = IconGlyph("projects", 24f, [
     IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
         IconPrim.moveTo(3f, 6.5f),
@@ -34,19 +34,6 @@ static immutable IconGlyph iconProjects = IconGlyph("projects", 24f, [
     ]),
     IconLayer(IconColorSlot.accent, false, 1.6f, true, ColorRgba.init, [
         IconPrim.line(7f, 13.8f, 17f, 13.8f),
-    ]),
-]);
-
-static immutable IconGlyph iconAnalysis = IconGlyph("analysis", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.moveTo(12f, 3.5f),
-        IconPrim.lineTo(20f, 12f),
-        IconPrim.lineTo(12f, 20.5f),
-        IconPrim.lineTo(4f, 12f),
-        IconPrim.close(),
-    ]),
-    IconLayer(IconColorSlot.accent, true, 0f, true, ColorRgba.init, [
-        IconPrim.circle(12f, 12f, 2.4f),
     ]),
 ]);
 
@@ -64,128 +51,18 @@ static immutable IconGlyph iconTools = IconGlyph("tools", 24f, [
     ]),
 ]);
 
-static immutable IconGlyph iconWorkflows = IconGlyph("workflows", 24f, [
+static immutable IconGlyph iconEnvironments = IconGlyph("environments", 24f, [
     IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.rect(3.5f, 4.5f, 6.5f, 5.5f, 1f),
-        IconPrim.rect(14f, 14f, 6.5f, 5.5f, 1f),
-    ]),
-    IconLayer(IconColorSlot.accent, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.moveTo(10f, 7.2f),
-        IconPrim.lineTo(17.2f, 7.2f),
-        IconPrim.lineTo(17.2f, 14f),
-    ]),
-]);
-
-static immutable IconGlyph iconInfra = IconGlyph("infra", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.rect(4f, 4f, 16f, 5.5f, 1.5f),
-        IconPrim.rect(4f, 14.5f, 16f, 5.5f, 1.5f),
-    ]),
-    IconLayer(IconColorSlot.accent, true, 0f, true, ColorRgba.init, [
-        IconPrim.circle(7.2f, 6.75f, 1.1f),
-        IconPrim.circle(7.2f, 17.25f, 1.1f),
-    ]),
-]);
-
-static immutable IconGlyph iconInstall = IconGlyph("install", 24f, [
-    IconLayer(IconColorSlot.accent, false, 1.85f, true, ColorRgba.init, [
-        IconPrim.circle(12f, 12f, 8.5f),
-        IconPrim.line(12f, 8f, 12f, 16f),
-        IconPrim.line(8f, 12f, 16f, 12f),
-    ]),
-]);
-
-static immutable IconGlyph iconAdvisor = IconGlyph("advisor", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.circle(12f, 12f, 8.5f),
-    ]),
-    IconLayer(IconColorSlot.accent, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.moveTo(10f, 14f),
-        IconPrim.lineTo(15.5f, 8.5f),
-        IconPrim.lineTo(14f, 14f),
+        IconPrim.moveTo(12f, 4f),
+        IconPrim.lineTo(20f, 8.5f),
+        IconPrim.lineTo(12f, 13f),
+        IconPrim.lineTo(4f, 8.5f),
         IconPrim.close(),
     ]),
-]);
-
-static immutable IconGlyph iconWsl = IconGlyph("wsl", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.rect(3.5f, 4.5f, 17f, 15f, 2f),
-    ]),
     IconLayer(IconColorSlot.accent, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.moveTo(7.5f, 9.5f),
-        IconPrim.lineTo(10.5f, 12f),
-        IconPrim.lineTo(7.5f, 14.5f),
-        IconPrim.line(12f, 14.5f, 16.5f, 14.5f),
-    ]),
-]);
-
-static immutable IconGlyph iconFlutter = IconGlyph("flutter", 24f, [
-    IconLayer(IconColorSlot.accent, false, 1.8f, true, ColorRgba.init, [
-        IconPrim.moveTo(13.5f, 3.5f),
-        IconPrim.lineTo(5.5f, 11.5f),
-        IconPrim.lineTo(8.5f, 14.5f),
-        IconPrim.lineTo(19.5f, 3.5f),
-        IconPrim.moveTo(14f, 11.5f),
-        IconPrim.lineTo(10f, 15.5f),
-        IconPrim.lineTo(14f, 19.5f),
-        IconPrim.lineTo(19.5f, 19.5f),
-    ]),
-]);
-
-static immutable IconGlyph iconTasks = IconGlyph("tasks", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.rect(4f, 4f, 16f, 16f, 2.5f),
-    ]),
-    IconLayer(IconColorSlot.success, false, 1.9f, true, ColorRgba.init, [
-        IconPrim.moveTo(8f, 12.2f),
-        IconPrim.lineTo(10.8f, 15f),
-        IconPrim.lineTo(16.2f, 9f),
-    ]),
-]);
-
-static immutable IconGlyph iconRules = IconGlyph("rules", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.line(4.5f, 7f, 19.5f, 7f),
-        IconPrim.line(4.5f, 12f, 19.5f, 12f),
-        IconPrim.line(4.5f, 17f, 15f, 17f),
-    ]),
-    IconLayer(IconColorSlot.accent, true, 0f, true, ColorRgba.init, [
-        IconPrim.circle(18f, 17f, 2f),
-    ]),
-]);
-
-static immutable IconGlyph iconExtensions = IconGlyph("extensions", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.rect(4f, 10.5f, 9.5f, 9.5f, 1.5f),
-        IconPrim.rect(4f, 4f, 6.5f, 4.5f, 1f),
-    ]),
-    IconLayer(IconColorSlot.accent, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.rect(13.5f, 4f, 6.5f, 6.5f, 1.5f),
-    ]),
-]);
-
-static immutable IconGlyph iconHelpers = IconGlyph("helpers", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.circle(12f, 12f, 8.5f),
-    ]),
-    IconLayer(IconColorSlot.warning, false, 1.85f, true, ColorRgba.init, [
-        IconPrim.moveTo(13f, 6.5f),
-        IconPrim.lineTo(9f, 12.5f),
-        IconPrim.lineTo(12.5f, 12.5f),
-        IconPrim.lineTo(11f, 17.5f),
-    ]),
-]);
-
-static immutable IconGlyph iconFonts = IconGlyph("fonts", 24f, [
-    IconLayer(IconColorSlot.fg, false, 1.85f, true, ColorRgba.init, [
-        IconPrim.moveTo(5f, 19f),
-        IconPrim.lineTo(10.5f, 5f),
-        IconPrim.lineTo(16f, 19f),
-        IconPrim.line(7f, 14.2f, 14f, 14.2f),
-    ]),
-    IconLayer(IconColorSlot.accent, false, 1.75f, true, ColorRgba.init, [
-        IconPrim.line(17f, 11f, 21f, 11f),
-        IconPrim.line(19f, 11f, 19f, 19f),
+        IconPrim.moveTo(4f, 13.5f),
+        IconPrim.lineTo(12f, 18f),
+        IconPrim.lineTo(20f, 13.5f),
     ]),
 ]);
 
@@ -200,11 +77,20 @@ static immutable IconGlyph iconStorage = IconGlyph("storage", 24f, [
     ]),
 ]);
 
+/// Legacy Vibrato mark kept strictly for referencing Vibrato itself — never used on DevHome, UniConfig, or Settings.
 static immutable IconGlyph iconVibratoMark = IconGlyph("vibrato-mark", 24f, [
     IconLayer(IconColorSlot.accent, false, 2.1f, true, ColorRgba.init, [
         IconPrim.moveTo(3f, 7f),
         IconPrim.cubicTo(6f, 7f, 8.5f, 18f, 12f, 18f),
         IconPrim.cubicTo(15.5f, 18f, 18f, 7f, 21f, 7f),
+    ]),
+]);
+
+/// Sidebar toggle glyph (simple panel rail icon).
+static immutable IconGlyph iconSidebarToggle = IconGlyph("sidebar-toggle", 24f, [
+    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
+        IconPrim.rect(3.5f, 4.5f, 17f, 15f, 2f),
+        IconPrim.line(9f, 4.5f, 9f, 19.5f),
     ]),
 ]);
 
@@ -229,54 +115,49 @@ const(IconGlyph)* chromeGlyphPtr(ChromeIcon icon) @trusted
     }
 }
 
-/// Vector icon for a sidebar page index (matches `Page` / `pageLabels` in app.d).
+/// Vector icon for the 5 nested top-level DevHome pages (`Page` in app.d):
+/// 0=home, 1=browse, 2=tools, 3=environments, 4=storage.
 const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
 {
-    static immutable const(IconGlyph)*[] icons = [
-        &iconHome,       // home
-        &iconProjects,   // browse
-        &iconAnalysis,   // project
-        &iconTools,      // tools
-        &iconHelpers,    // helpers
-        &iconWorkflows,  // workflows
-        &iconInfra,      // infra
-        &iconInstall,    // install
-        &iconAdvisor,    // advisor
-        &iconWsl,        // wsl
-        &iconFlutter,    // flutter
-        &iconFonts,      // fonts
-        null,            // scripting
-        &iconStorage,    // storage
-        &iconSettingsCog,// settings
-    ];
-    if (pageIndex == 12)
-        return lucideCpu();
-    if (pageIndex >= icons.length || icons[pageIndex] is null)
-        return &iconVibratoMark;
-    return icons[pageIndex];
+    switch (pageIndex)
+    {
+    case 0: return &iconHome;
+    case 1: return &iconProjects;
+    case 2: return &iconTools;
+    case 3: return &iconEnvironments;
+    case 4: return &iconStorage;
+    default: return &appIconDevHome;
+    }
 }
 
-/// Large feature glyph for Home page cards (Lucide vector set + Vibrato multi-slot icons).
+/// Full-color rounded app-tile icon for core DevHome views on the Home launcher grid.
 const(IconGlyph)* pageFeatureIcon(size_t pageIndex) @trusted
 {
     switch (pageIndex)
     {
-    case 1: return lucideLayers();
-    case 2: return lucideBookOpen();
-    case 3: return lucideWrench();
-    case 4: return lucideBug();
-    case 5: return lucideTerminal();
-    case 6: return lucideGlobe();
-    case 7: return lucidePlus();
-    case 8: return lucideSlidersHorizontal();
-    case 9: return lucideTerminal();
-    case 10: return lucideCode();
-    case 11: return lucideType();
-    case 12: return lucideCpu();
-    case 13: return &iconStorage;
-    case 14: return lucideSettings();
-    default: return pageIcon(pageIndex);
+    case 0: return &appIconDevHome;
+    case 1: return &appIconProjectBrowser;
+    case 2: return &appIconTools;
+    case 3: return &appIconEnvironments;
+    case 4: return &appIconStorage;
+    default: return &appIconDevHome;
     }
+}
+
+/// Dedicated icon pointers for pinned footer items (never out-of-range pageIndex fallback).
+const(IconGlyph)* uniConfigIconPtr() @trusted @nogc pure nothrow
+{
+    return &appIconUniConfig;
+}
+
+const(IconGlyph)* settingsIconPtr() @trusted
+{
+    return lucideSettings();
+}
+
+const(IconGlyph)* devHomeBrandIconPtr() @trusted @nogc pure nothrow
+{
+    return &appIconDevHome;
 }
 
 /// Compact themed vector icon button for the top bar and toolbars.
@@ -288,56 +169,65 @@ Widget themedIconButton(ChromeIcon icon, ClickHandler onClick,
 
 string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
 {
-    static immutable string[16] keys = [
+    static immutable string[5] keys = [
         "nav:home",
         "nav:browse",
-        "nav:project",
         "nav:tools",
-        "nav:helpers",
-        "nav:workflows",
-        "nav:infra",
-        "nav:install",
-        "nav:advisor",
-        "nav:wsl",
-        "nav:flutter",
-        "nav:fonts",
-        "nav:scripting",
+        "nav:environments",
         "nav:storage",
-        "nav:settings",
-        "nav:uniconfig",
     ];
     return pageIndex < keys.length ? keys[pageIndex] : "nav:unknown";
 }
 
-/// Sidebar row: crisp multi-slot vector icon + label + optional external-link glyph.
-Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, ClickHandler onClick,
-    bool isExternal = false, string focusKeyOverride = null) @trusted
+/// Sidebar row taking an explicit icon glyph (safe for pinned footer links like UniConfig & Settings).
+Widget sidebarNavRowWithIcon(const(IconGlyph)* icon, const(char)[] label, bool selected,
+    ClickHandler onClick, string focusKeyStr, bool isExternal = false) @trusted
 {
     Widget[] children = [
-        VectorIcon(pageIcon(pageIndex), 16),
-        Label(label, LabelStyle.secondary).flexGrow(1),
+        VectorIcon(icon, 16),
+        Label(label, selected ? LabelStyle.headline : LabelStyle.secondary).flexGrow(1),
     ];
     if (isExternal)
         children ~= VectorIcon(lucideExternalLink(), 13);
-    auto row = HStack(children).spacing(8).paddingXY(8, 6).alignItems(AlignItems.Center)
-        .width(Length.percent(100)).focusable().focusKey(focusKeyOverride.length ? focusKeyOverride : sidebarFocusKey(pageIndex)).onClick(onClick);
+    auto row = HStack(children).spacing(8).paddingXY(8, 7).alignItems(AlignItems.Center)
+        .width(Length.percent(100)).focusable().focusKey(focusKeyStr).onClick(onClick);
     return hintSurface(row, selected ? SurfaceRole.listRowSelected : SurfaceRole.listRow, false, 6);
+}
+
+/// Sidebar row for a top-level `Page` index.
+Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, ClickHandler onClick,
+    bool isExternal = false, string focusKeyOverride = null) @trusted
+{
+    return sidebarNavRowWithIcon(
+        pageIcon(pageIndex),
+        label,
+        selected,
+        onClick,
+        focusKeyOverride.length ? focusKeyOverride : sidebarFocusKey(pageIndex),
+        isExternal
+    );
 }
 
 unittest
 {
     bool[string] seen;
-    foreach (idx; 0 .. 16)
+    foreach (idx; 0 .. 5)
     {
         const k = sidebarFocusKey(idx);
         assert(k.length > 4 && k[0 .. 4] == "nav:");
         assert((k in seen) is null, "Duplicate sidebarFocusKey");
         seen[k] = true;
     }
-    assert(sidebarFocusKey(4) == "nav:helpers");
-    assert(sidebarFocusKey(6) == "nav:infra");
-    assert(sidebarFocusKey(3) == "nav:tools");
-    assert(sidebarFocusKey(13) == "nav:storage");
-    assert(sidebarFocusKey(14) == "nav:settings");
+    assert(sidebarFocusKey(0) == "nav:home");
+    assert(sidebarFocusKey(1) == "nav:browse");
+    assert(sidebarFocusKey(2) == "nav:tools");
+    assert(sidebarFocusKey(3) == "nav:environments");
+    assert(sidebarFocusKey(4) == "nav:storage");
     assert(sidebarFocusKey(99) == "nav:unknown");
+
+    // Guarantee UniConfig, Settings, and DevHome NEVER fall back to the Vibrato wave mark.
+    assert(uniConfigIconPtr() !is &iconVibratoMark);
+    assert(settingsIconPtr() !is &iconVibratoMark);
+    assert(devHomeBrandIconPtr() !is &iconVibratoMark);
+    assert(pageIcon(99) !is &iconVibratoMark);
 }

@@ -561,7 +561,7 @@ class ToolchainAdvisorPanel
             k ~= Label("Timeline", LabelStyle.headline);
             foreach (m; opt.timeline)
             {
-                k ~= Label(m.period ~ " — " ~ m.title, LabelStyle.body);
+                k ~= Para(m.period ~ " — " ~ m.title, LabelStyle.body, w);
                 k ~= Muted(m.summary, w);
             }
         }
@@ -570,7 +570,7 @@ class ToolchainAdvisorPanel
             k ~= Label("Compare alternates", LabelStyle.headline);
             foreach (alt; opt.alternates)
             {
-                Widget[] b = [Label(alt.title.length ? alt.title : ("vs " ~ alt.versus), LabelStyle.headline)];
+                Widget[] b = [Para(alt.title.length ? alt.title : ("vs " ~ alt.versus), LabelStyle.headline, w - 30)];
                 if (alt.summary.length)
                     b ~= Muted(alt.summary, w - 30);
                 if (alt.preferWhen.length)
@@ -585,7 +585,7 @@ class ToolchainAdvisorPanel
         auto best = pickBestRecommendation(ranked);
         k ~= Separator();
         k ~= Label("Guidance for full selection", LabelStyle.secondary);
-        k ~= Label(best.title, LabelStyle.title3);
+        k ~= Para(best.title, LabelStyle.title3, w);
         k ~= Para(best.summary, LabelStyle.body, w);
         if (best.docs.length)
         {

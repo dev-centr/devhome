@@ -18,6 +18,7 @@ import dui;
 import dui.engine_defaults : defaultDuiEngineDefaultsPath;
 import dui.icons_lucide;
 import dui.updates_diagnostics;
+import modules.infra.changelog_data;
 import modules.uniconfig.launch : openUniConfigHome, openWithUniConfig;
 import modules.storage.volume : formatBytes, StorageThresholds;
 import uniconfig.core;
@@ -42,6 +43,7 @@ enum SettingsTopic : size_t
     terminal = 4,
     system = 5,
     updates = 6,
+    whatsNew = 7,
 }
 
 enum size_t settingsTopicCount = cast(size_t) SettingsTopic.max + 1;
@@ -76,6 +78,9 @@ static immutable SettingsTopicMeta[settingsTopicCount] settingsTopics = [
     SettingsTopicMeta(SettingsTopic.updates, "Updates & Diagnostics",
         "Application version, update feeds, probe logs, debug bundle, and log files.",
         "Find Updates & Diagnostics settings…"),
+    SettingsTopicMeta(SettingsTopic.whatsNew, "What's new",
+        "Recent highlights and release notes for DevCentr Home.",
+        "Find release highlights…"),
 ];
 
 const(IconGlyph)* settingsTopicIcon(SettingsTopic topic) @trusted
@@ -96,6 +101,8 @@ const(IconGlyph)* settingsTopicIcon(SettingsTopic topic) @trusted
         return lucideShield();
     case SettingsTopic.updates:
         return lucideWrench();
+    case SettingsTopic.whatsNew:
+        return lucideSparkles();
     }
 }
 
@@ -177,6 +184,10 @@ static immutable SettingsEntryMeta[] settingsCatalogMeta = [
         "Update Feed Configuration & Probe Log",
         "Declarative update-config.kdl source, feed URLs, override status, and HTTP probe results.",
         "feed mirror url update-config.kdl installer.kdl probe http override stale diagnostics"),
+    SettingsEntryMeta("updates.whats_new", SettingsTopic.whatsNew,
+        "What's new",
+        "Release highlights, setting shortcuts, and auto-show preference.",
+        "whats new changelog release notes highlights update version"),
 ];
 
 /// Case-insensitive multi-token AND match across title, description, keywords, and topic label.
@@ -225,6 +236,8 @@ SettingsTopic topicForSettingId(string settingId) @safe pure nothrow
     case "settings.logs":
     case "updates.feeds":
         return SettingsTopic.updates;
+    case "updates.whats_new":
+        return SettingsTopic.whatsNew;
     default:
         return SettingsTopic.workspace;
     }
@@ -263,7 +276,9 @@ struct SettingsWindowBindings
     bool delegate() @trusted getCodeFontLigatures;
     bool delegate() @trusted getEnvRefreshAutoRun;
     bool delegate() @trusted getAutoCheckUpdates;
+    bool delegate() @trusted getShowWhatsNewAfterUpdate;
     bool delegate() @trusted getVerboseLogs;
+    string delegate() @trusted getSettingsFilePath;
     string delegate() @trusted getFeedbackText;
     bool delegate() @trusted getFontsChecked;
     bool delegate(string face) @trusted getFontInstalled;
@@ -305,6 +320,7 @@ struct SettingsWindowBindings
     void delegate() @trusted onOpenLogsFolder;
     void delegate() @trusted onSendFeedback;
     void delegate(bool on) @trusted onToggleAutoCheck;
+    void delegate(bool on) @trusted onToggleShowWhatsNew;
     void delegate(bool on) @trusted onToggleVerboseLogs;
     void delegate() @trusted onProbeSettings;
     void delegate() @trusted onToggleInspector;
@@ -772,14 +788,32 @@ final class SettingsWindowController
         if (gq.length && totalMatches == 0)
             navRows ~= Muted("No topics match \"" ~ gq ~ "\".", w - 24f);
 
+        auto uniConfigLink = hintSurface(
+            HStack(
+                VectorIcon(uniConfigIconPtr(), 16),
+                Label("Open in UniConfig…", LabelStyle.secondary).flexGrow(1),
+                VectorIcon(lucideExternalLink(), 13)
+            ).spacing(8).paddingXY(10, 7).alignItems(AlignItems.Center)
+                .width(Length.percent(100)).focusable().focusKey("settings:open-uniconfig")
+                .cursor(CursorShape.Pointer)
+                .onClick(() @trusted {
+                    const sp = bindings.getSettingsFilePath !is null ? bindings.getSettingsFilePath() : "";
+                    if (!(sp.length && openWithUniConfig(sp)))
+                        openUniConfigHome();
+                }),
+            SurfaceRole.listRow, false, 6
+        );
+
         return hintSurface(
             VStack(
                 VStack(searchKids).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Stretch),
                 Separator(),
                 ScrollArea_("settings-topics", VStack(navRows).spacing(3).alignItems(AlignItems.Stretch)
                     .width(Length.percent(100)), false),
+                Separator(),
+                uniConfigLink,
                 Label("Ctrl+K global · Ctrl+F page", LabelStyle.caption)
-            ).spacing(10).padding(12).width(w).height(Length.percent(100)).clipContent(true).alignItems(AlignItems.Stretch),
+            ).spacing(8).padding(12).width(w).height(Length.percent(100)).clipContent(true).alignItems(AlignItems.Stretch),
             SurfaceRole.sidebar
         );
     }
@@ -1163,6 +1197,9 @@ final class SettingsWindowController
         case "updates.feeds":
             return buildUpdateFeedsDiagnosticsCard();
 
+        case "updates.whats_new":
+            return buildWhatsNewCard(w);
+
         default:
             return Card(Muted("Unknown setting: " ~ id));
         }
@@ -1439,6 +1476,70 @@ final class SettingsWindowController
         ));
     }
 
+    private Widget buildWhatsNewCard(float w) @trusted
+    {
+        const showAfter = bindings.getShowWhatsNewAfterUpdate is null || bindings.getShowWhatsNewAfterUpdate();
+        Widget[] sections;
+        foreach (ref rel; devHomeChangelogReleases)
+        {
+            sections ~= hintSurface(
+                VStack(
+                    HStack(
+                        VectorIcon(devHomeBrandIconPtr(), 20),
+                        Label("DevCentr Home " ~ rel.version_, LabelStyle.caption)
+                    ).spacing(8).alignItems(AlignItems.Center),
+                    Label("What's new in " ~ rel.version_, LabelStyle.title2),
+                    Para(rel.summary, LabelStyle.secondary, w > 60f ? w : 180f)
+                ).spacing(6).padding(16).width(Length.percent(100)).alignItems(AlignItems.Start),
+                SurfaceRole.alertInfo, true, 10
+            );
+            foreach (ref item; rel.items)
+            {
+                const(IconGlyph)* ic = item.icon == "grid" ? lucideLayoutGrid()
+                    : item.icon == "layers" ? lucideLayers()
+                    : item.icon == "download" ? lucideCircleArrowUp()
+                    : item.icon == "settings" ? lucideSettings()
+                    : item.icon == "code" ? lucideCode()
+                    : lucideSparkles();
+                const targetId = item.settingTarget;
+                Widget[] rightKids = [
+                    Label(item.title, LabelStyle.headline),
+                    Para(item.body, LabelStyle.secondary, w > 120f ? (w - 64f) : 140f),
+                ];
+                if (targetId.length)
+                {
+                    rightKids ~= StyledButton(item.actionLabel.length ? item.actionLabel : "Open this setting",
+                        ButtonVariant.bordered, () @trusted {
+                            open(targetId, null, false);
+                        });
+                }
+                sections ~= Card(
+                    HStack(
+                        hintSurface(VStack(VectorIcon(ic, 18)).padding(8).alignItems(AlignItems.Center),
+                            SurfaceRole.muted, false, 8),
+                        VStack(rightKids).spacing(4).flexGrow(1).alignItems(AlignItems.Start)
+                    ).spacing(12).alignItems(AlignItems.Start).width(Length.percent(100))
+                );
+            }
+            const notesUrl = rel.fullNotesUrl;
+            sections ~= HStack(
+                IconLabelButton(lucideExternalLink(), "Read the full release notes on " ~ rel.fullNotesHost,
+                    () @trusted {
+                        if (bindings.onOpenUrl !is null)
+                            bindings.onOpenUrl(notesUrl);
+                    }, ButtonVariant.plain)
+            ).alignItems(AlignItems.Center);
+        }
+        sections ~= Card(
+            Toggle("Show What's new after an update", showAfter, (bool on) @trusted {
+                if (bindings.onToggleShowWhatsNew !is null)
+                    bindings.onToggleShowWhatsNew(on);
+            })
+        );
+        return settingAnchor(deepLink, "updates.whats_new",
+            VStack(sections).spacing(12).width(Length.percent(100)).alignItems(AlignItems.Stretch));
+    }
+
     private Widget buildUpdateFeedsDiagnosticsCard() @trusted
     {
         UpdatesDiagnosticsSnapshot snap;
@@ -1520,6 +1621,7 @@ unittest
     assert(topicForSettingId("system.file_manager") == SettingsTopic.system);
     assert(topicForSettingId("updates.vibrato") == SettingsTopic.updates);
     assert(topicForSettingId("settings.logs") == SettingsTopic.updates);
+    assert(topicForSettingId("updates.whats_new") == SettingsTopic.whatsNew);
 
     // 3. Global search across topics & per-subpage filtering
     auto globalUpdate = filterSettingsMeta("update", true, SettingsTopic.workspace, "");

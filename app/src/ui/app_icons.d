@@ -1,0 +1,403 @@
+/// Full-color rounded-square app-tile icons for DevCentr Home and sibling apps.
+/// Every glyph uses `IconColorSlot.custom` so icons render in full color consistently
+/// across Win32 ClearType GDI, Vello GPU, and headless SoftwareBackend.
+module ui.app_icons;
+
+import dew.icon;
+import dew.display_list : ColorRgba;
+
+private enum tileDark = ColorRgba(0x16, 0x1B, 0x26, 255);
+private enum rimDark = ColorRgba(0x2B, 0x33, 0x45, 255);
+
+/// DevCentr Home: architectural 2x2 launcher grid crowned by a calm gable roofline.
+static immutable IconGlyph appIconDevHome = IconGlyph("devhome-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, tileDark, [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, rimDark, [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x74, 0x7A, 0xF5, 255), [
+        IconPrim.moveTo(24f, 44f),
+        IconPrim.lineTo(58f, 26f),
+        IconPrim.lineTo(58f, 60f),
+        IconPrim.lineTo(24f, 60f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xE2, 0xE8, 0xF0, 255), [
+        IconPrim.moveTo(70f, 26f),
+        IconPrim.lineTo(104f, 44f),
+        IconPrim.lineTo(104f, 60f),
+        IconPrim.lineTo(70f, 60f),
+        IconPrim.close(),
+        IconPrim.rect(24f, 70f, 34f, 34f, 8f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF5, 0x9E, 0x0B, 255), [
+        IconPrim.rect(70f, 70f, 34f, 34f, 8f),
+    ]),
+]);
+
+/// UniConfig Config Panel: dark slate tile, warm off-white interlocking cards, teal slider key.
+static immutable IconGlyph appIconUniConfig = IconGlyph("uniconfig-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x18, 0x1A, 0x1F, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x2A, 0x2F, 0x3A, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF4, 0xF4, 0xF5, 255), [
+        IconPrim.rect(22f, 24f, 84f, 22f, 6f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x14, 0xB8, 0xA6, 255), [
+        IconPrim.rect(22f, 53f, 84f, 22f, 6f),
+        IconPrim.rect(68f, 44f, 18f, 12f, 3f),
+        IconPrim.rect(42f, 72f, 18f, 12f, 3f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xE4, 0xE4, 0xE7, 255), [
+        IconPrim.rect(22f, 82f, 84f, 22f, 6f),
+    ]),
+]);
+
+/// DevCentr Projects: three-column layout tile (nav tree, teal active pane, context rail).
+static immutable IconGlyph appIconProjects = IconGlyph("projects-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x14, 0x1C, 0x2B, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x28, 0x35, 0x4A, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x33, 0x41, 0x55, 255), [
+        IconPrim.rect(18f, 24f, 26f, 80f, 7f),
+        IconPrim.rect(94f, 24f, 16f, 80f, 7f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0xD4, 0xBF, 255), [
+        IconPrim.rect(50f, 24f, 38f, 80f, 7f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 5f, true, ColorRgba(0xE8, 0xEE, 0xF7, 255), [
+        IconPrim.line(24f, 40f, 38f, 40f),
+        IconPrim.line(28f, 56f, 38f, 56f),
+        IconPrim.line(28f, 72f, 38f, 72f),
+        IconPrim.line(24f, 88f, 38f, 88f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 5f, true, ColorRgba(0x0F, 0x17, 0x2A, 255), [
+        IconPrim.line(58f, 42f, 80f, 42f),
+        IconPrim.line(58f, 58f, 80f, 58f),
+        IconPrim.line(58f, 74f, 72f, 74f),
+    ]),
+]);
+
+/// DevCentr Vibrato: slate tile with crisp off-white sine wave.
+static immutable IconGlyph appIconVibrato = IconGlyph("vibrato-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x16, 0x20, 0x32, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x2A, 0x39, 0x52, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 11f, true, ColorRgba(0xE8, 0xEE, 0xF7, 255), [
+        IconPrim.moveTo(20f, 40f),
+        IconPrim.cubicTo(36f, 10f, 52f, 108f, 68f, 108f),
+        IconPrim.cubicTo(84f, 108f, 96f, 36f, 108f, 46f),
+    ]),
+]);
+
+/// Meditation code editor: deep charcoal-indigo tile, ice-cyan brackets, sage-mint beam.
+static immutable IconGlyph appIconMeditation = IconGlyph("meditation-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x13, 0x17, 0x22, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x26, 0x2D, 0x40, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 10f, true, ColorRgba(0x38, 0xBD, 0xF8, 255), [
+        IconPrim.moveTo(46f, 34f),
+        IconPrim.lineTo(24f, 64f),
+        IconPrim.lineTo(46f, 94f),
+        IconPrim.moveTo(82f, 34f),
+        IconPrim.lineTo(104f, 64f),
+        IconPrim.lineTo(82f, 94f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x34, 0xD3, 0x99, 255), [
+        IconPrim.rect(58f, 28f, 12f, 72f, 6f),
+    ]),
+]);
+
+/// Font Browser: deep obsidian tile, specimen brackets, white serif A & amber lowercase accent.
+static immutable IconGlyph appIconFontBrowser = IconGlyph("font-browser-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x16, 0x17, 0x1C, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x3C, 0x41, 0x4E, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 8f, true, ColorRgba(0xF8, 0xFA, 0xFC, 255), [
+        IconPrim.moveTo(26f, 88f),
+        IconPrim.lineTo(45f, 34f),
+        IconPrim.lineTo(64f, 88f),
+        IconPrim.line(33f, 69f, 57f, 69f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 8f, true, ColorRgba(0xF5, 0x9E, 0x0B, 255), [
+        IconPrim.circle(86f, 70f, 15f),
+        IconPrim.line(101f, 52f, 101f, 88f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF5, 0x9E, 0x0B, 255), [
+        IconPrim.rect(70f, 96f, 36f, 5f, 2.5f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x64, 0x6C, 0x7E, 255), [
+        IconPrim.rect(22f, 96f, 44f, 5f, 2.5f),
+    ]),
+]);
+
+/// Chat Atlas: deep navy tile with layered sky/indigo search lens & chat bubble.
+static immutable IconGlyph appIconChatAtlas = IconGlyph("chat-atlas-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0F, 0x17, 0x2A, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x28, 0x35, 0x4E, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 9f, true, ColorRgba(0x38, 0xBD, 0xF8, 255), [
+        IconPrim.circle(56f, 56f, 26f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 10f, true, ColorRgba(0x81, 0x8C, 0xF8, 255), [
+        IconPrim.line(76f, 76f, 100f, 100f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x34, 0xD3, 0x99, 255), [
+        IconPrim.circle(56f, 56f, 9f),
+    ]),
+]);
+
+/// Rundock: vivid cyan-indigo tile with white play triangle & dock tray.
+static immutable IconGlyph appIconRundock = IconGlyph("rundock-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x4F, 0x46, 0xE5, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x06, 0xB6, 0xD4, 255), [
+        IconPrim.rect(0f, 0f, 128f, 48f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0xFF, 0xFF, 255), [
+        IconPrim.moveTo(52f, 34f),
+        IconPrim.lineTo(84f, 53f),
+        IconPrim.lineTo(52f, 72f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 9f, true, ColorRgba(0xFF, 0xFF, 0xFF, 255), [
+        IconPrim.moveTo(30f, 72f),
+        IconPrim.lineTo(30f, 90f),
+        IconPrim.lineTo(98f, 90f),
+        IconPrim.lineTo(98f, 72f),
+    ]),
+]);
+
+/// Pathman: deep slate tile with vibrant emerald & cyan PATH lanes.
+static immutable IconGlyph appIconPathman = IconGlyph("pathman-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x14, 0x1E, 0x2E, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x28, 0x39, 0x52, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x10, 0xB9, 0x81, 255), [
+        IconPrim.rect(22f, 30f, 58f, 18f, 9f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x22, 0xD3, 0xEE, 255), [
+        IconPrim.rect(22f, 56f, 84f, 18f, 9f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x81, 0x8C, 0xF8, 255), [
+        IconPrim.rect(48f, 82f, 58f, 18f, 9f),
+    ]),
+]);
+
+/// Library Toolbox: deep teal tile with stacked bright cyan & ivory volumes.
+static immutable IconGlyph appIconLibraryToolbox = IconGlyph("library-toolbox-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x09, 0x5F, 0x68, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x2D, 0xB8, 0xC6, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x66, 0xE2, 0xEC, 255), [
+        IconPrim.rect(22f, 26f, 84f, 20f, 6f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF7, 0xFB, 0xFB, 255), [
+        IconPrim.rect(28f, 54f, 76f, 20f, 6f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2F, 0xC6, 0xD1, 255), [
+        IconPrim.rect(20f, 82f, 86f, 20f, 6f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x9F, 0xF2, 0xF8, 255), [
+        IconPrim.rect(80f, 44f, 12f, 28f, 2f),
+    ]),
+]);
+
+/// Themed SVG Studio: split light/dark artboard with indigo-teal bezier & swatches.
+static immutable IconGlyph appIconThemedSvgStudio = IconGlyph("themed-svg-studio-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2B, 0x33, 0x4A, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF8, 0xFA, 0xFD, 255), [
+        IconPrim.rect(20f, 20f, 44f, 88f, 10f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0E, 0x13, 0x1E, 255), [
+        IconPrim.rect(64f, 20f, 44f, 88f, 10f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 7f, true, ColorRgba(0x6C, 0x72, 0xD8, 255), [
+        IconPrim.moveTo(86f, 24f),
+        IconPrim.cubicTo(94f, 48f, 34f, 80f, 42f, 104f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x6C, 0x72, 0xD8, 255), [
+        IconPrim.rect(74f, 30f, 22f, 22f, 5f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x35, 0xAB, 0xA4, 255), [
+        IconPrim.rect(32f, 76f, 22f, 22f, 5f),
+    ]),
+]);
+
+/// Agent Rules Manager: walnut charcoal tile, copper rail, cream/copper/verdigris rule plates.
+static immutable IconGlyph appIconAgentRulesManager = IconGlyph("agent-rules-manager-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x26, 0x1E, 0x18, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x45, 0x36, 0x2B, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xC4, 0x68, 0x38, 255), [
+        IconPrim.rect(20f, 24f, 16f, 80f, 5f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFA, 0xF6, 0xEE, 255), [
+        IconPrim.rect(44f, 26f, 64f, 18f, 5f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xCC, 0x70, 0x40, 255), [
+        IconPrim.rect(44f, 55f, 64f, 18f, 5f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x31, 0x91, 0x79, 255), [
+        IconPrim.rect(44f, 84f, 64f, 18f, 5f),
+    ]),
+]);
+
+/// Core built-in DevHome: Project Browser (royal blue folder tile).
+static immutable IconGlyph appIconProjectBrowser = IconGlyph("project-browser-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x17, 0x22, 0x38, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x2B, 0x3F, 0x66, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x25, 0x63, 0xEB, 255), [
+        IconPrim.rect(22f, 44f, 84f, 56f, 10f),
+        IconPrim.rect(22f, 32f, 38f, 20f, 6f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x93, 0xC5, 0xFD, 255), [
+        IconPrim.rect(34f, 60f, 60f, 10f, 5f),
+        IconPrim.rect(34f, 78f, 40f, 8f, 4f),
+    ]),
+]);
+
+/// Core built-in DevHome: Tools (warm amber wrench/module tile).
+static immutable IconGlyph appIconTools = IconGlyph("tools-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x22, 0x1E, 0x18, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x4A, 0x3D, 0x28, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 12f, true, ColorRgba(0xF5, 0x9E, 0x0B, 255), [
+        IconPrim.line(34f, 94f, 74f, 54f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFB, 0xBF, 0x24, 255), [
+        IconPrim.circle(84f, 44f, 22f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x22, 0x1E, 0x18, 255), [
+        IconPrim.circle(84f, 44f, 8f),
+    ]),
+]);
+
+/// Core built-in DevHome: Environments (indigo layered runtime stack).
+static immutable IconGlyph appIconEnvironments = IconGlyph("environments-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x1B, 0x1D, 0x34, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x36, 0x3A, 0x63, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x81, 0x8C, 0xF8, 255), [
+        IconPrim.moveTo(64f, 24f),
+        IconPrim.lineTo(104f, 46f),
+        IconPrim.lineTo(64f, 68f),
+        IconPrim.lineTo(24f, 46f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 8f, true, ColorRgba(0x38, 0xBD, 0xF8, 255), [
+        IconPrim.moveTo(28f, 68f),
+        IconPrim.lineTo(64f, 88f),
+        IconPrim.lineTo(100f, 68f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 8f, true, ColorRgba(0x34, 0xD3, 0x99, 255), [
+        IconPrim.moveTo(28f, 86f),
+        IconPrim.lineTo(64f, 106f),
+        IconPrim.lineTo(100f, 86f),
+    ]),
+]);
+
+/// Core built-in DevHome: Storage (rose/teal dual drive monitor tile).
+static immutable IconGlyph appIconStorage = IconGlyph("storage-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x1C, 0x1E, 0x28, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x35, 0x39, 0x4A, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x33, 0x41, 0x55, 255), [
+        IconPrim.rect(22f, 28f, 84f, 30f, 9f),
+        IconPrim.rect(22f, 70f, 84f, 30f, 9f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF4, 0x3F, 0x5E, 255), [
+        IconPrim.rect(32f, 38f, 44f, 10f, 5f),
+        IconPrim.circle(90f, 43f, 5f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0xD4, 0xBF, 255), [
+        IconPrim.rect(32f, 80f, 30f, 10f, 5f),
+        IconPrim.circle(90f, 85f, 5f),
+    ]),
+]);
+
+/// Proper neutral Settings icon (gear, never Vibrato mark).
+static immutable IconGlyph appIconSettings = IconGlyph("settings-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x20, 0x24, 0x2E, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x3A, 0x41, 0x52, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 12f, true, ColorRgba(0xE2, 0xE8, 0xF0, 255), [
+        IconPrim.circle(64f, 64f, 22f),
+        IconPrim.line(64f, 24f, 64f, 36f),
+        IconPrim.line(64f, 92f, 64f, 104f),
+        IconPrim.line(24f, 64f, 36f, 64f),
+        IconPrim.line(92f, 64f, 104f, 64f),
+        IconPrim.line(36f, 36f, 45f, 45f),
+        IconPrim.line(83f, 83f, 92f, 92f),
+        IconPrim.line(92f, 36f, 83f, 45f),
+        IconPrim.line(45f, 83f, 36f, 92f),
+    ]),
+]);
+
+/// Look up the full-color app icon for an `equivalence-rules-cli` DevCentr tool id.
+const(IconGlyph)* suiteAppIcon(string toolId) @trusted pure nothrow
+{
+    switch (toolId)
+    {
+    case "devcentr-projects": return &appIconProjects;
+    case "devcentr-vibrato": return &appIconVibrato;
+    case "devcentr-meditation": return &appIconMeditation;
+    case "devcentr-uniconfig": return &appIconUniConfig;
+    case "devcentr-font-browser": return &appIconFontBrowser;
+    case "devcentr-chat-atlas": return &appIconChatAtlas;
+    case "devcentr-rundock": return &appIconRundock;
+    case "devcentr-pathman": return &appIconPathman;
+    case "devcentr-library-toolbox": return &appIconLibraryToolbox;
+    case "devcentr-themed-svg-studio": return &appIconThemedSvgStudio;
+    case "rules-manager": return &appIconAgentRulesManager;
+    default: return &appIconTools;
+    }
+}

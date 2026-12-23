@@ -1,9 +1,9 @@
 installer {
     name "DevCentr Home"
-    version "0.3.8"
+    version "0.4.0"
     id "org.devcentr.DevHome"
     publisher "DevCentr"
-    description "Development Orchestration Suite"
+    description "Development Orchestration Suite and ecosystem launcher"
     plugin "nsis"
     app-kind "gui"
     exe "dist/payload/DevHome.exe"
@@ -25,6 +25,7 @@ installer {
     files {
         file "dist/payload/DevHome.exe"
         file "dist/payload/helpersd.exe"
+        file "dist/payload/devhome.ico"
         file "dist/payload/update-config.kdl"
         file "dist/payload/LICENSE"
         file "dist/payload/fallback-tools.json"
