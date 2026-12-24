@@ -9,34 +9,33 @@ import dew.display_list : ColorRgba;
 private enum tileDark = ColorRgba(0x16, 0x1B, 0x26, 255);
 private enum rimDark = ColorRgba(0x2B, 0x33, 0x45, 255);
 
-/// DevCentr Home: architectural 2x2 launcher grid crowned by a calm gable roofline (DevCentr teal-green & white).
+/// DevCentr Home: Orbital Core — bold open C-orbit, satellite node, and 45° diamond hub.
 static immutable IconGlyph appIconDevHome = IconGlyph("devhome-app", 128f, [
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0D, 0x1B, 0x1E, 255), [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0B, 0x16, 0x1C, 255), [
         IconPrim.rect(0f, 0f, 128f, 128f, 28f),
     ]),
-    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x1D, 0x3B, 0x40, 255), [
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x1E, 0x3A, 0x42, 255), [
         IconPrim.rect(1f, 1f, 126f, 126f, 27f),
     ]),
+    IconLayer(IconColorSlot.custom, false, 14.4f, true, ColorRgba(0x14, 0xB8, 0xA6, 255), [
+        IconPrim.moveTo(90.75f, 88.09f),
+        IconPrim.cubicTo(77.12f, 103.23f, 53.65f, 104.05f, 38.99f, 89.90f),
+        IconPrim.cubicTo(24.34f, 75.74f, 24.34f, 52.26f, 38.99f, 38.10f),
+        IconPrim.cubicTo(53.65f, 23.95f, 77.12f, 24.77f, 90.75f, 39.91f),
+    ]),
     IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0xD4, 0xBF, 255), [
-        IconPrim.moveTo(24f, 44f),
-        IconPrim.lineTo(58f, 26f),
-        IconPrim.lineTo(58f, 60f),
-        IconPrim.lineTo(24f, 60f),
+        IconPrim.circle(100f, 64f, 7.2f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0xD4, 0xBF, 255), [
+        IconPrim.moveTo(61.5f, 47.27f),
+        IconPrim.quadTo(64f, 44.77f, 66.5f, 47.27f),
+        IconPrim.lineTo(80.73f, 61.5f),
+        IconPrim.quadTo(83.23f, 64f, 80.73f, 66.5f),
+        IconPrim.lineTo(66.5f, 80.73f),
+        IconPrim.quadTo(64f, 83.23f, 61.5f, 80.73f),
+        IconPrim.lineTo(47.27f, 66.5f),
+        IconPrim.quadTo(44.77f, 64f, 47.27f, 61.5f),
         IconPrim.close(),
-    ]),
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF0, 0xFD, 0xFB, 255), [
-        IconPrim.moveTo(70f, 26f),
-        IconPrim.lineTo(104f, 44f),
-        IconPrim.lineTo(104f, 60f),
-        IconPrim.lineTo(70f, 60f),
-        IconPrim.close(),
-        IconPrim.rect(24f, 70f, 34f, 34f, 8f),
-    ]),
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0F, 0x76, 0x6E, 255), [
-        IconPrim.rect(70f, 70f, 34f, 34f, 8f),
-    ]),
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x14, 0xB8, 0xA6, 255), [
-        IconPrim.rect(74f, 74f, 26f, 26f, 6f),
     ]),
 ]);
 

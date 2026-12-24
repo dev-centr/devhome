@@ -1,39 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 10 92 84" width="92" height="84" role="img" aria-labelledby="dhGlyphTitle dhGlyphDesc">
-  <title id="dhGlyphTitle">DevCentr Home</title>
-  <desc id="dhGlyphDesc">Architectural 2x2 launcher grid crowned by a subtle pitched gable roofline, with an indigo keystone module, two cool steel modules, and a warm amber-gold module.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="DevCentr">
+  <title>DevCentr — Orbital Core (Glyph)</title>
   <defs>
-    <linearGradient id="dhGlyphIndigo" gradientUnits="userSpaceOnUse" x1="6" y1="12" x2="45.5" y2="45.5">
-      <stop offset="0" stop-color="#818CF8"/>
-      <stop offset="1" stop-color="#6366F1"/>
+    <linearGradient id="dcA-arc" x1="14" y1="108" x2="108" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="55%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
     </linearGradient>
-    <linearGradient id="dhGlyphSteelTR" gradientUnits="userSpaceOnUse" x1="54.5" y1="12" x2="94" y2="45.5">
-      <stop offset="0" stop-color="#E8EEF7"/>
-      <stop offset="1" stop-color="#CBD5E1"/>
+    <linearGradient id="dcA-hub" x1="47" y1="47" x2="81" y2="81" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#0D9488"/>
     </linearGradient>
-    <linearGradient id="dhGlyphSteelBL" gradientUnits="userSpaceOnUse" x1="6" y1="54.5" x2="45.5" y2="92">
-      <stop offset="0" stop-color="#E8EEF7"/>
-      <stop offset="1" stop-color="#CBD5E1"/>
+    <linearGradient id="dcA-node" x1="100" y1="55" x2="118" y2="73" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
     </linearGradient>
-    <linearGradient id="dhGlyphAmber" gradientUnits="userSpaceOnUse" x1="54.5" y1="54.5" x2="94" y2="92">
-      <stop offset="0" stop-color="#FBBF24"/>
-      <stop offset="1" stop-color="#F59E0B"/>
-    </linearGradient>
-    <clipPath id="dhGlyphTRClip">
-      <path d="M54.50 20.44 A8.00 8.00 0 0 1 65.82 13.16 L89.61 24.00 A7.50 7.50 0 0 1 94.00 30.82 L94.00 41.00 A4.50 4.50 0 0 1 89.50 45.50 L59.00 45.50 A4.50 4.50 0 0 1 54.50 41.00 Z"/>
-    </clipPath>
-    <clipPath id="dhGlyphBLClip">
-      <path d="M6.00 59.00 A4.50 4.50 0 0 1 10.50 54.50 L41.00 54.50 A4.50 4.50 0 0 1 45.50 59.00 L45.50 87.50 A4.50 4.50 0 0 1 41.00 92.00 L14.00 92.00 A8.00 8.00 0 0 1 6.00 84.00 Z"/>
-    </clipPath>
   </defs>
-
-  <!-- Upper-left pitched keystone launcher module -->
-  <path fill="url(#dhGlyphIndigo)" d="M6.00 30.82 A7.50 7.50 0 0 1 10.39 24.00 L34.18 13.16 A8.00 8.00 0 0 1 45.50 20.44 L45.50 41.00 A4.50 4.50 0 0 1 41.00 45.50 L10.50 45.50 A4.50 4.50 0 0 1 6.00 41.00 Z"/>
-  <!-- Upper-right pitched launcher module (subtle clipped inner rim for light-surface contrast) -->
-  <path fill="url(#dhGlyphSteelTR)" d="M54.50 20.44 A8.00 8.00 0 0 1 65.82 13.16 L89.61 24.00 A7.50 7.50 0 0 1 94.00 30.82 L94.00 41.00 A4.50 4.50 0 0 1 89.50 45.50 L59.00 45.50 A4.50 4.50 0 0 1 54.50 41.00 Z"/>
-  <path fill="none" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2" clip-path="url(#dhGlyphTRClip)" d="M54.50 20.44 A8.00 8.00 0 0 1 65.82 13.16 L89.61 24.00 A7.50 7.50 0 0 1 94.00 30.82 L94.00 41.00 A4.50 4.50 0 0 1 89.50 45.50 L59.00 45.50 A4.50 4.50 0 0 1 54.50 41.00 Z"/>
-  <!-- Lower-left workspace module -->
-  <path fill="url(#dhGlyphSteelBL)" d="M6.00 59.00 A4.50 4.50 0 0 1 10.50 54.50 L41.00 54.50 A4.50 4.50 0 0 1 45.50 59.00 L45.50 87.50 A4.50 4.50 0 0 1 41.00 92.00 L14.00 92.00 A8.00 8.00 0 0 1 6.00 84.00 Z"/>
-  <path fill="none" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2" clip-path="url(#dhGlyphBLClip)" d="M6.00 59.00 A4.50 4.50 0 0 1 10.50 54.50 L41.00 54.50 A4.50 4.50 0 0 1 45.50 59.00 L45.50 87.50 A4.50 4.50 0 0 1 41.00 92.00 L14.00 92.00 A8.00 8.00 0 0 1 6.00 84.00 Z"/>
-  <!-- Lower-right warm amber accent module -->
-  <path fill="url(#dhGlyphAmber)" d="M54.50 59.00 A4.50 4.50 0 0 1 59.00 54.50 L89.50 54.50 A4.50 4.50 0 0 1 94.00 59.00 L94.00 84.00 A8.00 8.00 0 0 1 86.00 92.00 L59.00 92.00 A4.50 4.50 0 0 1 54.50 87.50 Z"/>
+  <!-- Open orbital C-arc (R_mid=45, thickness=18, gap ±42° centered at 3 o'clock, rounded caps r=9) -->
+  <path fill="url(#dcA-arc)" d="M104.13 27.87 A54 54 0 1 0 104.13 100.13 A9 9 0 0 0 90.75 88.09 A36 36 0 1 1 90.75 39.91 A9 9 0 0 0 104.13 27.87 Z"/>
+  <!-- Anchored satellite node on exact orbit radius R_mid=45 -->
+  <circle cx="109" cy="64" r="9" fill="url(#dcA-node)"/>
+  <!-- Center-of-gravity rotated diamond hub -->
+  <rect x="47" y="47" width="34" height="34" rx="6" transform="rotate(45 64 64)" fill="url(#dcA-hub)"/>
 </svg>
