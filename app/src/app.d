@@ -13,6 +13,9 @@ import tgc.gcobj;
 import app_essentials;
 import dew.background : Background, BackgroundLayer;
 import dui;
+import devcentr.ui : AppThemeOverride, LaunchOverlayState, LaunchOverlayWidget, loadSplashManifestForExe,
+    PreloadBroker, signalAppReadyFromArgs, ThemeSelectorCard, ThemeSelectorOptions,
+    ThemeSyncClient, ThemeSyncMode, warmBinaryCacheAsync;
 import dui.engine_defaults : defaultDuiEngineDefaultsPath, loadAndApplyDuiEngineDefaults;
 import dui.display.placeholder;
 import dui.layout.scroll : ScrollbarStyle;
@@ -160,6 +163,9 @@ class DevCenterApp
     bool isDark;
     AppearanceSettings uiSettings;
     string themePref = "system";
+    ThemeSyncClient themeSync;
+    LaunchOverlayState launchOverlay;
+    PreloadBroker preloadBroker;
 
     // Settings window state
     SettingsWindowController settingsWin;
@@ -277,10 +283,36 @@ class DevCenterApp
         probeSuiteAppsFast();
         startupVolume = probeVolumeUsage(codeRoot, currentStorageThresholds());
         storageWorstSeverity = startupVolume.severity;
+        initThemeSync();
         registerRebuildBroadcaster(() @trusted nothrow {
             rebuildAllWindows();
         });
         logInfo("DevCenterApp constructed (no network or probes yet).");
+    }
+
+    private void initThemeSync() @trusted
+    {
+        if (themeSync !is null)
+            return;
+        themeSync = new ThemeSyncClient("devhome", AppThemeOverride.init,
+            (ThemeTokens nextTokens, bool dark, long) @trusted {
+                isDark = dark;
+                app.theme.setTokens(nextTokens, 0f);
+                themePref = themeSync.store.global.mode == ThemeSyncMode.system ? "system"
+                    : (themeSync.store.global.mode == ThemeSyncMode.dark ? "dark" : "light");
+                version (Windows)
+                    if (host !is null)
+                    {
+                        host.themeChanged(dark);
+                        host.syncWindowBackground(nextTokens.colors.windowBackground);
+                        host.invalidate();
+                    }
+                if (settingsWin !is null)
+                    settingsWin.syncThemeTokens(nextTokens, dark);
+                if (fontBrowserWin !is null)
+                    fontBrowserWin.syncTheme(dark, false);
+                rebuildAllWindows();
+            });
     }
 
     private void rebuildAllWindows() @trusted nothrow
@@ -411,11 +443,6 @@ class DevCenterApp
 
     private void launchOrHandleSuiteApp(const SuiteAppSpec spec) @trusted
     {
-        if (spec.toolId == "devcentr-projects")
-        {
-            openProjectsApp();
-            return;
-        }
         if (spec.toolId == "devcentr-uniconfig")
         {
             openUniConfigHome();
@@ -426,8 +453,36 @@ class DevCenterApp
             openFontBrowserWindow();
             return;
         }
-        if (!launchSuiteApp(spec, codeRoot))
+        const exe = findSuiteAppExe(spec, codeRoot);
+        if (!exe.length)
+        {
+            if (spec.toolId == "devcentr-projects")
+            {
+                openProjectsApp();
+                return;
+            }
             uiMessage(spec.title, "Could not launch " ~ spec.title ~ ". Try installing it from Tools → DevCentr Suite.");
+            return;
+        }
+        try
+        {
+            string[] extra = spec.launchArgs.dup;
+            if (spec.toolId == "devcentr-projects" && selectedRepoPath.length)
+                extra ~= ["--project", selectedRepoPath];
+            auto manifest = loadSplashManifestForExe(exe, spec.title);
+            auto tok = preloadBroker.launchWithReadySignal(spec.toolId, exe, extra);
+            launchOverlay.begin(manifest, suiteAppIcon(spec.toolId), tok);
+            version (Windows)
+                if (host !is null)
+                    host.startAnimTimer();
+            uiRebuild();
+        }
+        catch (Exception ex)
+        {
+            logWarning("Failed to launch " ~ spec.title ~ ": " ~ ex.msg);
+            if (!launchSuiteApp(spec, codeRoot))
+                uiMessage(spec.title, "Could not launch " ~ spec.title ~ ". Try installing it from Tools → DevCentr Suite.");
+        }
     }
 
     private void installSuiteApp(const SuiteAppSpec spec) @trusted
@@ -947,17 +1002,18 @@ class DevCenterApp
     private void setThemePrefValue(string pref) @trusted
     {
         themePref = pref;
-        if (pref == "system")
+        const m = pref == "light" ? ThemeSyncMode.light
+            : (pref == "dark" ? ThemeSyncMode.dark : ThemeSyncMode.system);
+        darkOverride = (m != ThemeSyncMode.system);
+        if (themeSync !is null)
+            themeSync.publishGlobalChange(m);
+        else if (pref == "system")
         {
-            darkOverride = false;
             version (Windows)
-                applyTheme(systemPrefersDark(), true);
+                applyTheme(dui.theme.systemPrefersDark(), true);
         }
         else
-        {
-            darkOverride = true;
             applyTheme(pref == "dark", true);
-        }
         uiSettings.themePreference = themePref;
         saveAppearanceSettings(dataRootPath, uiSettings);
     }
@@ -967,6 +1023,7 @@ class DevCenterApp
         import modules.infra.os_open : openPath;
         SettingsWindowBindings b;
         b.getEssentials = () @trusted { initEssentials(); return essentials; };
+        b.getThemeSync = () @trusted { initThemeSync(); return themeSync; };
         b.getIsDark = () @trusted => isDark;
         b.getThemePref = () @trusted => themePref;
         b.getUserZoom = () @trusted => app.dew.userZoom;
@@ -1526,6 +1583,14 @@ class DevCenterApp
             beginKitBuild(app.theme.current, vw - modalHorizontalInsetPx);
             return buildModal(m);
         }
+        if (launchOverlay.active)
+        {
+            beginKitBuild(app.theme.current, vw - modalHorizontalInsetPx);
+            return LaunchOverlayWidget(launchOverlay, () @trusted {
+                launchOverlay.dismiss();
+                uiRebuild();
+            });
+        }
         if (standalone)
         {
             version (Windows)
@@ -1670,7 +1735,6 @@ class DevCenterApp
         else
             rightKids ~= themedIconButton(ChromeIcon.feedback, () @trusted { reportIssue(); });
         rightKids ~= ThemeToggleButton(isDark, () @trusted { toggleTheme(); });
-        rightKids ~= themedIconButton(ChromeIcon.settings, () @trusted { openSettingsWindow(); });
 
         WindowChromeMode mode;
         WindowControlActions winActs;
@@ -1719,6 +1783,9 @@ class DevCenterApp
         Widget[] navItems;
         foreach (i, label; pageLabels)
         {
+            // Projects is consolidated into the single standalone Projects launcher tile on Home.
+            if (i == Page.browse)
+                continue;
             string text = label;
             if (i == Page.tools && helpersAttention > 0)
                 text = "Tools (" ~ to!string(helpersAttention) ~ ")";
@@ -1736,8 +1803,6 @@ class DevCenterApp
         auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
         auto pinnedFooter = VStack(
             Separator(),
-            sidebarNavRowWithIcon(uniConfigIconPtr(), "UniConfig", false,
-                () @trusted { openUniConfigHome(); }, "nav:uniconfig", true),
             sidebarNavRowWithIcon(settingsIconPtr(), "Settings", false,
                 () @trusted { openSettingsWindow(); }, "nav:settings", false)
         ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -1894,6 +1959,15 @@ class DevCenterApp
 
     void toggleTheme()
     {
+        if (themeSync !is null)
+        {
+            themeSync.toggleGlobalLightDark();
+            darkOverride = true;
+            themePref = isDark ? "dark" : "light";
+            uiSettings.themePreference = themePref;
+            saveAppearanceSettings(dataRootPath, uiSettings);
+            return;
+        }
         darkOverride = true;
         themePref = !isDark ? "dark" : "light";
         uiSettings.themePreference = themePref;
@@ -2165,9 +2239,8 @@ class DevCenterApp
         const float tileH = tileSize;
 
         // Primary band: built-in DevCentr Home areas + already-installed standalone DevCentr apps.
+        // Note: "Projects" lives once as the unified standalone app in `devCentrSuiteApps` (no duplicate "Project Browser").
         Widget[] primaryTiles = [
-            homeSquareTile(pageFeatureIcon(Page.browse), "Project Browser", "Repos & analysis",
-                "", "home:card:browse", () @trusted { showPage(Page.browse); }, tileH),
             homeSquareTile(pageFeatureIcon(Page.tools), "Tools", "Suite & helpers",
                 "", "home:card:tools", () @trusted { showPage(Page.tools); }, tileH),
             homeSquareTile(pageFeatureIcon(Page.environments), "Environments", "Advisor, WSL & labs",
@@ -2324,7 +2397,7 @@ class DevCenterApp
             if (tools.length)
                 label ~= "  🔧" ~ to!string(tools.length);
             const r = repo;
-            rows ~= TextRow(elideRightText(label, width > 60f ? width - 32f : 260f, 12f),
+            rows ~= TextRow(elideRightText(label, width > 80f ? width - 48f : 240f, 12f),
                 selectedRepoPath == repo.fullPath, makeRepoRowClick(r));
         }
         return LongCol(rows, 2);
@@ -2519,7 +2592,6 @@ class DevCenterApp
         {
             const exe = suiteExePaths.get(spec.toolId, "");
             const bool isInst = exe.length > 0;
-            const copySpec = spec;
             rows ~= Card(
                 HStack(
                     VectorIcon(suiteAppIcon(spec.toolId), 36),
@@ -2528,11 +2600,11 @@ class DevCenterApp
                             Label(spec.title, LabelStyle.headline),
                             isInst ? Badge("Installed", BadgeVariant.accent) : Badge("Available", BadgeVariant.outline)
                         ).spacing(8).alignItems(AlignItems.Center),
-                        Label(spec.subtitle ~ (isInst ? " · " ~ exe : " · installs via equivalence-rules-cli"), LabelStyle.caption)
+                        Label(spec.subtitle ~ (isInst ? " · " ~ exe : " · equivalence-rules-cli catalog"), LabelStyle.caption)
                     ).spacing(2).flexGrow(1).alignItems(AlignItems.Start),
                     isInst
-                        ? PrimaryBtn("Launch", () @trusted { launchOrHandleSuiteApp(copySpec); })
-                        : StyledButton("Install via script", ButtonVariant.bordered, () @trusted { installSuiteApp(copySpec); })
+                        ? PrimaryBtn("Launch", makeSuiteLaunchClick(spec))
+                        : StyledButton("Install", ButtonVariant.bordered, makeSuiteInstallClick(spec))
                 ).spacing(12).alignItems(AlignItems.Center).width(Length.percent(100))
             );
         }
@@ -3079,21 +3151,17 @@ private int runApp(string[] args)
         dc.applyScrollbarStyle();
         dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
         dc.initNavigation();
-        if (dc.themePref == "light")
-        {
-            dc.darkOverride = true;
-            dc.isDark = false;
-        }
-        else if (dc.themePref == "dark")
-        {
-            dc.darkOverride = true;
-            dc.isDark = true;
-        }
-        else
-            dc.isDark = systemPrefersDark();
-        dc.app.theme.reset(dc.isDark ? ThemeMode.dark : ThemeMode.light);
-        dc.host.syncWindowBackground(dc.app.theme.current.colors.windowBackground);
+        dc.initThemeSync();
+        auto initToks = dc.themeSync.resolveCurrentTokens(dc.isDark);
+        dc.themePref = dc.themeSync.store.global.mode == ThemeSyncMode.system ? "system"
+            : (dc.themeSync.store.global.mode == ThemeSyncMode.dark ? "dark" : "light");
+        dc.darkOverride = (dc.themePref != "system");
+        dc.app.theme.setTokens(initToks, 0f);
+        dc.host.syncWindowBackground(initToks.colors.windowBackground);
         dc.host.onTick = () { dc.tick(); };
+        dc.host.onCustomMessage = (uint msg) @trusted {
+            return dc.themeSync !is null && dc.themeSync.handleWin32Message(msg);
+        };
         dc.host.onSystemTheme = (bool dark) {
             if (dc.themePref != "system")
                 return;
@@ -3105,10 +3173,11 @@ private int runApp(string[] args)
             saveAppearanceSettings(dc.dataRootPath, dc.uiSettings);
         };
         dc.host.onAnimTick = (float dtMs) {
-            const keep = dc.deepLink.tick(dtMs);
-            if (!keep)
+            const keepDl = dc.deepLink.tick(dtMs);
+            const keepOv = dc.launchOverlay.poll();
+            if (!keepDl || !keepOv)
                 dc.app.requestRebuild();
-            return keep;
+            return keepDl || keepOv;
         };
         dc.host.onPostLayout = () {
             if (!dc.deepLink.pendingScroll)
@@ -3170,6 +3239,14 @@ private int runApp(string[] args)
             dc.standalone = true;
         }
         dc.host.show();
+        signalAppReadyFromArgs(args);
+        if (!specialized)
+        {
+            string[] warmPaths;
+            foreach (k, v; dc.suiteExePaths)
+                warmPaths ~= v;
+            warmBinaryCacheAsync(warmPaths);
+        }
         if (probeUri.length)
         {
             static if (uiRemoteControlEnabled)
@@ -3960,37 +4037,28 @@ private void runInteractionRegressionChecks() @trusted
         assert(codeRootId.valid, "Missing status:code_root");
         assert(updId.valid, "Missing status:updates");
         assert(sbId.valid, "Missing sidebar:scroll");
-        assert(uniConfigId.valid, "Missing nav:uniconfig");
+        assert(!uniConfigId.valid, "UniConfig must NOT appear in main sidebar (belongs inside Settings)");
         assert(settingsId.valid, "Missing nav:settings");
         assert(toggleId.valid, "Missing top:sidebar-toggle");
 
         const footer = dc.app.dew.ui.store[footerId];
         const codeRootNode = dc.app.dew.ui.store[codeRootId];
         const upd = dc.app.dew.ui.store[updId];
-        const uniConfigNode = dc.app.dew.ui.store[uniConfigId];
         const settingsNode = dc.app.dew.ui.store[settingsId];
 
         assert(footer.y >= 447.0f && footer.y + footer.h <= h + 0.5f && footer.h >= 31.0f && footer.x + footer.w <= w + 0.5f,
             format("Footer off screen at %.0fx%.0f: (%.1f, %.1f, %.1fx%.1f)", w, h, footer.x, footer.y, footer.w, footer.h));
         assert(upd.x + upd.w <= footer.x + footer.w + 0.5f,
             format("status:updates overflows footer at %.0fx%.0f: %.1f > %.1f", w, h, upd.x + upd.w, footer.x + footer.w));
-        assert(uniConfigNode.y >= topBarHeightPx && uniConfigNode.y + uniConfigNode.h <= footer.y + 0.5f,
-            format("nav:uniconfig off screen at %.0fx%.0f: y=%.1f..%.1f footer.y=%.1f", w, h, uniConfigNode.y, uniConfigNode.y + uniConfigNode.h, footer.y));
         assert(settingsNode.y >= topBarHeightPx && settingsNode.y + settingsNode.h <= footer.y + 0.5f,
             format("nav:settings off screen at %.0fx%.0f: y=%.1f..%.1f footer.y=%.1f", w, h, settingsNode.y, settingsNode.y + settingsNode.h, footer.y));
 
-        // Clipped hit-testing: Settings, UniConfig, and Code root are clickable.
+        // Clipped hit-testing: Settings and Code root are clickable.
         const sx = settingsNode.x + settingsNode.w * 0.5f;
         const sy = settingsNode.y + settingsNode.h * 0.5f;
         const hitSettings = hitInteractive(dc.app.dew.ui.store, dc.app.dew.root, sx, sy, mouseDown(sx, sy));
         assert(hitSettings.valid && dc.app.dew.ui.store[hitSettings].focusKey == "nav:settings",
             format("Expected click on Settings at (%.1f, %.1f) to hit nav:settings, got node=%s", sx, sy, hitSettings.index));
-
-        const ux = uniConfigNode.x + uniConfigNode.w * 0.5f;
-        const uy = uniConfigNode.y + uniConfigNode.h * 0.5f;
-        const hitUni = hitInteractive(dc.app.dew.ui.store, dc.app.dew.root, ux, uy, mouseDown(ux, uy));
-        assert(hitUni.valid && dc.app.dew.ui.store[hitUni].focusKey == "nav:uniconfig",
-            format("Expected click on UniConfig at (%.1f, %.1f) to hit nav:uniconfig, got node=%s", ux, uy, hitUni.index));
 
         const crx = codeRootNode.x + codeRootNode.w * 0.5f;
         const cry = codeRootNode.y + codeRootNode.h * 0.5f;

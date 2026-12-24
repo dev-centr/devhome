@@ -21,6 +21,31 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.6.0",
+        "Frame-synced ecosystem theming, deduplicated Projects app launcher, fixed Tools Launch/Install actions, zero-jitter sidebar with bottom-left Settings only, and instant launch overlays.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.6.0",
+        [
+            ChangelogHighlight(
+                "settings",
+                "Frame-synced ecosystem theme selector",
+                "All DevCentr apps now default to System Light/Dark and flip on the same display VBlank frame via devcentr-ui, with Monitor/Sun/Moon icons and preset swatch cards.",
+                "appearance.theme",
+                "Open this setting"
+            ),
+            ChangelogHighlight(
+                "grid",
+                "Single Projects app & fixed Tools launchers",
+                "Removed the duplicate Project Browser tile and sidebar entry so Projects is the single unified workspace app, fixed the Tools Launch loop-capture bug, and simplified Install copy."
+            ),
+            ChangelogHighlight(
+                "layers",
+                "Zero-jitter sidebar & instant launch overlays",
+                "Sidebar rows now use DUI 0.4.0 NavRow with pointer cursors and zero layout jump. Settings sits bottom-left only (with Open in UniConfig… inside Settings), and launching apps shows their splash.kdl overlay until ready."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.5.0",
         "Default container clipping everywhere, instant pre-warmed Settings with Icon & Brand Archive, non-stretching square Home tiles with Install modal, and detachable embedded virtual terminal.",
         "GitHub",

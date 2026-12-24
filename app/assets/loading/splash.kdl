@@ -1,0 +1,6 @@
+splash {
+    name "DevCentr Home"
+    subtitle "Opening workspace…"
+    accent "#0F766E"
+    style "orbital"
+}

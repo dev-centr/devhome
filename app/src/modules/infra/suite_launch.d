@@ -32,6 +32,7 @@ static immutable SuiteAppSpec[] devCentrSuiteApps = [
     SuiteAppSpec("rules-manager", "Rules Manager", "Agent rules", "rulesd.exe", "AgentRulesManager", "agent-rules-manager/rulesd.exe", null),
     SuiteAppSpec("freecli-plush", "Plus Shell", "Structured shell", "plush.exe", "FreeCLI\\Plush", "", null),
     SuiteAppSpec("devcentr-pkgpublish", "PkgPublish", "Package publisher", "pkgpublish.exe", "PkgPublish", "pkgpublish/pkgpublish.exe", null),
+    SuiteAppSpec("devcentr-gent-mail", "Gent Mail", "Agent inbox", "gent-mail.exe", "DevCentr\\GentMail", "gent-mail/gent-mail.exe", null),
 ];
 
 /// Return the best existing executable path for a suite app, or "" if not installed.

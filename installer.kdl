@@ -1,6 +1,6 @@
 installer {
     name "DevCentr Home"
-    version "0.5.1"
+    version "0.6.0"
     id "org.devcentr.DevHome"
     publisher "DevCentr"
     description "Development Orchestration Suite and ecosystem launcher"

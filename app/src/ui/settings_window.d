@@ -14,6 +14,7 @@ module ui.settings_window;
 import app_essentials : AppEssentials, UpdatesDiagnosticsSnapshot;
 import configui.dui.form : buildConfigForm, ConfigFormOptions;
 import configui.dui.registry : CustomWidgetRegistry;
+import devcentr.ui : ThemeSelectorCard, ThemeSelectorOptions, ThemeSyncClient;
 import dui;
 import dui.engine_defaults : defaultDuiEngineDefaultsPath;
 import dui.icons_lucide;
@@ -271,6 +272,7 @@ const(SettingsEntryMeta)[] filterSettingsMeta(string globalQuery, bool allTopics
 struct SettingsWindowBindings
 {
     AppEssentials delegate() @trusted getEssentials;
+    ThemeSyncClient delegate() @trusted getThemeSync;
     bool delegate() @trusted getIsDark;
     string delegate() @trusted getThemePref;
     float delegate() @trusted getUserZoom;
@@ -444,6 +446,19 @@ final class SettingsWindowController
         version (Windows)
             if (host !is null && host.hwnd !is null)
                 host.themeChanged(dark);
+        requestRebuild();
+    }
+
+    void syncThemeTokens(ThemeTokens nextTokens, bool dark) @trusted
+    {
+        app.theme.setTokens(nextTokens, 0f);
+        version (Windows)
+            if (host !is null && host.hwnd !is null)
+            {
+                host.themeChanged(dark);
+                host.syncWindowBackground(nextTokens.colors.windowBackground);
+                host.invalidate();
+            }
         requestRebuild();
     }
 
@@ -880,6 +895,24 @@ final class SettingsWindowController
         );
     }
 
+    private ClickHandler makeSelectTopicClick(SettingsTopic t) @trusted
+    {
+        return () @trusted { selectTopic(t); };
+    }
+
+    private ClickHandler makeOpenSettingClick(string id) @trusted
+    {
+        return () @trusted { open(id, null, false); };
+    }
+
+    private ClickHandler makeOpenUrlClick(string url) @trusted
+    {
+        return () @trusted {
+            if (bindings.onOpenUrl !is null)
+                bindings.onOpenUrl(url);
+        };
+    }
+
     private Widget buildRightPane(string gq, const size_t[settingsTopicCount] topicCounts,
         size_t totalGlobalMatches) @trusted
     {
@@ -924,14 +957,12 @@ final class SettingsWindowController
             auto card = buildEntryWidget(meta.id);
             if (allMode)
             {
-                auto targetTopic = meta.topic;
                 cards ~= VStack(
                     HStack(
-                        Badge(settingsTopics[cast(size_t) targetTopic].label, BadgeVariant.secondary),
+                        Badge(settingsTopics[cast(size_t) meta.topic].label, BadgeVariant.secondary),
                         Spacer(),
-                        Btn("Open in " ~ settingsTopics[cast(size_t) targetTopic].label, () @trusted {
-                            selectTopic(targetTopic);
-                        }, ButtonVariant.plain)
+                        Btn("Open in " ~ settingsTopics[cast(size_t) meta.topic].label,
+                            makeSelectTopicClick(meta.topic), ButtonVariant.plain)
                     ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center),
                     card
                 ).spacing(4).width(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -1107,37 +1138,52 @@ final class SettingsWindowController
 
         case "appearance.theme":
             {
-                static immutable const(char)[][] themeOptions = ["System", "Light", "Dark"];
-                const tp = bindings.getThemePref !is null ? bindings.getThemePref() : "system";
-                size_t sel = tp == "light" ? 1 : (tp == "dark" ? 2 : 0);
                 const z = bindings.getUserZoom !is null ? bindings.getUserZoom() : 1.0f;
-                return settingAnchor(deepLink, "appearance.theme", Card(
-                    Label("Theme & Scaling", LabelStyle.title3),
-                    Muted("Switch Light/Dark theme, adjust UI zoom (Ctrl++ / Ctrl+- / Ctrl+0), or press F12 to toggle the live layout inspector.", w),
-                    Chips(cast(const(char)[][]) themeOptions, sel, (size_t idx) @trusted {
+                Widget themeWidget;
+                if (bindings.getThemeSync !is null)
+                {
+                    auto ts = bindings.getThemeSync();
+                    ThemeSelectorOptions sopts;
+                    sopts.showFullPaletteByDefault = true;
+                    sopts.maxWidth = w;
+                    themeWidget = ThemeSelectorCard(ts, sopts, () @trusted { requestRebuild(); });
+                }
+                else
+                {
+                    static immutable const(char)[][] themeOptions = ["System", "Light", "Dark"];
+                    const tp = bindings.getThemePref !is null ? bindings.getThemePref() : "system";
+                    size_t sel = tp == "light" ? 1 : (tp == "dark" ? 2 : 0);
+                    themeWidget = Chips(cast(const(char)[][]) themeOptions, sel, (size_t idx) @trusted {
                         if (bindings.onSetThemePref !is null)
                             bindings.onSetThemePref(idx == 0 ? "system" : (idx == 1 ? "light" : "dark"));
-                    }, w),
-                    Label(format("UI Zoom: %.0f%%", z * 100f), LabelStyle.headline),
-                    ButtonWrap(
-                        [
-                            Btn("Zoom Out (−)", () @trusted {
-                                if (bindings.onSetZoom !is null) bindings.onSetZoom(z - 0.1f);
-                            }),
-                            Btn("Reset (100%)", () @trusted {
-                                if (bindings.onSetZoom !is null) bindings.onSetZoom(1.0f);
-                            }),
-                            Btn("Zoom In (+)", () @trusted {
-                                if (bindings.onSetZoom !is null) bindings.onSetZoom(z + 0.1f);
-                            }),
-                            Btn("Toggle Layout Inspector (F12)", () @trusted {
-                                if (bindings.onToggleInspector !is null) bindings.onToggleInspector();
-                            }, ButtonVariant.bordered),
-                        ],
-                        ["Zoom Out (−)", "Reset (100%)", "Zoom In (+)", "Toggle Layout Inspector (F12)"],
-                        w
+                    }, w);
+                }
+                return settingAnchor(deepLink, "appearance.theme", VStack(
+                    themeWidget,
+                    Card(
+                        Label("Scaling & Layout Inspector", LabelStyle.title3),
+                        Muted("Adjust UI zoom (Ctrl++ / Ctrl+- / Ctrl+0) or press F12 to toggle the live layout inspector.", w),
+                        Label(format("UI Zoom: %.0f%%", z * 100f), LabelStyle.headline),
+                        ButtonWrap(
+                            [
+                                Btn("Zoom Out (−)", () @trusted {
+                                    if (bindings.onSetZoom !is null) bindings.onSetZoom(z - 0.1f);
+                                }),
+                                Btn("Reset (100%)", () @trusted {
+                                    if (bindings.onSetZoom !is null) bindings.onSetZoom(1.0f);
+                                }),
+                                Btn("Zoom In (+)", () @trusted {
+                                    if (bindings.onSetZoom !is null) bindings.onSetZoom(z + 0.1f);
+                                }),
+                                Btn("Toggle Layout Inspector (F12)", () @trusted {
+                                    if (bindings.onToggleInspector !is null) bindings.onToggleInspector();
+                                }, ButtonVariant.bordered),
+                            ],
+                            ["Zoom Out (−)", "Reset (100%)", "Zoom In (+)", "Toggle Layout Inspector (F12)"],
+                            w
+                        )
                     )
-                ));
+                ).spacing(12).width(Length.percent(100)).alignItems(AlignItems.Stretch));
             }
 
         case "appearance.scrollbars":
@@ -1618,12 +1664,10 @@ final class SettingsWindowController
                     Label(item.title, LabelStyle.headline).wrap(true).width(Length.percent(100)),
                     Para(item.body, LabelStyle.secondary, w > 120f ? (w - 88f) : 140f),
                 ];
-                if (targetId.length)
+                if (item.settingTarget.length)
                 {
                     rightKids ~= StyledButton(item.actionLabel.length ? item.actionLabel : "Open this setting",
-                        ButtonVariant.bordered, () @trusted {
-                            open(targetId, null, false);
-                        });
+                        ButtonVariant.bordered, makeOpenSettingClick(item.settingTarget));
                 }
                 sections ~= Card(
                     HStack(
@@ -1633,13 +1677,9 @@ final class SettingsWindowController
                     ).spacing(12).alignItems(AlignItems.Start).width(Length.percent(100))
                 );
             }
-            const notesUrl = rel.fullNotesUrl;
             sections ~= HStack(
                 IconLabelButton(lucideExternalLink(), "Read the full release notes on " ~ rel.fullNotesHost,
-                    () @trusted {
-                        if (bindings.onOpenUrl !is null)
-                            bindings.onOpenUrl(notesUrl);
-                    }, ButtonVariant.plain)
+                    makeOpenUrlClick(rel.fullNotesUrl), ButtonVariant.plain)
             ).alignItems(AlignItems.Center);
         }
         sections ~= Card(

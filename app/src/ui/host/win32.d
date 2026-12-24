@@ -1247,6 +1247,7 @@ final class Win32Host : UiHost
     bool delegate(KeyEvent) onKeyPre;
     /// Called when Windows switches between light and dark app mode.
     void delegate(bool dark) onSystemTheme;
+    bool delegate(uint msg) onCustomMessage;
     /// Called after Ctrl++ / Ctrl+- / Ctrl+0 changes `app.dew.userZoom`.
     void delegate(float zoom) onZoomChanged;
     /// Optional extra animation predicate (e.g. deep-link highlight pulse) sharing `TIMER_ANIM`.
@@ -2494,6 +2495,8 @@ final class Win32Host : UiHost
             }
             break;
         case WM_SETTINGCHANGE:
+            if (onCustomMessage !is null && onCustomMessage(msg))
+                return 0;
             if (gFontSmoothingMode == FontSmoothingMode.osDefault)
             {
                 setGdiFontSmoothing(FontSmoothingMode.osDefault);
@@ -2563,6 +2566,8 @@ final class Win32Host : UiHost
                 PostQuitMessage(0);
             return 0;
         default:
+            if (onCustomMessage !is null && onCustomMessage(msg))
+                return 0;
             break;
         }
         return DefWindowProcW(hwnd, msg, wp, lp);

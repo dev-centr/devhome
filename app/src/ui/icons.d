@@ -179,19 +179,12 @@ string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
     return pageIndex < keys.length ? keys[pageIndex] : "nav:unknown";
 }
 
-/// Sidebar row taking an explicit icon glyph (safe for pinned footer links like UniConfig & Settings).
+/// Sidebar row taking an explicit icon glyph — delegates to zero-jitter `dui.NavRow`.
 Widget sidebarNavRowWithIcon(const(IconGlyph)* icon, const(char)[] label, bool selected,
     ClickHandler onClick, string focusKeyStr, bool isExternal = false) @trusted
 {
-    Widget[] children = [
-        VectorIcon(icon, 16),
-        Label(label, selected ? LabelStyle.headline : LabelStyle.secondary).flexGrow(1),
-    ];
-    if (isExternal)
-        children ~= VectorIcon(lucideExternalLink(), 13);
-    auto row = HStack(children).spacing(8).paddingXY(8, 7).alignItems(AlignItems.Center)
-        .width(Length.percent(100)).focusable().focusKey(focusKeyStr).onClick(onClick);
-    return hintSurface(row, selected ? SurfaceRole.listRowSelected : SurfaceRole.listRow, false, 6);
+    return NavRow(icon, label, selected, onClick, focusKeyStr,
+        isExternal ? lucideExternalLink() : null);
 }
 
 /// Sidebar row for a top-level `Page` index.

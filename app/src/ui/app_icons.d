@@ -454,6 +454,24 @@ static immutable IconGlyph appIconPkgPublish = IconGlyph("pkgpublish-app", 128f,
     ]),
 ]);
 
+/// Gent Mail: obsidian tile with magenta-accented envelope chevron.
+static immutable IconGlyph appIconGentMail = IconGlyph("gent-mail-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x18, 0x10, 0x18, 255), [
+        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0xE0, 0x24, 0x9A, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 8f, true, ColorRgba(0xF5, 0xD0, 0xE8, 255), [
+        IconPrim.rect(24f, 36f, 80f, 56f, 10f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 8f, true, ColorRgba(0xE0, 0x24, 0x9A, 255), [
+        IconPrim.moveTo(28f, 42f),
+        IconPrim.lineTo(64f, 70f),
+        IconPrim.lineTo(100f, 42f),
+    ]),
+]);
+
 /// Look up the full-color app icon for an `equivalence-rules-cli` DevCentr tool id.
 const(IconGlyph)* suiteAppIcon(string toolId) @trusted pure nothrow
 {
@@ -472,6 +490,7 @@ const(IconGlyph)* suiteAppIcon(string toolId) @trusted pure nothrow
     case "rules-manager": return &appIconAgentRulesManager;
     case "freecli-plush": return &appIconPlush;
     case "devcentr-pkgpublish": return &appIconPkgPublish;
+    case "devcentr-gent-mail": return &appIconGentMail;
     default: return &appIconTools;
     }
 }
