@@ -5,11 +5,14 @@ import ui.kit;
 import ui.context;
 import ui.modal;
 import std.file : exists, dirEntries, SpanMode;
+import std.format : format;
 import std.path : baseName, buildPath;
 import std.string : endsWith;
 
 import modules.infra.os_open : openPath;
 import modules.repo_tools.editor_detector;
+import modules.repo_tools.readme_i18n : detectSystemLocale, discoverReadmes, resolveReadmeIndex;
+import modules.repo_tools.readme_viewer_modal : showReadmeViewer;
 import modules.repo_tools.repo_init;
 import modules.repo_tools.gitignore_viewer_widget : showGitignoreViewer;
 import modules.template_installer.installer;
@@ -123,9 +126,17 @@ private ClickHandler makeWorkspaceRowClick(string w) @trusted
 Widget createRepoToolbar(string repoPath, TemplateInstaller installer, RepoToolsRegistry repoTools) @trusted
 {
     Widget[] hallmarks;
-    if (auto readme = firstExisting(buildPath(repoPath, "README.adoc"), buildPath(repoPath, "README.md")))
-        hallmarks ~= CompoundButton("Readme", () @trusted { openPath(readme); }, null,
-            () @trusted { showEditorSelectorDialog(readme); });
+    auto readmes = discoverReadmes(repoPath);
+    if (!readmes.empty)
+    {
+        const resolvedIdx = resolveReadmeIndex(readmes, [detectSystemLocale()]);
+        const readmePath = readmes.variants[resolvedIdx].fullPath;
+        const readmeLabel = readmes.variants.length > 1
+            ? format("Readme (%s)", readmes.variants.length)
+            : "Readme";
+        hallmarks ~= CompoundButton(readmeLabel, () @trusted { showReadmeViewer(repoPath); }, null,
+            () @trusted { showEditorSelectorDialog(readmePath); });
+    }
     const gitignore = buildPath(repoPath, ".gitignore");
     if (exists(gitignore))
         hallmarks ~= CompoundButton("Gitignore", () @trusted { showGitignoreViewer(repoPath, installer); },
