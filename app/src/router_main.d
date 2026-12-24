@@ -96,9 +96,13 @@ version (Windows)
             const GpStringFormat* stringFormat, const GpBrush* brush);
 
         GpStatus GdipCreateBitmapFromHICON(HICON hicon, GpBitmap** bitmap);
+        GpStatus GdipCreateBitmapFromScan0(int width, int height, int stride, int format, ubyte* scan0, GpBitmap** bitmap);
+        GpStatus GdipGetImageGraphicsContext(GpImage* image, GpGraphics** graphics);
         GpStatus GdipDisposeImage(GpImage* image);
         GpStatus GdipDrawImageRectI(GpGraphics* graphics, GpImage* image, int x, int y, int width, int height);
     }
+
+    private enum int PixelFormat32bppPARGB = 0x000E_200B;
 
     struct SHFILEINFOW_
     {
@@ -344,10 +348,16 @@ version (Windows)
         st.tileRects = computeFlexWrapLayout(st.apps.length, tileW, tileH, gapX, gapY, st.winW, gridStartY, 0.72);
     }
 
-    private void drawOverlayBuffer(ref RouterState st, HDC memDC, void* bits)
+    private void drawOverlayBuffer(ref RouterState st, int width, int height, void* bits)
     {
+        GpBitmap* surface = null;
+        if (GdipCreateBitmapFromScan0(width, height, width * 4, PixelFormat32bppPARGB, cast(ubyte*) bits, &surface) != 0 || surface is null)
+            return;
+        scope (exit)
+            GdipDisposeImage(surface);
+
         GpGraphics* g = null;
-        GdipCreateFromHDC(memDC, &g);
+        GdipGetImageGraphicsContext(surface, &g);
         scope (exit)
             GdipDeleteGraphics(g);
 
@@ -590,7 +600,7 @@ version (Windows)
         scope (exit)
             SelectObject(memDC, old);
 
-        drawOverlayBuffer(st, memDC, bits);
+        drawOverlayBuffer(st, st.winW, st.winH, bits);
 
         POINT dstPos = POINT(st.winX, st.winY);
         SIZE winSize = SIZE(st.winW, st.winH);
@@ -812,7 +822,7 @@ version (Windows)
             scope (exit) DeleteObject(dib);
             HGDIOBJ old = SelectObject(memDC, dib);
             scope (exit) SelectObject(memDC, old);
-            drawOverlayBuffer(gState, memDC, bits);
+            drawOverlayBuffer(gState, gState.winW, gState.winH, bits);
             auto png = encodeBgraToPng(gState.winW, gState.winH, cast(const(ubyte)*) bits);
             write(smokeRenderPath, png);
             return 0;
