@@ -7,6 +7,7 @@ param(
     [string]$Version = "",
     [string]$RepoRoot = "",
     [string]$ExePath = "",
+    [string]$RouterPath = "",
     [string]$HelpersdPath = "",
     [string]$LicensePath = "",
     [string]$NsiPath = "",
@@ -127,6 +128,7 @@ if (-not $Version) {
 
 $root = Resolve-RepoRoot $RepoRoot
 if (-not $ExePath) { $ExePath = Join-Path $root "app\DevHome.exe" }
+if (-not $RouterPath) { $RouterPath = Join-Path $root "app\DevRouter.exe" }
 if (-not $HelpersdPath) { $HelpersdPath = Join-Path $root "app\helpersd.exe" }
 if (-not $LicensePath) { $LicensePath = Join-Path $root "LICENSE" }
 if (-not $NsiPath) { $NsiPath = Join-Path $root "packaging\windows\Vibrato.nsi" }
@@ -171,6 +173,9 @@ New-Item -ItemType Directory -Force -Path $portableFolder | Out-Null
 New-Item -ItemType Directory -Force -Path $upload | Out-Null
 
 Copy-Item -LiteralPath $ExePath -Destination (Join-Path $payload "DevHome.exe")
+if (Test-Path -LiteralPath $RouterPath -PathType Leaf) {
+    Copy-Item -LiteralPath $RouterPath -Destination (Join-Path $payload "DevRouter.exe")
+}
 Copy-Item -LiteralPath $HelpersdPath -Destination (Join-Path $payload "helpersd.exe")
 Copy-Item -LiteralPath $LicensePath -Destination (Join-Path $payload "LICENSE")
 

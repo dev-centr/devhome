@@ -232,6 +232,17 @@ Section "Install"
   ${EndIf}
   Delete /REBOOTOK "$INSTDIR\helpersd.exe.old"
   !insertmacro VLOG "INF" "Wrote helpersd.exe"
+  Delete "$INSTDIR\DevRouter.exe.old"
+  ${If} ${FileExists} "$INSTDIR\DevRouter.exe"
+    Delete "$INSTDIR\DevRouter.exe"
+    ${If} ${FileExists} "$INSTDIR\DevRouter.exe"
+      !insertmacro VLOG "INF" "DevRouter.exe locked; renaming to DevRouter.exe.old"
+      Rename "$INSTDIR\DevRouter.exe" "$INSTDIR\DevRouter.exe.old"
+    ${EndIf}
+  ${EndIf}
+  File /nonfatal "${PAYLOAD_DIR}\DevRouter.exe"
+  Delete /REBOOTOK "$INSTDIR\DevRouter.exe.old"
+  !insertmacro VLOG "INF" "Wrote DevRouter.exe"
   File /nonfatal "${PAYLOAD_DIR}\update-config.kdl"
   File /nonfatal "${PAYLOAD_DIR}\devhome.ico"
   File /nonfatal "${PAYLOAD_DIR}\vibrato.ico"

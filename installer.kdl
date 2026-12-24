@@ -24,6 +24,7 @@ installer {
     }
     files {
         file "dist/payload/DevHome.exe"
+        file "dist/payload/DevRouter.exe"
         file "dist/payload/helpersd.exe"
         file "dist/payload/devhome.ico"
         file "dist/payload/update-config.kdl"

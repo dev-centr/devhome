@@ -70,7 +70,8 @@
             ],
             "excludedSourceFiles": [
                 "src/compile_catalog.d",
-                "src/helpersd_main.d"
+                "src/helpersd_main.d",
+                "src/router_main.d"
             ],
             "lflags-windows-ldc": [
                 "/SUBSYSTEM:WINDOWS",
@@ -87,6 +88,7 @@
             "excludedSourceFiles": [
                 "src/app.d",
                 "src/helpersd_main.d",
+                "src/router_main.d",
                 "src/ui/host/*.d"
             ]
         },
@@ -120,7 +122,8 @@
             },
             "excludedSourceFiles": [
                 "src/compile_catalog.d",
-                "src/helpersd_main.d"
+                "src/helpersd_main.d",
+                "src/router_main.d"
             ]
         }
     ],
@@ -151,6 +154,33 @@
             ],
             "postBuildCommands-windows": [
                 "powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command \"if (Test-Path 'DevHome.exe') { & '..\\scripts\\set-exe-icon.ps1' -ExePath 'DevHome.exe' -IcoPath 'assets\\icons\\devhome.ico' -Quiet }\""
+            ]
+        },
+        {
+            "name": "router",
+            "targetType": "executable",
+            "targetName": "DevRouter",
+            "mainSourceFile": "src/router_main.d",
+            "sourcePaths": [],
+            "sourceFiles": [
+                "src/router_main.d",
+                "src/modules/router/router_config.d"
+            ],
+            "importPaths": [
+                "src"
+            ],
+            "libs-windows": [
+                "gdiplus",
+                "shell32",
+                "user32",
+                "gdi32"
+            ],
+            "lflags-windows-ldc": [
+                "/SUBSYSTEM:WINDOWS",
+                "/ENTRY:wmainCRTStartup"
+            ],
+            "postBuildCommands-windows": [
+                "powershell -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command \"if (Test-Path 'DevRouter.exe') { & '..\\scripts\\set-exe-icon.ps1' -ExePath 'DevRouter.exe' -IcoPath 'assets\\icons\\devhome.ico' -Quiet }\""
             ]
         }
     ]

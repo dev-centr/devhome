@@ -21,6 +21,7 @@ import dui.icons_lucide;
 import dui.updates_diagnostics;
 import dui.window.detachable;
 import modules.infra.changelog_data;
+import modules.router.router_config;
 import modules.uniconfig.launch : openUniConfigHome, openWithUniConfig;
 import modules.storage.volume : formatBytes, StorageThresholds;
 import uniconfig.core;
@@ -174,6 +175,10 @@ static immutable SettingsEntryMeta[] settingsCatalogMeta = [
         "Desktop Installation",
         "Install DevCentr Home for the current user under %LOCALAPPDATA%\\Programs\\DevCentr.",
         "install desktop shortcut start menu localappdata per-user portable direct"),
+    SettingsEntryMeta("system.app_router", SettingsTopic.system,
+        "App Router",
+        "Configure the UAC-style ecosystem app chooser overlay (monitor and icon size).",
+        "app router overlay primary screen icon size ecosystem jump list devrouter"),
     SettingsEntryMeta("settings.updates", SettingsTopic.updates,
         "Version & Updates",
         "Current build version, install channel badge, auto-check toggle, and update actions.",
@@ -236,6 +241,7 @@ SettingsTopic topicForSettingId(string settingId) @safe pure nothrow
         return SettingsTopic.terminal;
     case "system.file_manager":
     case "system.install":
+    case "system.app_router":
         return SettingsTopic.system;
     case "updates.vibrato":
     case "settings.updates":
@@ -1312,6 +1318,76 @@ final class SettingsWindowController
                         }),
                         Act("Remove Menu", () @trusted {
                             if (bindings.onRemoveExplorerMenu !is null) bindings.onRemoveExplorerMenu();
+                        })
+                    )
+                ));
+            }
+
+        case "system.app_router":
+            {
+                auto rcfg = loadRouterSettings();
+                const szLabel = rcfg.iconSize <= 56 ? "Compact (56 px)"
+                    : (rcfg.iconSize >= 96 ? "Large (96 px)" : "Medium (72 px)");
+                return settingAnchor(deepLink, "system.app_router", Card(
+                    Label("App Router", LabelStyle.title3),
+                    Muted("Separate-process overlay for routing projects, folders, and files across installed DevCentr apps.", w),
+                    Toggle("Show on primary screen", rcfg.showOnPrimary, (bool on) @trusted {
+                        auto cur = loadRouterSettings();
+                        cur.showOnPrimary = on;
+                        saveRouterSettings(cur);
+                    }),
+                    Label("Icon size: " ~ szLabel, LabelStyle.tertiary),
+                    Actions(
+                        Act("S (56 px)", () @trusted {
+                            auto cur = loadRouterSettings();
+                            cur.iconSize = 56;
+                            saveRouterSettings(cur);
+                        }, rcfg.iconSize == 56 ? ButtonVariant.accent : ButtonVariant.bordered),
+                        Act("M (72 px)", () @trusted {
+                            auto cur = loadRouterSettings();
+                            cur.iconSize = 72;
+                            saveRouterSettings(cur);
+                        }, rcfg.iconSize == 72 ? ButtonVariant.accent : ButtonVariant.bordered),
+                        Act("L (96 px)", () @trusted {
+                            auto cur = loadRouterSettings();
+                            cur.iconSize = 96;
+                            saveRouterSettings(cur);
+                        }, rcfg.iconSize == 96 ? ButtonVariant.accent : ButtonVariant.bordered),
+                        Act("Test App Router", () @trusted {
+                            import std.file : exists, thisExePath;
+                            import std.path : buildPath, dirName;
+                            import std.process : Config, environment, spawnProcess;
+
+                            string exe = "";
+                            try
+                            {
+                                auto cand = buildPath(dirName(thisExePath()), "DevRouter.exe");
+                                if (exists(cand)) exe = cand;
+                            }
+                            catch (Exception) {}
+                            if (!exe.length)
+                            {
+                                version (Windows)
+                                {
+                                    auto lad = environment.get("LOCALAPPDATA", "");
+                                    if (lad.length)
+                                    {
+                                        auto c2 = buildPath(lad, "Programs", "DevCentr", "DevRouter.exe");
+                                        if (exists(c2)) exe = c2;
+                                    }
+                                }
+                            }
+                            if (exe.length)
+                            {
+                                import std.file : getcwd;
+                                string sampleId = "";
+                                try
+                                    sampleId = getcwd();
+                                catch (Exception) {}
+                                try
+                                    spawnProcess([exe, "--entity", "project", "--id", sampleId, "--source", "devhome"], null, Config.detached);
+                                catch (Exception) {}
+                            }
                         })
                     )
                 ));
