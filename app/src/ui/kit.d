@@ -187,20 +187,42 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
 {
     ref Node n = s[id];
     float sumW = 0, sumH = 0, maxW = 0, maxH = 0;
+    float prevEndW = 0, prevEndH = 0;
     bool anyDynamicH = false;
     size_t count;
     for (auto c = n.firstChild; c.valid && count < 128; c = s[c].nextSibling)
     {
         const cs = fixNode(s, c, n.kind, n.alignItems == AlignItems.Stretch, false);
+        const ml = s[c].marginLeft;
+        const mr = s[c].marginRight;
+        const mt = s[c].marginTop;
+        const mb = s[c].marginBottom;
+        if (count == 0)
+        {
+            sumW += ml;
+            sumH += mt;
+        }
+        else
+        {
+            sumW += max(n.spacing, max(prevEndW, ml));
+            sumH += max(n.spacing, max(prevEndH, mt));
+        }
         sumW += cs.w;
         sumH += cs.h;
-        maxW = max(maxW, cs.w);
-        maxH = max(maxH, cs.h);
+        prevEndW = mr;
+        prevEndH = mb;
+        maxW = max(maxW, cs.w + ml + mr);
+        maxH = max(maxH, cs.h + mt + mb);
         if (cs.dynamicH)
             anyDynamicH = true;
         count++;
     }
-    const gaps = count > 1 ? n.spacing * (count - 1) : 0;
+    if (count > 0)
+    {
+        sumW += prevEndW;
+        sumH += prevEndH;
+    }
+    const gaps = 0f;
     Sz r;
     final switch (n.kind)
     {
@@ -266,6 +288,10 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
         r.h = n.height.value;
         r.dynamicH = false;
     }
+    if (n.minWidth.kind == Length.Kind.Px && n.minWidth.value > r.w)
+        r.w = n.minWidth.value;
+    if (n.minHeight.kind == Length.Kind.Px && n.minHeight.value > r.h)
+        r.h = n.minHeight.value;
 
     if (!isRoot && isStackKind(n.kind) && (id.index !in gKit.keepAuto))
     {

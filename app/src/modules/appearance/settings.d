@@ -40,6 +40,8 @@ struct AppearanceSettings
     string fontSmoothing = "os-default";
     /// 2D vector AA policy (`os-default`, `linear-aa`, `srgb-aa`, `crisp`).
     string vectorSmoothing = "os-default";
+    /// Selected app icon id (`current` | `legacy`).
+    string appIconId = "current";
     /// Check for updates automatically when DevCentr Home launches.
     bool autoCheckUpdates = true;
     /// Auto-open What's new once on the next launch after upgrading.
@@ -194,6 +196,12 @@ AppearanceSettings loadAppearanceSettings(string dataRoot = null)
             if (vs.length)
                 s.vectorSmoothing = vs;
         }
+        if ("appIconId" in j && j["appIconId"].type == JSONType.string)
+        {
+            auto ic = j["appIconId"].str.strip.toLower;
+            if (ic.length)
+                s.appIconId = ic;
+        }
         if ("autoCheckUpdates" in j)
         {
             if (j["autoCheckUpdates"].type == JSONType.true_)
@@ -280,6 +288,7 @@ void saveAppearanceSettings(string dataRoot, AppearanceSettings s)
     j["uiFontFamily"] = JSONValue(normalizeUiFontFamily(s.uiFontFamily));
     j["fontSmoothing"] = JSONValue(s.fontSmoothing);
     j["vectorSmoothing"] = JSONValue(s.vectorSmoothing);
+    j["appIconId"] = JSONValue(s.appIconId);
     j["autoCheckUpdates"] = JSONValue(s.autoCheckUpdates);
     j["showWhatsNewAfterUpdate"] = JSONValue(s.showWhatsNewAfterUpdate);
     j["lastSeenChangelogVersion"] = JSONValue(s.lastSeenChangelogVersion);

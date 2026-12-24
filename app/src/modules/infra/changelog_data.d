@@ -21,6 +21,35 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.7.0",
+        "Real Dock/Detach Settings inside the breadcrumb, keyboard-only :focus-visible rings, CSS margin collapsing, wrapping compound button groups with square-corner option, live IconBrandPicker, DevCentr teal accent, AccentColorSelector with color wheel, defensive zoom sync, and VBlank-paced smooth middle-click autoscroll.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.7.0",
+        [
+            ChangelogHighlight(
+                "settings",
+                "Real Dock ↔ Detach Settings & new hotkeys",
+                "Settings now embeds directly beneath the Breadcrumb (with Detach, Light/Dark, and Open in UniConfig) or pops out into a separate same-process Win32 window. Shortcuts are now Ctrl+F (global) and Ctrl+Shift+F (in-page).",
+                "appearance.theme",
+                "Open this setting"
+            ),
+            ChangelogHighlight(
+                "layers",
+                "Themes, Accent Color Wheel & live App Icon picker",
+                "Switch System/Light/Dark via a cohesive wrapping compound button group, pick preset or custom color-wheel accents (defaulting to DevCentr teal), and switch the live window/Start Menu icon in Settings.",
+                "appearance.icons",
+                "Open this setting"
+            ),
+            ChangelogHighlight(
+                "grid",
+                "Keyboard focus rings, margin collapsing & smooth scroll",
+                "Upgraded to dew v0.1.25 / dui v0.5.0: Overflow.auto_ default eliminates clipped outlines, focus rings appear only on Tab navigation, vertical margins collapse cleanly, and middle-click autoscroll runs on a VBlank frame pacer.",
+                "settings.rendering",
+                "Open this setting"
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.6.0",
         "Frame-synced ecosystem theming, deduplicated Projects app launcher, fixed Tools Launch/Install actions, zero-jitter sidebar with bottom-left Settings only, and instant launch overlays.",
         "GitHub",

@@ -15,6 +15,7 @@ import std.path : buildPath, dirName;
 import std.utf : toUTF16, toUTF16z;
 
 import dui;
+import dui.window.frame_pacer : Win32FramePacer, WM_APP_FRAME_TICK;
 import dew.cache : ResampledImageCache;
 import dew.raster;
 import dew.resample : ImageFit, ResampleContext;
@@ -1269,6 +1270,9 @@ final class Win32Host : UiHost
     private ulong lastFrameTick;
     private bool animTimerActive;
     private bool inZoomScroll;
+    private float _lastSyncedZoom = -1.0f;
+    private float _lastSyncedScale = -1.0f;
+    private Win32FramePacer framePacer;
 
     this(DuiApp* app) @trusted
     {
@@ -1427,6 +1431,8 @@ final class Win32Host : UiHost
         if (app !is null)
             syncWindowBackground(app.theme.current.colors.windowBackground);
         syncSize();
+        framePacer = new Win32FramePacer();
+        framePacer.attach(hwnd);
         SetTimer(hwnd, TIMER_TICK, 500, null);
         return true;
     }
@@ -1688,10 +1694,12 @@ final class Win32Host : UiHost
 
     void startAnimTimer() @trusted nothrow
     {
+        if (framePacer !is null)
+            framePacer.setActive(true);
         if (hwnd !is null && !animTimerActive)
         {
             lastFrameTick = GetTickCount64();
-            SetTimer(hwnd, TIMER_ANIM, 8, null);
+            SetTimer(hwnd, TIMER_ANIM, 16, null);
             animTimerActive = true;
         }
     }
@@ -1713,10 +1721,12 @@ final class Win32Host : UiHost
             {
             }
         }
+        if (framePacer !is null)
+            framePacer.setActive(need);
         if (need && !animTimerActive)
         {
             lastFrameTick = GetTickCount64();
-            SetTimer(hwnd, TIMER_ANIM, 8, null);
+            SetTimer(hwnd, TIMER_ANIM, 16, null);
             animTimerActive = true;
         }
         else if (!need && animTimerActive)
@@ -1796,6 +1806,8 @@ final class Win32Host : UiHost
         const float prevH = app.dew.height;
         gMeasureScale = effectiveScale();
         backend.overlayScale = effectiveScale();
+        _lastSyncedZoom = app.dew.userZoom;
+        _lastSyncedScale = scale;
         app.dew.syncFromFramebuffer(pw, ph, ScaleFactor.uniform(scale));
         const float newW = app.dew.width;
         const float newH = app.dew.height;
@@ -1832,8 +1844,21 @@ final class Win32Host : UiHost
         }
     }
 
+    private void ensureZoomSynced() @trusted
+    {
+        import std.math : fabs;
+        if (app is null || hwnd is null)
+            return;
+        if (fabs(app.dew.userZoom - _lastSyncedZoom) > 1e-4f || fabs(scale - _lastSyncedScale) > 1e-4f)
+        {
+            syncSize();
+            app.requestRebuild();
+        }
+    }
+
     private void layoutForInput() @trusted
     {
+        ensureZoomSynced();
         auto prevHost = swapUiHost(this);
         auto prevKit = setActiveKitState(&kitState);
         scope (exit)
@@ -1959,7 +1984,8 @@ final class Win32Host : UiHost
         else if (ev.phase == PointerPhase.Down || handled || app.hoveredNode != prevHover || sbHoverChanged)
         {
             invalidate();
-            if (handled && ev.phase == PointerPhase.Move && hwnd !is null
+            // Let the steady VBlank frame pacer drive autoscroll painting (avoids jagged WM_MOUSEMOVE stalls).
+            if (handled && !app.scrollbars.isAutoScrolling() && ev.phase == PointerPhase.Move && hwnd !is null
                 && GetTickCount64() - lastFrameTick >= 8)
             {
                 UpdateWindow(hwnd);
@@ -2450,11 +2476,31 @@ final class Win32Host : UiHost
                 onTextInput(textInput(to!string(c)));
             }
             return 0;
+        case WM_APP_FRAME_TICK:
+            if (framePacer !is null)
+                framePacer.acknowledgeTick();
+            if (app !is null)
+            {
+                const bool moreApp = app.tickAnimations();
+                const bool moreExtra = onAnimTick !is null && onAnimTick(16f);
+                if (moreApp || app.hasActiveAnimations() || moreExtra)
+                {
+                    RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
+                }
+                else
+                {
+                    if (app.needsRebuild)
+                        invalidate();
+                    if (framePacer !is null)
+                        framePacer.setActive(false);
+                }
+            }
+            return 0;
         case WM_TIMER:
             if (wp == TIMER_ANIM)
             {
                 const bool moreApp = app.tickAnimations();
-                const bool moreExtra = onAnimTick !is null && onAnimTick(8f);
+                const bool moreExtra = onAnimTick !is null && onAnimTick(16f);
                 if (moreApp || app.hasActiveAnimations() || moreExtra)
                     invalidate();
                 else
@@ -2465,12 +2511,16 @@ final class Win32Host : UiHost
                     animTimerActive = false;
                 }
             }
-            else if (wp == TIMER_TICK && onTick !is null)
+            else if (wp == TIMER_TICK)
             {
-                try
-                    onTick();
-                catch (Exception e)
-                    logWarning("Tick failed: " ~ e.msg);
+                ensureZoomSynced();
+                if (onTick !is null)
+                {
+                    try
+                        onTick();
+                    catch (Exception e)
+                        logWarning("Tick failed: " ~ e.msg);
+                }
             }
             return 0;
         case WM_APP_RUNQUEUE:
@@ -2536,6 +2586,11 @@ final class Win32Host : UiHost
             DestroyWindow(hwnd);
             return 0;
         case WM_DESTROY:
+            if (framePacer !is null)
+            {
+                framePacer.stop();
+                framePacer = null;
+            }
             KillTimer(hwnd, TIMER_TICK);
             KillTimer(hwnd, TIMER_ANIM);
             animTimerActive = false;

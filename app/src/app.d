@@ -13,7 +13,7 @@ import tgc.gcobj;
 import app_essentials;
 import dew.background : Background, BackgroundLayer;
 import dui;
-import devcentr.ui : AppThemeOverride, LaunchOverlayState, LaunchOverlayWidget, loadSplashManifestForExe,
+import devcentr.ui : AppThemeOverride, devCentrTealAccent, LaunchOverlayState, LaunchOverlayWidget, loadSplashManifestForExe,
     PreloadBroker, signalAppReadyFromArgs, ThemeSelectorCard, ThemeSelectorOptions,
     ThemeSyncClient, ThemeSyncMode, warmBinaryCacheAsync;
 import dui.engine_defaults : defaultDuiEngineDefaultsPath, loadAndApplyDuiEngineDefaults;
@@ -167,8 +167,10 @@ class DevCenterApp
     LaunchOverlayState launchOverlay;
     PreloadBroker preloadBroker;
 
-    // Settings window state
+    // Settings window state (same-process docked-under-breadcrumb or detached top-level window)
     SettingsWindowController settingsWin;
+    bool settingsDocked = false;
+    Page preSettingsPage = Page.home;
     FontBrowserWindowController fontBrowserWin;
     bool settingsFontsChecked;
     bool[string] settingsFontInstalled;
@@ -294,7 +296,11 @@ class DevCenterApp
     {
         if (themeSync !is null)
             return;
-        themeSync = new ThemeSyncClient("devhome", AppThemeOverride.init,
+        AppThemeOverride defOv;
+        defOv.appId = "devhome";
+        defOv.followGlobal = true;
+        defOv.chroma = devCentrTealAccent(true);
+        themeSync = new ThemeSyncClient("devhome", defOv,
             (ThemeTokens nextTokens, bool dark, long) @trusted {
                 isDark = dark;
                 app.theme.setTokens(nextTokens, 0f);
@@ -315,8 +321,14 @@ class DevCenterApp
             });
     }
 
+    private bool _inRebuildAll = false;
+
     private void rebuildAllWindows() @trusted nothrow
     {
+        if (_inRebuildAll)
+            return;
+        _inRebuildAll = true;
+        scope (exit) _inRebuildAll = false;
         try
         {
             if (uiHost() !is null)
@@ -756,11 +768,73 @@ class DevCenterApp
     void openSettingsWindow(string deepLinkId = null) @trusted
     {
         ensureSettingsController();
+        if (deepLinkId.length)
+            settingsWin.open(deepLinkId, null, false);
+        if (settingsWin.isDetached && settingsWin.isOpen())
+        {
+            void* owner = null;
+            version (Windows)
+                if (host !is null)
+                    owner = host.hwnd;
+            settingsWin.open(deepLinkId, owner, true);
+            return;
+        }
+        // Default: dock Settings right under DevHome's Breadcrumb!
+        if (!settingsDocked)
+            preSettingsPage = cast(Page) page;
+        settingsDocked = true;
+        settingsWin.isDetached = false;
+        uiRebuild();
+    }
+
+    void detachSettingsToWindow() @trusted
+    {
+        ensureSettingsController();
+        settingsDocked = false;
+        settingsWin.isDetached = true;
         void* owner = null;
         version (Windows)
             if (host !is null)
                 owner = host.hwnd;
-        settingsWin.open(deepLinkId, owner);
+        settingsWin.open(null, owner, true);
+        uiRebuild();
+    }
+
+    void applySelectedAppIcon(string iconId) @trusted
+    {
+        import dui.window.icon_apply : applyWindowIconFromIco, updateStartMenuShortcutIcons;
+        uiSettings.appIconId = iconId == "legacy" ? "legacy" : "current";
+        saveAppearanceSettings(dataRootPath, uiSettings);
+        const rel = uiSettings.appIconId == "legacy"
+            ? buildPath("assets", "icons", "history", "devhome.ico")
+            : buildPath("assets", "icons", "devhome.ico");
+        string icoPath;
+        const exeDir = dirName(thisExePath());
+        foreach (cand; [
+            buildPath(exeDir, rel),
+            buildPath(exeDir, uiSettings.appIconId == "legacy" ? "devhome-legacy.ico" : "devhome.ico"),
+            buildPath(getcwd(), rel),
+            buildPath(getcwd(), "app", rel),
+        ])
+        {
+            if (exists(cand))
+            {
+                icoPath = cand;
+                break;
+            }
+        }
+        if (icoPath.length)
+        {
+            version (Windows)
+            {
+                if (host !is null && host.hwnd !is null)
+                    applyWindowIconFromIco(host.hwnd, icoPath);
+                if (settingsWin !is null && settingsWin.host !is null && settingsWin.host.hwnd !is null)
+                    applyWindowIconFromIco(settingsWin.host.hwnd, icoPath);
+                updateStartMenuShortcutIcons(["DevCentr Home.lnk"], icoPath);
+            }
+        }
+        rebuildAllWindows();
     }
 
     void ensureFontBrowserController() @trusted
@@ -993,7 +1067,7 @@ class DevCenterApp
         uiSettings.uiZoom = uiZoom();
         saveAppearanceSettings(dataRootPath, uiSettings);
         if (settingsWin !is null)
-            settingsWin.app.dew.setUserZoom(uiSettings.uiZoom);
+            settingsWin.syncZoom(uiSettings.uiZoom);
         if (fontBrowserWin !is null)
             fontBrowserWin.syncZoom(uiSettings.uiZoom);
         rebuildAllWindows();
@@ -1056,6 +1130,22 @@ class DevCenterApp
             return rp;
         };
         b.getStorageThresholds = () @trusted => currentStorageThresholds();
+        b.getAppIconId = () @trusted => uiSettings.appIconId.length ? uiSettings.appIconId : "current";
+        b.onSelectAppIcon = (string id) @trusted { applySelectedAppIcon(id); };
+        b.onDockRequested = () @trusted {
+            if (!settingsDocked)
+                preSettingsPage = cast(Page) page;
+            settingsDocked = true;
+            uiRebuild();
+        };
+        b.onDetachRequested = () @trusted { detachSettingsToWindow(); };
+        b.onRequestHostRebuild = () @trusted {
+            if (uiHost() !is null)
+                uiHost().requestRebuild();
+            version (Windows)
+                if (host !is null && host.hwnd !is null)
+                    host.requestRebuild();
+        };
 
         b.onApplyCodeRoot = (string next) @trusted { applyCodeRootPath(next); };
         b.onResetCodeRoot = () @trusted {
@@ -1353,6 +1443,7 @@ class DevCenterApp
             _inNav = false;
         const index = cast(size_t) target;
         logInfo("Switching to page " ~ (index < pageLabels.length ? pageLabels[index] : to!string(index)));
+        settingsDocked = false;
         page = index;
         if (recordHistory)
             nav.navigate(target, crumbsForPage(target));
@@ -1608,36 +1699,73 @@ class DevCenterApp
 
         Widget[] main;
         {
-            const crumbs = nav.currentCrumbs().length ? nav.currentCrumbs() : crumbsForPage(cast(Page) page);
-            Widget[] bcItems = [
-                VectorIconButton(&iconBack, () @trusted { nav.back(); }, ButtonVariant.bordered, !nav.canBack(), 26, 14),
-            ];
-            if (nav.canForward())
-                bcItems ~= VectorIconButton(&iconForward, () @trusted { nav.forward(); }, ButtonVariant.plain, false, 26, 14);
-            bcItems ~= Breadcrumb(
-                cast(const(char)[][]) crumbs,
-                (size_t idx) @trusted {
-                    if (idx == 0)
-                        showPage(Page.home);
-                    else if (idx == 1 && page == Page.browse && selectedRepoPath.length)
-                    {
-                        selectedRepoPath = "";
-                        nav.updateCrumbs(crumbsForPage(Page.browse));
-                        uiRebuild();
+            if (settingsDocked)
+            {
+                ensureSettingsController();
+                const topicLabel = settingsTopics[cast(size_t) settingsWin.activeTopic].label;
+                Widget[] bcItems = [
+                    VectorIconButton(&iconBack, () @trusted {
+                        settingsDocked = false;
+                        showPage(cast(size_t) preSettingsPage);
+                    }, ButtonVariant.bordered, false, 26, 14).margin(0),
+                    Breadcrumb(
+                        cast(const(char)[][]) ["Home", "Settings", topicLabel],
+                        (size_t idx) @trusted {
+                            if (idx == 0)
+                            {
+                                settingsDocked = false;
+                                showPage(Page.home);
+                            }
+                        }
+                    ).flexGrow(1),
+                    IconLabelButton(uniConfigIconPtr(), "Open in UniConfig", () @trusted {
+                        settingsWin.openUniConfigForApp();
+                    }, ButtonVariant.bordered).margin(0),
+                    StyledButton("Detach", ButtonVariant.bordered, () @trusted {
+                        detachSettingsToWindow();
+                    }).margin(0),
+                    ThemeToggleButton(isDark, () @trusted { toggleTheme(); }).margin(0),
+                ];
+                main ~= hintSurface(
+                    HStack(bcItems).spacing(8).paddingXY(12, 6).width(Length.percent(100)).height(40)
+                        .alignItems(AlignItems.Center),
+                    SurfaceRole.toolbar, false);
+                main ~= Separator();
+                main ~= settingsWin.buildEmbeddedContent(vw - effectiveSidebarW - chromeHorizontalInsetPx);
+            }
+            else
+            {
+                const crumbs = nav.currentCrumbs().length ? nav.currentCrumbs() : crumbsForPage(cast(Page) page);
+                Widget[] bcItems = [
+                    VectorIconButton(&iconBack, () @trusted { nav.back(); }, ButtonVariant.bordered, !nav.canBack(), 26, 14).margin(0),
+                ];
+                if (nav.canForward())
+                    bcItems ~= VectorIconButton(&iconForward, () @trusted { nav.forward(); }, ButtonVariant.plain, false, 26, 14).margin(0);
+                bcItems ~= Breadcrumb(
+                    cast(const(char)[][]) crumbs,
+                    (size_t idx) @trusted {
+                        if (idx == 0)
+                            showPage(Page.home);
+                        else if (idx == 1 && page == Page.browse && selectedRepoPath.length)
+                        {
+                            selectedRepoPath = "";
+                            nav.updateCrumbs(crumbsForPage(Page.browse));
+                            uiRebuild();
+                        }
                     }
-                }
-            ).flexGrow(1);
-            main ~= hintSurface(
-                HStack(bcItems).spacing(8).paddingXY(12, 6).width(Length.percent(100)).height(36)
-                    .alignItems(AlignItems.Center),
-                SurfaceRole.toolbar, false);
-            main ~= Separator();
+                ).flexGrow(1);
+                main ~= hintSurface(
+                    HStack(bcItems).spacing(8).paddingXY(12, 6).width(Length.percent(100)).height(36)
+                        .alignItems(AlignItems.Center),
+                    SurfaceRole.toolbar, false);
+                main ~= Separator();
+            }
         }
-        if (startupError.length)
+        if (!settingsDocked && startupError.length)
             main ~= Alert("Startup problem", startupError, AlertVariant.destructive);
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
         const bool hasUpdate = snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally";
-        if (hasUpdate)
+        if (!settingsDocked && hasUpdate)
             main ~= hintSurface(HStack(
                 Label("DevCentr Home v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
                 Spacer(),
@@ -1647,7 +1775,7 @@ class DevCenterApp
                 })
             ).spacing(8).padding(10).alignItems(AlignItems.Center).width(Length.percent(100)),
                 SurfaceRole.alertInfo, true);
-        if (uiSettings.storageWarningsEnabled && !storageBannerDismissed
+        if (!settingsDocked && uiSettings.storageWarningsEnabled && !storageBannerDismissed
             && (storageWorstSeverity != StorageSeverity.ok || storageAttention > 0))
         {
             const bannerMsg = storageBannerSummary();
@@ -1675,8 +1803,9 @@ class DevCenterApp
             }
             main ~= hintSurface(bannerInner, isCrit ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
         }
-        main ~= ScrollArea_("page", VStack(buildPage()).padding(pagePaddingPx).spacing(16)
-            .alignItems(AlignItems.Stretch).width(Length.percent(100)), true);
+        if (!settingsDocked)
+            main ~= ScrollArea_("page", VStack(buildPage()).padding(pagePaddingPx).spacing(16)
+                .alignItems(AlignItems.Stretch).width(Length.percent(100)), true);
 
         auto content = VStack(main)
             .spacing(0)
@@ -1734,7 +1863,6 @@ class DevCenterApp
             rightKids ~= IconLabelButton(&iconFeedback, "Feedback", () @trusted { reportIssue(); }, ButtonVariant.plain);
         else
             rightKids ~= themedIconButton(ChromeIcon.feedback, () @trusted { reportIssue(); });
-        rightKids ~= ThemeToggleButton(isDark, () @trusted { toggleTheme(); });
 
         WindowChromeMode mode;
         WindowControlActions winActs;
@@ -1803,7 +1931,7 @@ class DevCenterApp
         auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
         auto pinnedFooter = VStack(
             Separator(),
-            sidebarNavRowWithIcon(settingsIconPtr(), "Settings", false,
+            sidebarNavRowWithIcon(settingsIconPtr(), "Settings", settingsDocked,
                 () @trusted { openSettingsWindow(); }, "nav:settings", false)
         ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
 
@@ -3201,6 +3329,8 @@ private int runApp(string[] args)
                 closeModal();
                 return true;
             }
+            if (dc.settingsDocked && dc.settingsWin !is null && dc.settingsWin.handleKey(ev, false))
+                return true;
             if (ev.key == "F5")
             {
                 dc.showPage(dc.page);
@@ -3422,6 +3552,13 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     snap("devhome_env_labs_light_100.png", Page.environments, false, 1.0f);
     dc.envTab = 0;
 
+    // Docked Settings inside DevHome under Breadcrumb
+    dc.ensureSettingsController();
+    dc.settingsDocked = true;
+    dc.settingsWin.selectTopic(SettingsTopic.appearance);
+    snap("devhome_docked_settings_dark_100.png", Page.home, true, 1.0f);
+    dc.settingsDocked = false;
+
     // Separate Settings window screenshots (Light, Dark, What's new, Global Search, Narrow 760x520)
     void snapSettings(string name, SettingsTopic topic, bool dark, string globalQ = "", string subQ = "",
         float swW = 1040f, float swH = 720f)
@@ -3466,10 +3603,13 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
 
     snapSettings("devhome_settings_light_100.png", SettingsTopic.updates, false);
     snapSettings("devhome_settings_dark_100.png", SettingsTopic.updates, true);
+    snapSettings("devhome_settings_appearance_dark_100.png", SettingsTopic.appearance, true);
+    snapSettings("devhome_settings_rendering_dark_100.png", SettingsTopic.rendering, true);
     snapSettings("devhome_settings_whatsnew_dark_100.png", SettingsTopic.whatsNew, true);
     snapSettings("devhome_settings_search_light_100.png", SettingsTopic.workspace, false, "font");
     snapSettings("devhome_settings_narrow_workspace.png", SettingsTopic.workspace, true, "", "", 760f, 520f);
     snapSettings("devhome_settings_narrow_appearance.png", SettingsTopic.appearance, true, "", "", 760f, 520f);
+    snapSettings("devhome_settings_narrow_rendering.png", SettingsTopic.rendering, true, "", "", 760f, 520f);
     snapSettings("devhome_settings_narrow_rendering.png", SettingsTopic.rendering, true, "", "", 760f, 520f);
     snapSettings("devhome_settings_narrow_updates.png", SettingsTopic.updates, true, "", "", 760f, 520f);
 

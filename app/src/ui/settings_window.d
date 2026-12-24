@@ -16,8 +16,11 @@ import configui.dui.form : buildConfigForm, ConfigFormOptions;
 import configui.dui.registry : CustomWidgetRegistry;
 import devcentr.ui : ThemeSelectorCard, ThemeSelectorOptions, ThemeSyncClient;
 import dui;
+import dui.controls.icon_picker : AppIconChoice, IconBrandPicker;
 import dui.engine_defaults : defaultDuiEngineDefaultsPath;
 import dui.icons_lucide;
+import dui.layout.stack : SectionHeader;
+import dui.render_settings : RenderingSettingsCard;
 import dui.updates_diagnostics;
 import dui.window.detachable;
 import modules.infra.changelog_data;
@@ -306,6 +309,7 @@ struct SettingsWindowBindings
     bool delegate() @trusted getCliToolsPreferImmutable;
     RenderPolicy delegate() @trusted getRenderPolicy;
     StorageThresholds delegate() @trusted getStorageThresholds;
+    string delegate() @trusted getAppIconId;
 
     void delegate(string path) @trusted onApplyCodeRoot;
     void delegate() @trusted onResetCodeRoot;
@@ -342,6 +346,10 @@ struct SettingsWindowBindings
     void delegate(string path) @trusted onOpenPath;
     void delegate(StorageThresholds t) @trusted onSaveStorageThresholds;
     void delegate() @trusted onOpenStoragePage;
+    void delegate(string iconId) @trusted onSelectAppIcon;
+    void delegate() @trusted onDockRequested;
+    void delegate() @trusted onDetachRequested;
+    void delegate() @trusted onRequestHostRebuild;
 }
 
 /// Separate searchable Settings window (supports both native Win32Host and headless tests).
@@ -468,14 +476,36 @@ final class SettingsWindowController
         requestRebuild();
     }
 
+    void syncZoom(float z) @trusted
+    {
+        app.dew.setUserZoom(z);
+        version (Windows)
+        {
+            if (host !is null && host.hwnd !is null)
+            {
+                host.setUiZoom(z);
+                host.invalidate();
+            }
+        }
+        requestRebuild();
+    }
+
+    private bool _inRequestRebuild = false;
+
     void requestRebuild() @trusted nothrow
     {
+        if (_inRequestRebuild)
+            return;
+        _inRequestRebuild = true;
+        scope (exit) _inRequestRebuild = false;
         try
         {
             app.requestRebuild();
             version (Windows)
                 if (host !is null && host.hwnd !is null)
                     host.invalidate();
+            if (bindings.onRequestHostRebuild !is null)
+                bindings.onRequestHostRebuild();
         }
         catch (Exception)
         {
@@ -606,33 +636,7 @@ final class SettingsWindowController
             return false;
         };
         host.onKeyPre = (KeyEvent ev) @trusted {
-            if (ev.phase == KeyPhase.Down && ev.key == "Escape")
-            {
-                if (subpageSearch[cast(size_t) activeTopic].value.length)
-                {
-                    subpageSearch[cast(size_t) activeTopic] = "";
-                    return true;
-                }
-                if (globalSearch.value.length)
-                {
-                    globalSearch = "";
-                    showAllSearchResults = false;
-                    return true;
-                }
-                close();
-                return true;
-            }
-            if (ev.phase == KeyPhase.Down && ev.ctrl && (ev.key == "K" || ev.key == "k"))
-            {
-                focusByKey("settings:global-search");
-                return true;
-            }
-            if (ev.phase == KeyPhase.Down && ev.ctrl && (ev.key == "F" || ev.key == "f"))
-            {
-                focusByKey("settings:subpage-search");
-                return true;
-            }
-            return false;
+            return handleKey(ev, true);
         };
         // Fast GDI backend (allowGpu = false) avoids cold Vello/wgpu spin-up so Settings opens in <10ms.
         _cachedOwnerHwnd = ownerHwnd;
@@ -661,17 +665,128 @@ final class SettingsWindowController
         }
     }
 
+    /// Handle Settings hotkeys (`Ctrl+F` global search, `Ctrl+Shift+F` in-page search, `Escape`).
+    bool handleKey(KeyEvent ev, bool closeOnEscape = false) @trusted
+    {
+        if (ev.phase != KeyPhase.Down)
+            return false;
+        if (ev.key == "Escape")
+        {
+            if (subpageSearch[cast(size_t) activeTopic].value.length)
+            {
+                subpageSearch[cast(size_t) activeTopic] = "";
+                requestRebuild();
+                return true;
+            }
+            if (globalSearch.value.length)
+            {
+                globalSearch = "";
+                showAllSearchResults = false;
+                requestRebuild();
+                return true;
+            }
+            if (closeOnEscape)
+            {
+                close();
+                return true;
+            }
+            return false;
+        }
+        if (ev.ctrl && !ev.alt && (ev.key == "F" || ev.key == "f"))
+        {
+            focusByKey(ev.shift ? "settings:subpage-search" : "settings:global-search");
+            return true;
+        }
+        return false;
+    }
+
     private void focusByKey(string key) @trusted
     {
         foreach (i, ref n; app.dew.ui.store.nodes)
         {
             if (n.focusKey == key)
             {
-                app.dew.focus(NodeId(cast(uint) i));
+                app.dew.focus(NodeId(cast(uint) i), true);
                 requestRebuild();
                 return;
             }
         }
+    }
+
+    /// Build just the Settings nested body (left category panel + right pane) for docking under a Breadcrumb.
+    Widget buildEmbeddedContent(float availW) @trusted
+    {
+        enum float topicPanelW = 248f;
+        const rightW = availW - topicPanelW - 1f - 2f * pagePaddingPx;
+        beginKitBuild(app.theme.current, rightW > 200f ? rightW : 200f);
+        syncTransientState();
+        const gq = globalSearch.value.strip;
+        size_t[settingsTopicCount] topicCounts;
+        size_t totalGlobalMatches = 0;
+        computeMatchCounts(gq, topicCounts, totalGlobalMatches);
+        auto leftPanel = buildTopicPanel(topicPanelW, gq, topicCounts, totalGlobalMatches);
+        auto rightPane = buildRightPane(gq, topicCounts, totalGlobalMatches);
+        return HStack(leftPanel, Separator(true), rightPane)
+            .flexGrow(1).clipContent(true).alignItems(AlignItems.Stretch).width(Length.percent(100));
+    }
+
+    private void syncTransientState() @trusted
+    {
+        if (bindings.getEssentials !is null)
+        {
+            auto ess = bindings.getEssentials();
+            if (ess !is null)
+            {
+                auto snap = ess.snapshot();
+                if (snap.autoCheckEnabled != autoCheckState.value && bindings.onToggleAutoCheck !is null)
+                    bindings.onToggleAutoCheck(autoCheckState.value);
+                if (snap.verboseLogging != verboseLogsState.value && bindings.onToggleVerboseLogs !is null)
+                    bindings.onToggleVerboseLogs(verboseLogsState.value);
+            }
+        }
+        if (fontIndex.value != _appliedFontIndex)
+        {
+            _appliedFontIndex = fontIndex.value;
+            const face = fontFaces[fontIndex.value < fontFaces.length ? fontIndex.value : 0];
+            if (bindings.onSaveCodeFont !is null)
+                bindings.onSaveCodeFont(face);
+        }
+        if (shellIndex.value != _appliedShellIndex)
+        {
+            _appliedShellIndex = shellIndex.value;
+            const picked = shellIndex.value < shellItems.length ? shellItems[shellIndex.value] : "auto";
+            if (bindings.onSaveTerminalShell !is null)
+                bindings.onSaveTerminalShell(picked);
+        }
+    }
+
+    private void computeMatchCounts(string gq, out size_t[settingsTopicCount] topicCounts, out size_t totalGlobalMatches) @trusted
+    {
+        if (gq != _prevGlobalQuery)
+        {
+            if (gq.length && !_prevGlobalQuery.length)
+                showAllSearchResults = true;
+            else if (!gq.length)
+                showAllSearchResults = false;
+            _prevGlobalQuery = gq;
+        }
+        foreach (ref m; settingsCatalogMeta)
+        {
+            if (matchesSettingsQuery(m, gq))
+            {
+                topicCounts[cast(size_t) m.topic]++;
+                totalGlobalMatches++;
+            }
+        }
+        if (gq.length && !showAllSearchResults && topicCounts[cast(size_t) activeTopic] == 0)
+            showAllSearchResults = true;
+    }
+
+    void openUniConfigForApp() @trusted
+    {
+        const sp = bindings.getSettingsFilePath !is null ? bindings.getSettingsFilePath() : "";
+        if (!(sp.length && openWithUniConfig(sp)))
+            openUniConfigHome();
     }
 
     Widget buildRoot(ref UiBuilder ui) @trusted
@@ -700,63 +815,11 @@ final class SettingsWindowController
         const rightW = vw - topicPanelW - 1f - 2f * pagePaddingPx;
         beginKitBuild(app.theme.current, rightW > 200f ? rightW : 200f);
 
-        // Keep auto-check & verbose toggles synced to AppEssentials when flipped by SwitchControl.
-        if (bindings.getEssentials !is null)
-        {
-            auto ess = bindings.getEssentials();
-            if (ess !is null)
-            {
-                auto snap = ess.snapshot();
-                if (snap.autoCheckEnabled != autoCheckState.value && bindings.onToggleAutoCheck !is null)
-                    bindings.onToggleAutoCheck(autoCheckState.value);
-                if (snap.verboseLogging != verboseLogsState.value && bindings.onToggleVerboseLogs !is null)
-                    bindings.onToggleVerboseLogs(verboseLogsState.value);
-            }
-        }
-
-        // Instant-apply font choice & terminal shell changes (no manual Save button required).
-        if (fontIndex.value != _appliedFontIndex)
-        {
-            _appliedFontIndex = fontIndex.value;
-            const face = fontFaces[fontIndex.value < fontFaces.length ? fontIndex.value : 0];
-            if (bindings.onSaveCodeFont !is null)
-                bindings.onSaveCodeFont(face);
-        }
-        if (shellIndex.value != _appliedShellIndex)
-        {
-            _appliedShellIndex = shellIndex.value;
-            const picked = shellIndex.value < shellItems.length ? shellItems[shellIndex.value] : "auto";
-            if (bindings.onSaveTerminalShell !is null)
-                bindings.onSaveTerminalShell(picked);
-        }
-
+        syncTransientState();
         const gq = globalSearch.value.strip;
-        if (gq != _prevGlobalQuery)
-        {
-            if (gq.length && !_prevGlobalQuery.length)
-                showAllSearchResults = true;
-            else if (!gq.length)
-                showAllSearchResults = false;
-            _prevGlobalQuery = gq;
-        }
-
-        // Compute global matches & per-topic counts
         size_t[settingsTopicCount] topicCounts;
         size_t totalGlobalMatches = 0;
-        foreach (ref m; settingsCatalogMeta)
-        {
-            if (matchesSettingsQuery(m, gq))
-            {
-                topicCounts[cast(size_t) m.topic]++;
-                totalGlobalMatches++;
-            }
-        }
-
-        // Auto-select first matching topic if user narrowed to a topic with 0 global matches
-        if (gq.length && !showAllSearchResults && topicCounts[cast(size_t) activeTopic] == 0)
-        {
-            showAllSearchResults = true;
-        }
+        computeMatchCounts(gq, topicCounts, totalGlobalMatches);
 
         auto leftPanel = buildTopicPanel(topicPanelW, gq, topicCounts, totalGlobalMatches);
         auto rightPane = buildRightPane(gq, topicCounts, totalGlobalMatches);
@@ -772,13 +835,16 @@ final class SettingsWindowController
     {
         Widget[] leftKids = [
             VectorIcon(lucideSettings(), 16),
-            Label("Settings", LabelStyle.title3),
+            Label("Settings", LabelStyle.title3).margin(0),
             Badge("DevCentr Home", BadgeVariant.outline),
         ];
         Widget[] rightKids = [
-            StyledButton(isDetached ? "Dock" : "Detach", ButtonVariant.bordered, () @trusted {
+            IconLabelButton(uniConfigIconPtr(), "Open in UniConfig", () @trusted {
+                openUniConfigForApp();
+            }, ButtonVariant.bordered).margin(0),
+            StyledButton("Dock", ButtonVariant.bordered, () @trusted {
                 toggleDetach();
-            }),
+            }).margin(0),
             themedIconButton((bindings.getIsDark !is null && bindings.getIsDark()) ? ChromeIcon.sun : ChromeIcon.moon, () @trusted {
                 if (bindings.onSetThemePref !is null && bindings.getIsDark !is null)
                     bindings.onSetThemePref(bindings.getIsDark() ? "light" : "dark");
@@ -871,31 +937,13 @@ final class SettingsWindowController
         if (gq.length && totalMatches == 0)
             navRows ~= Muted("No topics match \"" ~ gq ~ "\".", w - 24f);
 
-        auto uniConfigLink = hintSurface(
-            HStack(
-                VectorIcon(uniConfigIconPtr(), 16),
-                Label("Open in UniConfig…", LabelStyle.secondary).flexGrow(1),
-                VectorIcon(lucideExternalLink(), 13)
-            ).spacing(8).paddingXY(10, 7).alignItems(AlignItems.Center)
-                .width(Length.percent(100)).focusable().focusKey("settings:open-uniconfig")
-                .cursor(CursorShape.Pointer)
-                .onClick(() @trusted {
-                    const sp = bindings.getSettingsFilePath !is null ? bindings.getSettingsFilePath() : "";
-                    if (!(sp.length && openWithUniConfig(sp)))
-                        openUniConfigHome();
-                }),
-            SurfaceRole.listRow, false, 6
-        );
-
         return hintSurface(
             VStack(
                 VStack(searchKids).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Stretch),
                 Separator(),
                 ScrollArea_("settings-topics", VStack(navRows).spacing(3).alignItems(AlignItems.Stretch)
                     .width(Length.percent(100)), false),
-                Separator(),
-                uniConfigLink,
-                Label("Ctrl+K global · Ctrl+F page", LabelStyle.caption)
+                Label("Ctrl+F global · Ctrl+Shift+F page", LabelStyle.caption).margin(0)
             ).spacing(8).padding(12).width(w).height(Length.percent(100)).clipContent(true).alignItems(AlignItems.Stretch),
             SurfaceRole.sidebar
         );
@@ -946,13 +994,16 @@ final class SettingsWindowController
             filterRowKids ~= Btn("Clear", () @trusted { subpageSearch[tIdx] = ""; }, ButtonVariant.bordered);
         filterRowKids ~= Label(format("Showing %d of %d", filtered.length, poolCount), LabelStyle.caption);
 
+        Widget[] titleRowKids = [Label(title, LabelStyle.title1).margin(0)];
+        if (allMode || contentWidth() >= 520f)
+        {
+            titleRowKids ~= Spacer();
+            titleRowKids ~= allMode
+                ? Badge(to!string(totalGlobalMatches) ~ " total", BadgeVariant.accent)
+                : Badge(settingsTopics[tIdx].label, BadgeVariant.outline);
+        }
         auto header = VStack(
-            HStack(
-                Label(title, LabelStyle.title1),
-                Spacer(),
-                allMode ? Badge(to!string(totalGlobalMatches) ~ " total", BadgeVariant.accent)
-                        : Badge(settingsTopics[tIdx].label, BadgeVariant.outline)
-            ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center),
+            HStack(titleRowKids).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center),
             Muted(desc, contentWidth()),
             HStack(filterRowKids).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center),
         ).spacing(6).padding(pagePaddingPx).width(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -1004,14 +1055,20 @@ final class SettingsWindowController
     void toggleDetach() @trusted
     {
         isDetached = !isDetached;
-        version (Windows)
+        if (!isDetached)
         {
-            if (host !is null && host.hwnd !is null)
-            {
-                import core.sys.windows.windows : SetWindowLongPtrW, GWL_HWNDPARENT, LONG_PTR;
-                SetWindowLongPtrW(host.hwnd, GWL_HWNDPARENT,
-                    isDetached ? cast(LONG_PTR) 0 : cast(LONG_PTR) _cachedOwnerHwnd);
-            }
+            // Dock back inside main window
+            close();
+            if (bindings.onDockRequested !is null)
+                bindings.onDockRequested();
+        }
+        else
+        {
+            // Pop out to detached top-level Win32 window (same process!)
+            if (bindings.onDetachRequested !is null)
+                bindings.onDetachRequested();
+            else
+                open(null, _cachedOwnerHwnd, true);
         }
         requestRebuild();
     }
@@ -1023,7 +1080,7 @@ final class SettingsWindowController
         {
         case "workspace.code_root":
             return settingAnchor(deepLink, "workspace.code_root", Card(
-                Label("Workspace & Code Root", LabelStyle.title3),
+                SectionHeader("Workspace & Code Root"),
                 Muted("Root directory scanned for Git repositories, org rules, and project templates.", w),
                 Field(&codeRootField, "e.g. Z:\\code", () @trusted {
                     if (bindings.onApplyCodeRoot !is null)
@@ -1057,7 +1114,7 @@ final class SettingsWindowController
                 auto cliUrl = bindings.getCliToolsRepoUrl !is null ? bindings.getCliToolsRepoUrl() : "";
                 auto prefImm = bindings.getCliToolsPreferImmutable !is null ? bindings.getCliToolsPreferImmutable() : true;
                 return settingAnchor(deepLink, "workspace.sources", Card(
-                    Label("Catalog & Advisor Sources", LabelStyle.title3),
+                    SectionHeader("Catalog & Advisor Sources"),
                     Muted("Remote Git definition sources used by Stack Advisor and CLI equivalence rules.", w),
                     KeyValue("Stack Advisor repo", advUrl.length ? advUrl : "(default)"),
                     KeyValue("CLI Tools catalog repo", cliUrl.length ? cliUrl : "(default)"),
@@ -1102,7 +1159,7 @@ final class SettingsWindowController
                 }
 
                 return settingAnchor(deepLink, "workspace.storage", Card(
-                    Label("Storage Monitoring & Thresholds", LabelStyle.title3),
+                    SectionHeader("Storage Monitoring & Thresholds"),
                     Muted("Warn when workspace drive fills up or when an unshared build/dependency cache exceeds BOTH size and idle-age thresholds.", w),
                     Toggle("Enable storage & cache threshold warnings", st.warningsEnabled, (bool on) @trusted {
                         auto next = st;
@@ -1167,7 +1224,7 @@ final class SettingsWindowController
                 return settingAnchor(deepLink, "appearance.theme", VStack(
                     themeWidget,
                     Card(
-                        Label("Scaling & Layout Inspector", LabelStyle.title3),
+                        SectionHeader("Scaling & Layout Inspector"),
                         Muted("Adjust UI zoom (Ctrl++ / Ctrl+- / Ctrl+0) or press F12 to toggle the live layout inspector.", w),
                         Label(format("UI Zoom: %.0f%%", z * 100f), LabelStyle.headline),
                         ButtonWrap(
@@ -1197,7 +1254,7 @@ final class SettingsWindowController
                 const ss = bindings.getScrollbarStyle !is null ? bindings.getScrollbarStyle() : "proximity";
                 const uiFont = bindings.getUiFontFamily !is null ? bindings.getUiFontFamily() : "Google Sans";
                 return settingAnchor(deepLink, "appearance.scrollbars", Card(
-                    Label("Scrollbar Interaction", LabelStyle.title3),
+                    SectionHeader("Scrollbar Interaction"),
                     Muted("Choose how vertical scrollbars expand and hide across scrollable surfaces.", w),
                     Chips(cast(const(char)[][]) ["Safe Inset + Proximity Expand", "macOS Auto-Hide Overlay"],
                         ss == "macos" ? 1 : 0, (size_t idx) @trusted {
@@ -1222,29 +1279,24 @@ final class SettingsWindowController
             return buildRenderingCard(w);
 
         case "appearance.icons":
-            return settingAnchor(deepLink, "appearance.icons", Card(
-                Label("Icon & Brand Archive", LabelStyle.title3),
-                Muted("Compare the current teal-green & white DevCentr Home icon with the archived indigo/amber gable mark. Full originals (including devcentr-org logo.svg and favicon.svg) are preserved under app/assets/icons/history/.", w),
-                ButtonWrap([
-                    hintSurface(
-                        VStack(
-                            VectorIcon(devHomeBrandIconPtr(), 56),
-                            Label("Current (Teal & White)", LabelStyle.headline),
-                            Badge("Active v0.5.0", BadgeVariant.accent)
-                        ).spacing(6).padding(14).alignItems(AlignItems.Center),
-                        SurfaceRole.muted, true, 10
-                    ),
-                    hintSurface(
-                        VStack(
-                            VectorIcon(&appIconDevHomeLegacy, 56),
-                            Label("Archived Gable", LabelStyle.headline),
-                            Badge("history/", BadgeVariant.outline)
-                        ).spacing(6).padding(14).alignItems(AlignItems.Center),
-                        SurfaceRole.muted, true, 10
-                    ),
-                ], null, w > 0f ? w : 360f, 12f),
-                Label("Archived org brand files: app/assets/icons/history/devcentr-org/logo.svg & favicon.svg", LabelStyle.caption)
-            ));
+            {
+                const string activeIconId = bindings.getAppIconId !is null && bindings.getAppIconId().length
+                    ? bindings.getAppIconId() : "current";
+                AppIconChoice[2] choices = [
+                    AppIconChoice("current", "Current (Teal & White)", "Modern DevCentr Home brand mark.", "v0.5+", devHomeBrandIconPtr(), "assets/icons/devhome.ico"),
+                    AppIconChoice("legacy", "Archived Gable", "Original indigo/amber gable mark.", "history/", &appIconDevHomeLegacy, "assets/icons/history/devhome.ico"),
+                ];
+                return settingAnchor(deepLink, "appearance.icons", Card(
+                    SectionHeader("Icon & Brand Archive"),
+                    Muted("Pick which icon appears in the window titlebar, taskbar, and Start Menu shortcut. Originals are preserved under app/assets/icons/history/.", w),
+                    IconBrandPicker(choices[], activeIconId, (string nextId) @trusted {
+                        if (bindings.onSelectAppIcon !is null)
+                            bindings.onSelectAppIcon(nextId);
+                        requestRebuild();
+                    }, w),
+                    Label("Archived org brand files: app/assets/icons/history/devcentr-org/logo.svg & favicon.svg", LabelStyle.caption)
+                ));
+            }
 
         case "appearance.fonts":
             {
@@ -1256,15 +1308,11 @@ final class SettingsWindowController
                 const hint = bindings.getFontInstallHint !is null ? bindings.getFontInstallHint() : "";
                 const ligs = bindings.getCodeFontLigatures !is null && bindings.getCodeFontLigatures();
                 Widget fontHeader = w >= 500f
-                    ? WideRow(
-                        Label("Code & Terminal Fonts", LabelStyle.title3),
-                        Spacer(),
-                        PrimaryBtn("Open Font Comparison Lab", () @trusted {
-                            if (bindings.onOpenFontLab !is null) bindings.onOpenFontLab();
-                        })
-                    )
+                    ? SectionHeader("Code & Terminal Fonts", PrimaryBtn("Open Font Comparison Lab", () @trusted {
+                        if (bindings.onOpenFontLab !is null) bindings.onOpenFontLab();
+                    }))
                     : VStack(
-                        Label("Code & Terminal Fonts", LabelStyle.title3),
+                        SectionHeader("Code & Terminal Fonts"),
                         PrimaryBtn("Open Font Comparison Lab", () @trusted {
                             if (bindings.onOpenFontLab !is null) bindings.onOpenFontLab();
                         })
@@ -1296,7 +1344,7 @@ final class SettingsWindowController
             {
                 const autoRun = bindings.getEnvRefreshAutoRun !is null && bindings.getEnvRefreshAutoRun();
                 return settingAnchor(deepLink, "terminal.shell", Card(
-                    Label("Repository Terminal", LabelStyle.title3),
+                    SectionHeader("Repository Terminal"),
                     Muted("Choose preferred shell (auto selects Nushell when nu is on PATH) and env-refresh behavior.", w),
                     ComboBox(cast(const(char)[][]) shellItems, shellIndex, shellOpen, "Shell"),
                     Toggle("Env refresh: inject and run (skip Enter)", autoRun, (bool on) @trusted {
@@ -1309,7 +1357,7 @@ final class SettingsWindowController
             {
                 const status = bindings.getExplorerStatus !is null ? bindings.getExplorerStatus() : "Status: unknown";
                 return settingAnchor(deepLink, "system.file_manager", Card(
-                    Label("File Manager Integration", LabelStyle.title3),
+                    SectionHeader("File Manager Integration"),
                     Muted("Adds DevCentr Home folder context-menu entries (New File, New Project, New Installer, Open).", w),
                     Label(status, LabelStyle.tertiary),
                     Actions(
@@ -1329,7 +1377,7 @@ final class SettingsWindowController
                 const szLabel = rcfg.iconSize <= 56 ? "Compact (56 px)"
                     : (rcfg.iconSize >= 96 ? "Large (96 px)" : "Medium (72 px)");
                 return settingAnchor(deepLink, "system.app_router", Card(
-                    Label("App Router", LabelStyle.title3),
+                    SectionHeader("App Router"),
                     Muted("Separate-process overlay for routing projects, folders, and files across installed DevCentr apps.", w),
                     Toggle("Show on primary screen", rcfg.showOnPrimary, (bool on) @trusted {
                         auto cur = loadRouterSettings();
@@ -1397,11 +1445,8 @@ final class SettingsWindowController
             {
                 const isInst = bindings.getInstalled !is null && bindings.getInstalled();
                 return settingAnchor(deepLink, "system.install", Card(
-                    HStack(
-                        Label("Desktop Installation", LabelStyle.title3),
-                        Spacer(),
-                        isInst ? Badge("Installed", BadgeVariant.accent) : Badge("Portable / Dev", BadgeVariant.outline)
-                    ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center),
+                    SectionHeader("Desktop Installation",
+                        isInst ? Badge("Installed", BadgeVariant.accent) : Badge("Portable / Dev", BadgeVariant.outline)),
                     Muted(isInst
                         ? "Running from the per-user installation under %LOCALAPPDATA%\\Programs\\DevCentr."
                         : "Running outside the per-user install folder. Install to receive direct in-app updates and a Start Menu shortcut.", w),
@@ -1484,13 +1529,9 @@ final class SettingsWindowController
                 Badge(effChannel, BadgeVariant.outline),
             ];
             Widget updHeader = updW >= 500f
-                ? HStack(
-                    Label("Version & Updates", LabelStyle.title3),
-                    Spacer(),
-                    HStack(badgeRow).spacing(6).alignItems(AlignItems.Center)
-                ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Center)
+                ? SectionHeader("Version & Updates", HStack(badgeRow).spacing(6).alignItems(AlignItems.Center))
                 : VStack(
-                    Label("Version & Updates", LabelStyle.title3),
+                    SectionHeader("Version & Updates"),
                     HStack(badgeRow).spacing(6).alignItems(AlignItems.Center)
                 ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Start);
             Widget[] kids = [
@@ -1532,7 +1573,7 @@ final class SettingsWindowController
         if (cardId == "settings.debug")
         {
             Widget[] kids = [
-                Label("Debug Information", LabelStyle.title3),
+                SectionHeader("Debug Information"),
                 kvRow("OS / Arch", m.osVersion),
                 kvRow("Toolkit", m.toolkit.length ? m.toolkit : "dui / dew"),
                 kvRow("Channel / Policy", effChannel ~ " / " ~ effPolicy),
@@ -1562,7 +1603,7 @@ final class SettingsWindowController
 
         // settings.logs
         Widget[] kids = [
-            Label("Application Logs", LabelStyle.title3),
+            SectionHeader("Application Logs"),
             kvRow("Active Log File", m.logFilePath),
             kvRow("Logs Folder", m.logsDir),
             ButtonWrap(
@@ -1587,127 +1628,13 @@ final class SettingsWindowController
 
     private Widget buildRenderingCard(float w) @trusted
     {
-        import dew.render_policy : detectHostRenderPolicy, fontSmoothingLabel, FontSmoothingMode,
-            vectorSmoothingLabel, VectorSmoothingMode;
-
         RenderPolicy current = bindings.getRenderPolicy !is null ? bindings.getRenderPolicy() : RenderPolicy.init;
-        const hostCaps = detectHostRenderPolicy();
-
-        static immutable FontSmoothingMode[5] fontModes = [
-            FontSmoothingMode.osDefault,
-            FontSmoothingMode.subpixel,
-            FontSmoothingMode.subpixelGridFit,
-            FontSmoothingMode.grayscale,
-            FontSmoothingMode.aliased,
-        ];
-        size_t fontActiveIdx = 0;
-        const(char)[][] fontLabelsList;
-        SegmentItem[] fontItems;
-        foreach (i, fm; fontModes)
-        {
-            auto lbl = fontSmoothingLabel(fm);
-            fontLabelsList ~= lbl;
-            fontItems ~= SegmentItem(lbl, null, true);
-            if (current.fontSmoothing == fm)
-                fontActiveIdx = i;
-        }
-
-        static immutable VectorSmoothingMode[4] vecModes = [
-            VectorSmoothingMode.osDefault,
-            VectorSmoothingMode.linearAA,
-            VectorSmoothingMode.srgbAA,
-            VectorSmoothingMode.crisp,
-        ];
-        size_t vecActiveIdx = 0;
-        const(char)[][] vecLabelsList;
-        SegmentItem[] vecItems;
-        foreach (i, vm; vecModes)
-        {
-            auto lbl = vectorSmoothingLabel(vm);
-            vecLabelsList ~= lbl;
-            vecItems ~= SegmentItem(lbl, null, true);
-            if (current.vectorSmoothing == vm)
-                vecActiveIdx = i;
-        }
-
-        void applyFontMode(size_t idx) @trusted
-        {
-            if (idx >= fontModes.length)
-                return;
-            auto next = current;
-            next.fontSmoothing = fontModes[idx];
+        return RenderingSettingsCard(current, (RenderPolicy next) @trusted {
             app.dew.renderPolicy = next;
             if (bindings.onSetRenderPolicy !is null)
                 bindings.onSetRenderPolicy(next);
-        }
-
-        void applyVecMode(size_t idx) @trusted
-        {
-            if (idx >= vecModes.length)
-                return;
-            auto next = current;
-            next.vectorSmoothing = vecModes[idx];
-            app.dew.renderPolicy = next;
-            if (bindings.onSetRenderPolicy !is null)
-                bindings.onSetRenderPolicy(next);
-        }
-
-        Widget fontControl = w >= 660f
-            ? CompoundModeToggle("render-font-smoothing", fontItems, fontActiveIdx, (size_t idx) @trusted { applyFontMode(idx); })
-            : Chips(fontLabelsList, fontActiveIdx, (size_t idx) @trusted { applyFontMode(idx); }, w);
-
-        Widget vecControl = w >= 540f
-            ? CompoundModeToggle("render-vector-smoothing", vecItems, vecActiveIdx, (size_t idx) @trusted { applyVecMode(idx); })
-            : Chips(vecLabelsList, vecActiveIdx, (size_t idx) @trusted { applyVecMode(idx); }, w);
-
-        auto previewText = Para("AaBbCc 0123 — Crisp subpixel typography & icon stroke preview",
-            LabelStyle.body, w > 260f ? (w - 200f) : 160f);
-        auto iconStrip = HStack(
-            VectorIcon(lucideSun(), 16),
-            VectorIcon(lucideMoon(), 16),
-            VectorIcon(lucideSettings(), 16),
-            VectorIcon(lucidePaintbrush(), 16),
-            VectorIcon(lucidePin(), 16)
-        ).spacing(10).alignItems(AlignItems.Center);
-        auto previewStrip = hintSurface(
-            w >= 540f
-                ? HStack(
-                    iconStrip,
-                    Separator(true).height(16),
-                    previewText
-                ).spacing(10).paddingXY(12, 8).width(Length.percent(100)).alignItems(AlignItems.Center)
-                : VStack(
-                    iconStrip,
-                    Para("AaBbCc 0123 — Crisp subpixel typography & icon stroke preview",
-                        LabelStyle.body, w > 60f ? (w - 28f) : 120f)
-                ).spacing(6).paddingXY(12, 8).width(Length.percent(100)).alignItems(AlignItems.Start),
-            SurfaceRole.muted, true, 6f);
-
-        auto renderHeader = w >= 520f
-            ? HStack(
-                Label("2D & Font Rendering", LabelStyle.title3),
-                Spacer(),
-                Badge("Host: " ~ hostCaps.summary, BadgeVariant.outline)
-            ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center)
-            : VStack(
-                Label("2D & Font Rendering", LabelStyle.title3),
-                Badge("Host: " ~ hostCaps.summary, BadgeVariant.outline)
-            ).spacing(4).width(Length.percent(100)).alignItems(AlignItems.Start);
-
-        return settingAnchor(deepLink, "settings.rendering", Card(
-            renderHeader,
-            VStack(
-                Label("Font Smoothing", LabelStyle.headline),
-                Muted("Controls ClearType subpixel, grayscale, or aliased glyph rendering across UI text.", w),
-                fontControl
-            ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Start),
-            VStack(
-                Label("2D Vector & Icons", LabelStyle.headline),
-                Muted("Controls gamma-correct linear-light vs sRGB anti-aliasing for thin lines and Lucide icons.", w),
-                vecControl
-            ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Start),
-            previewStrip
-        ));
+            requestRebuild();
+        }, &deepLink, "settings.rendering", w);
     }
 
     private Widget buildWhatsNewCard(float w) @trusted
@@ -1781,12 +1708,9 @@ final class SettingsWindowController
             ? Badge("Override active", BadgeVariant.accent)
             : Badge("Declarative config", BadgeVariant.outline);
         Widget feedHeader = (contentWidth() - 48f) >= 540f
-            ? HStack(
-                Label("Update Feed Configuration & Probe Log", LabelStyle.title3).flexGrow(1),
-                feedBadge
-            ).spacing(8).width(Length.percent(100)).alignItems(AlignItems.Center)
+            ? SectionHeader("Update Feed Configuration & Probe Log", feedBadge)
             : VStack(
-                Label("Update Feed Configuration & Probe Log", LabelStyle.title3).wrap(true).width(Length.percent(100)),
+                SectionHeader("Update Feed Configuration & Probe Log"),
                 feedBadge
             ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Start);
         Widget[] kids = [
