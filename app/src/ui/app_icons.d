@@ -471,6 +471,44 @@ static immutable IconGlyph appIconGentMail = IconGlyph("gent-mail-app", 128f, [
     ]),
 ]);
 
+/// RepoDrive: dark slate tile, emerald tabbed drive-folder, silver body, branch fork.
+static immutable IconGlyph appIconRepoDrive = IconGlyph("repodrive-app", 128f, [
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x12, 0x18, 0x21, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x24, 0x32, 0x44, 255), [
+        IconPrim.rect(1f, 1f, 126f, 126f, 28f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x10, 0xB9, 0x81, 255), [
+        IconPrim.moveTo(29f, 28f),
+        IconPrim.lineTo(48f, 28f),
+        IconPrim.lineTo(59f, 40f),
+        IconPrim.lineTo(98f, 40f),
+        IconPrim.quadTo(107f, 40f, 107f, 49f),
+        IconPrim.lineTo(107f, 60f),
+        IconPrim.lineTo(21f, 60f),
+        IconPrim.lineTo(21f, 37f),
+        IconPrim.quadTo(21f, 28f, 29f, 28f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xCB, 0xD5, 0xE1, 255), [
+        IconPrim.rect(21f, 48f, 86f, 52f, 9f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 7f, true, ColorRgba(0x0F, 0x76, 0x6E, 255), [
+        IconPrim.line(50f, 99f, 50f, 67f),
+        IconPrim.moveTo(50f, 84f),
+        IconPrim.cubicTo(62f, 84f, 78f, 82f, 78f, 67f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0F, 0x76, 0x6E, 255), [
+        IconPrim.circle(50f, 63f, 8f),
+        IconPrim.circle(78f, 63f, 8f),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xEC, 0xFD, 0xF5, 255), [
+        IconPrim.circle(50f, 63f, 3.2f),
+        IconPrim.circle(78f, 63f, 3.2f),
+    ]),
+]);
+
 /// Look up the full-color app icon for an `equivalence-rules-cli` DevCentr tool id.
 const(IconGlyph)* suiteAppIcon(string toolId) @trusted pure nothrow
 {
@@ -490,6 +528,7 @@ const(IconGlyph)* suiteAppIcon(string toolId) @trusted pure nothrow
     case "freecli-plush": return &appIconPlush;
     case "devcentr-pkgpublish": return &appIconPkgPublish;
     case "devcentr-gent-mail": return &appIconGentMail;
+    case "devcentr-repodrive": return &appIconRepoDrive;
     default: return &appIconTools;
     }
 }

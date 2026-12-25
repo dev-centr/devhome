@@ -33,6 +33,7 @@ static immutable SuiteAppSpec[] devCentrSuiteApps = [
     SuiteAppSpec("freecli-plush", "Plus Shell", "Structured shell", "plush.exe", "FreeCLI\\Plush", "", null),
     SuiteAppSpec("devcentr-pkgpublish", "PkgPublish", "Package publisher", "pkgpublish.exe", "PkgPublish", "pkgpublish/pkgpublish.exe", null),
     SuiteAppSpec("devcentr-gent-mail", "Gent Mail", "Agent inbox", "gent-mail.exe", "DevCentr\\GentMail", "gent-mail/gent-mail.exe", null),
+    SuiteAppSpec("devcentr-repodrive", "RepoDrive", "Virtual repo drive", "repodrive-gui.exe", "RepoDrive", "repo-drive/repodrive-gui.exe", null),
 ];
 
 /// Return the best existing executable path for a suite app, or "" if not installed.
