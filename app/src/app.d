@@ -1377,8 +1377,21 @@ class DevCenterApp
 
     void installSelfInteractive()
     {
+        const bundledSetup = findBundledInstaller();
+        if (bundledSetup.length)
+        {
+            if (!uiConfirm("Install DevHome",
+                    "Launch the bundled DevHome installer?\n\nInstaller:\n" ~ bundledSetup
+                    ~ "\n\nYou can choose Current User (no admin required) or All Users (Program Files via UAC)."))
+                return;
+            launchDetached([bundledSetup], dirName(bundledSetup));
+            uiCloseWindow();
+            return;
+        }
         if (!uiConfirm("Install DevHome", "Install DevHome for this user?\n\nFiles are copied to:\n"
-                ~ installDir() ~ "\n\nand a Start Menu shortcut is added."))
+                ~ installDir() ~ "\n\nand a Start Menu shortcut is added.\n\n"
+                ~ "Note: No bundled setup executable was found alongside this binary. "
+                ~ "Run scripts/package-windows.ps1 to bundle the full Ibex installer (with Current User / Program Files options)."))
             return;
         string err, exe;
         runAsync("install-self", () { exe = installSelf(err); }, (string e) {

@@ -238,15 +238,13 @@ if (Test-Path -LiteralPath $portableReadme) {
     Copy-Item -LiteralPath $portableReadme -Destination (Join-Path $portableFolder "README.txt")
 }
 
-if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
-Compress-Archive -Path (Join-Path $portableFolder "*") -DestinationPath $zipPath -CompressionLevel Optimal
-
 Write-Host "Payload:"
 Get-ChildItem -LiteralPath $payload | Format-Table Name, Length -AutoSize | Out-String | Write-Host
 
 $makensis = @(
     "$env:ProgramFiles\NSIS\makensis.exe",
-    "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+    "${env:ProgramFiles(x86)}\NSIS\makensis.exe",
+    "$env:LOCALAPPDATA\Programs\NSIS-portable\makensis.exe"
 ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
 if (-not $makensis) {
     $cmd = Get-Command makensis -ErrorAction SilentlyContinue
@@ -268,6 +266,12 @@ Write-Host "makensis PAYLOAD_DIR=$payloadArg OUT_FILE=$outArg"
 if ($LASTEXITCODE -ne 0) {
     throw "makensis failed with exit code $LASTEXITCODE"
 }
+
+# Bundle the built Ibex setup executable inside the portable folder (never inside $payload)
+# so DevHome's portable Install button can launch the real installer directly.
+Copy-Item -LiteralPath $setupPath -Destination (Join-Path $portableFolder $setupName) -Force
+if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+Compress-Archive -Path (Join-Path $portableFolder "*") -DestinationPath $zipPath -CompressionLevel Optimal
 
 $fourPart = (($Version -replace "[^0-9.]", ".") -split "\." | Where-Object { $_ -ne "" })
 while ($fourPart.Count -lt 4) { $fourPart += "0" }

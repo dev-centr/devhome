@@ -3,6 +3,8 @@
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "nsDialogs.nsh"
+!include "WinMessages.nsh"
 
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "DevHome"
@@ -40,6 +42,7 @@ ShowInstDetails show
   !define MUI_UNICON "${PAYLOAD_DIR}\devhome.ico"
 !endif
 !insertmacro MUI_PAGE_WELCOME
+Page custom IbexScopePageCreate IbexScopePageLeave
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -51,6 +54,123 @@ Var IbexLogPath
 Var IbexVerbose
 Var IbexStdOut
 Var IbexStdErr
+Var IbexIsAllUsers
+Var IbexScopeDlg
+Var IbexRadioUser
+Var IbexRadioAll
+Var IbexCmdParams
+
+Function .onInit
+  StrCpy $IbexIsAllUsers "0"
+  SetShellVarContext current
+  ${GetParameters} $IbexCmdParams
+  ClearErrors
+  ${GetOptions} $IbexCmdParams "/ALLUSERS" $R0
+  ${IfNot} ${Errors}
+    UserInfo::GetAccountType
+    Pop $R1
+    ${If} $R1 == "Admin"
+      StrCpy $IbexIsAllUsers "1"
+      SetShellVarContext all
+      SetRegView 64
+      ClearErrors
+      ${GetOptions} $IbexCmdParams "/D=" $R2
+      ${If} ${Errors}
+        ReadRegStr $R3 HKLM "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}" "InstallDir"
+        ${If} $R3 != ""
+          StrCpy $INSTDIR $R3
+        ${Else}
+          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCT_SHORT_NAME}"
+        ${EndIf}
+      ${EndIf}
+    ${Else}
+      ExecShell "runas" "$EXEPATH" "$IbexCmdParams"
+      Quit
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function IbexScopeOnChange
+  Pop $0
+  ${NSD_GetState} $IbexRadioAll $0
+  GetDlgItem $1 $HWNDPARENT 1
+  ${If} $0 == ${BST_CHECKED}
+    SendMessage $1 0x160C 0 1 ; BCM_SETSHIELD
+  ${Else}
+    SendMessage $1 0x160C 0 0
+  ${EndIf}
+FunctionEnd
+
+Function IbexScopePageCreate
+  ${If} ${Silent}
+    Abort
+  ${EndIf}
+  ${If} $IbexIsAllUsers == "1"
+    Abort
+  ${EndIf}
+  !insertmacro MUI_HEADER_TEXT "Choose Install Scope" "Select whether to install ${PRODUCT_NAME} for your account only or for all users."
+  nsDialogs::Create 1018
+  Pop $IbexScopeDlg
+  ${If} $IbexScopeDlg == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 18u "Choose who should be able to use ${PRODUCT_NAME}:"
+  Pop $0
+  ${NSD_CreateRadioButton} 8u 24u 95% 14u "Install just for me (recommended)"
+  Pop $IbexRadioUser
+  ${NSD_Check} $IbexRadioUser
+  ${NSD_OnClick} $IbexRadioUser IbexScopeOnChange
+  ${NSD_CreateLabel} 20u 39u 90% 24u "Installs to your user folder with silent automatic updates (no admin prompt)."
+  Pop $0
+  ${NSD_CreateRadioButton} 8u 70u 95% 14u "Install for all users (Program Files)"
+  Pop $IbexRadioAll
+  ${NSD_OnClick} $IbexRadioAll IbexScopeOnChange
+  ${NSD_CreateLabel} 20u 85u 90% 26u "Installs for all Windows accounts in Program Files (requires administrator approval via UAC)."
+  Pop $0
+  GetDlgItem $1 $HWNDPARENT 1
+  SendMessage $1 0x160C 0 0
+  nsDialogs::Show
+FunctionEnd
+
+Function IbexScopePageLeave
+  ${NSD_GetState} $IbexRadioAll $0
+  ${If} $0 == ${BST_CHECKED}
+    UserInfo::GetAccountType
+    Pop $R1
+    ${If} $R1 == "Admin"
+      StrCpy $IbexIsAllUsers "1"
+      SetShellVarContext all
+      SetRegView 64
+      StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCT_SHORT_NAME}"
+    ${Else}
+      ClearErrors
+      ExecShell "runas" "$EXEPATH" "/ALLUSERS $IbexCmdParams"
+      ${If} ${Errors}
+        Abort
+      ${EndIf}
+      Quit
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  StrCpy $IbexIsAllUsers "0"
+  SetShellVarContext current
+  SetRegView 64
+  ReadRegStr $R0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" "InstallLocation"
+  ${If} $R0 != ""
+  ${AndIf} $R0 == $INSTDIR
+    StrCpy $IbexIsAllUsers "1"
+    SetShellVarContext all
+    UserInfo::GetAccountType
+    Pop $R1
+    ${If} $R1 != "Admin"
+      ${GetParameters} $R2
+      ExecShell "runas" "$EXEPATH" "$R2"
+      Quit
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
 
 !macro DEFINE_VIBRATO_LOG PREFIX DEFAULT_DIR DEFAULT_FILE
 Function ${PREFIX}IbexLogInit
@@ -286,39 +406,75 @@ Section "Install"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DevCentr Home"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "DisplayName" "${PRODUCT_NAME}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "DisplayVersion" "${PRODUCT_VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "Publisher" "${PRODUCT_PUBLISHER}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "URLInfoAbout" "https://devcentr.org/devhome"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "DisplayIcon" "$INSTDIR\devhome.ico,0"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "InstallLocation" "$INSTDIR"
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "NoModify" 1
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "NoRepair" 1
-  ; Deep-link URL protocols: devcentr:// (alias vibrato://) -> "$INSTDIR\DevHome.exe" "%1"
-  WriteRegStr HKCU "Software\Classes\devcentr" "" "URL:DevCentr Protocol"
-  WriteRegStr HKCU "Software\Classes\devcentr" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\devcentr\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
-  WriteRegStr HKCU "Software\Classes\vibrato" "" "URL:DevCentr Protocol"
-  WriteRegStr HKCU "Software\Classes\vibrato" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\vibrato\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
-  ; App Paths aliases so Start Menu search and Run match both DevHome and DevCentr.
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe" "" "$INSTDIR\DevHome.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe" "Path" "$INSTDIR"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe" "" "$INSTDIR\DevHome.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe" "Path" "$INSTDIR"
-  WriteRegStr HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
+  ${If} $IbexIsAllUsers == "1"
+    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DevCentr"
+    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\DevCentr Home"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "DisplayName" "${PRODUCT_NAME}"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "DisplayVersion" "${PRODUCT_VERSION}"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "Publisher" "${PRODUCT_PUBLISHER}"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "URLInfoAbout" "https://devcentr.org/devhome"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "UninstallString" '"$INSTDIR\Uninstall.exe"'
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "DisplayIcon" "$INSTDIR\devhome.ico,0"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "InstallLocation" "$INSTDIR"
+    WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "NoModify" 1
+    WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "NoRepair" 1
+    WriteRegStr HKLM "Software\Classes\devcentr" "" "URL:DevCentr Protocol"
+    WriteRegStr HKLM "Software\Classes\devcentr" "URL Protocol" ""
+    WriteRegStr HKLM "Software\Classes\devcentr\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
+    WriteRegStr HKLM "Software\Classes\vibrato" "" "URL:DevCentr Protocol"
+    WriteRegStr HKLM "Software\Classes\vibrato" "URL Protocol" ""
+    WriteRegStr HKLM "Software\Classes\vibrato\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe" "" "$INSTDIR\DevHome.exe"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe" "Path" "$INSTDIR"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe" "" "$INSTDIR\DevHome.exe"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe" "Path" "$INSTDIR"
+    WriteRegStr HKLM "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
+  ${Else}
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "DisplayName" "${PRODUCT_NAME}"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "DisplayVersion" "${PRODUCT_VERSION}"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "Publisher" "${PRODUCT_PUBLISHER}"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "URLInfoAbout" "https://devcentr.org/devhome"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "UninstallString" '"$INSTDIR\Uninstall.exe"'
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "DisplayIcon" "$INSTDIR\devhome.ico,0"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "InstallLocation" "$INSTDIR"
+    WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "NoModify" 1
+    WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
+      "NoRepair" 1
+    ; Deep-link URL protocols: devcentr:// (alias vibrato://) -> "$INSTDIR\DevHome.exe" "%1"
+    WriteRegStr HKCU "Software\Classes\devcentr" "" "URL:DevCentr Protocol"
+    WriteRegStr HKCU "Software\Classes\devcentr" "URL Protocol" ""
+    WriteRegStr HKCU "Software\Classes\devcentr\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
+    WriteRegStr HKCU "Software\Classes\vibrato" "" "URL:DevCentr Protocol"
+    WriteRegStr HKCU "Software\Classes\vibrato" "URL Protocol" ""
+    WriteRegStr HKCU "Software\Classes\vibrato\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
+    ; App Paths aliases so Start Menu search and Run match both DevHome and DevCentr.
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe" "" "$INSTDIR\DevHome.exe"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe" "Path" "$INSTDIR"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe" "" "$INSTDIR\DevHome.exe"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe" "Path" "$INSTDIR"
+    WriteRegStr HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
+  ${EndIf}
   !insertmacro VLOG "INF" "Install complete (exit=0)"
 SectionEnd
 
@@ -347,11 +503,20 @@ Section "Uninstall"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x0000, i 0, i 0)'
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
-  DeleteRegKey HKCU "Software\Classes\devcentr"
-  DeleteRegKey HKCU "Software\Classes\vibrato"
-  DeleteRegKey HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}"
+  ${If} $IbexIsAllUsers == "1"
+    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe"
+    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe"
+    DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
+    DeleteRegKey HKLM "Software\Classes\devcentr"
+    DeleteRegKey HKLM "Software\Classes\vibrato"
+    DeleteRegKey HKLM "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}"
+  ${Else}
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
+    DeleteRegKey HKCU "Software\Classes\devcentr"
+    DeleteRegKey HKCU "Software\Classes\vibrato"
+    DeleteRegKey HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}"
+  ${EndIf}
   !insertmacro VUNLOG "INF" "Uninstall complete (exit=0)"
 SectionEnd

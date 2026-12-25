@@ -79,18 +79,85 @@ string installDir()
     return buildPath(la, "Programs", "DevCentr");
 }
 
-/// True when this executable already runs from the per-user install directory.
+/// All recognized DevHome installation directories (per-user and Program Files machine scope).
+string[] allInstallDirs()
+{
+    string[] dirs;
+    static string normDir(string p) @safe
+    {
+        auto r = p.strip().toLower();
+        while (r.length && (r[$ - 1] == '\\' || r[$ - 1] == '/'))
+            r = r[0 .. $ - 1];
+        return r;
+    }
+    dirs ~= normDir(installDir());
+    version (Windows)
+    {
+        foreach (envName; ["ProgramFiles", "ProgramW6432"])
+        {
+            auto pf = environment.get(envName, "");
+            if (pf.length)
+            {
+                auto d1 = normDir(buildPath(pf, "DevCentr"));
+                auto d2 = normDir(buildPath(pf, "DevHome"));
+                bool dup1 = false, dup2 = false;
+                foreach (e; dirs)
+                {
+                    if (e == d1) dup1 = true;
+                    if (e == d2) dup2 = true;
+                }
+                if (!dup1) dirs ~= d1;
+                if (!dup2) dirs ~= d2;
+            }
+        }
+    }
+    return dirs;
+}
+
+/// True when this executable already runs from a recognized per-user or Program Files install directory.
 bool runningFromInstallDir()
 {
     version (Windows)
     {
         try
-            return dirName(thisExePath()).toLower.strip("\\") == installDir().toLower.strip("\\");
+        {
+            auto cur = dirName(thisExePath()).toLower.strip("\\");
+            foreach (d; allInstallDirs())
+                if (cur == d)
+                    return true;
+            return false;
+        }
         catch (Exception)
             return false;
     }
     else
         return true; // install button is Windows-only
+}
+
+/// Locate a bundled Ibex installer executable alongside the running binary (or in ../dist).
+string findBundledInstaller(string exeDirOverride = "")
+{
+    version (Windows)
+    {
+        try
+        {
+            const base = exeDirOverride.length ? exeDirOverride : dirName(thisExePath());
+            string[] candidates = [
+                buildNormalizedPath(base, "DevHome-windows-x64-setup.exe"),
+                buildNormalizedPath(base, "DevHome-setup.exe"),
+                buildNormalizedPath(base, "setup", "DevHome-windows-x64-setup.exe"),
+                buildNormalizedPath(base, "..", "dist", "DevHome-windows-x64-setup.exe"),
+                buildNormalizedPath(base, "..", "dist", "upload", "DevHome-windows-x64-setup.exe"),
+            ];
+            foreach (c; candidates)
+                if (exists(c) && isFile(c))
+                    return c;
+        }
+        catch (Exception)
+        {
+        }
+    }
+    return "";
 }
 
 /// Files that ship next to DevHome.exe: [installed name, path in a dev checkout relative to app/].
@@ -244,4 +311,22 @@ unittest
     assert(info.wingetId == "DevCentr.DevHome");
     assert(info.updateConfigSource.length > 0);
     assert(info.feedUrls.length > 0);
+
+    auto dirs = allInstallDirs();
+    assert(dirs.length >= 1);
+    version (Windows)
+    {
+        import std.algorithm : canFind;
+        import std.file : rmdirRecurse, tempDir, write;
+        assert(dirs.length >= 2);
+        assert(dirs[0].canFind("devcentr"));
+        auto tmp = buildPath(tempDir(), "devhome-bundled-inst-test");
+        if (exists(tmp)) rmdirRecurse(tmp);
+        mkdirRecurse(tmp);
+        scope (exit) if (exists(tmp)) rmdirRecurse(tmp);
+        assert(findBundledInstaller(tmp) == "");
+        auto fakeSetup = buildPath(tmp, "DevHome-windows-x64-setup.exe");
+        write(fakeSetup, "MZ");
+        assert(findBundledInstaller(tmp) == buildNormalizedPath(fakeSetup));
+    }
 }
