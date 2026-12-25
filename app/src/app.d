@@ -520,6 +520,7 @@ class DevCenterApp
                     reloadCliToolsCatalogAsync(false);
                 });
         }
+        import modules.cli_tools.install_modal : InstallProcessModal;
         import modules.cli_tools.model : CliToolEntry, CliToolInstallMethod;
         CliToolEntry entry;
         CliToolInstallMethod method;
@@ -530,40 +531,18 @@ class DevCenterApp
             uiMessage("Install " ~ spec.title, spec.title ~ " was not found in the active catalog. Try refreshing the catalog under Tools.");
             return;
         }
-        const toolIdCopy = spec.toolId;
-        const toolTitle = spec.title;
-        const toolSubtitle = spec.subtitle;
-        const toolDesc = entry.description.length ? entry.description : toolSubtitle;
-        const cmdText = method.command;
-        const noteText = method.auditNote;
-        const ctxText = method.context;
-        const iconPtr = suiteAppIcon(toolIdCopy);
-        Modal m;
-        m = new FnModal("Install " ~ toolTitle, () @trusted {
-            Widget[] kids = [
-                HStack(
-                    VectorIcon(iconPtr, 56),
-                    VStack(
-                        Label(toolTitle, LabelStyle.title2),
-                        Muted(toolDesc, contentWidth() - 120f),
-                        Badge(ctxText.length ? ctxText : "catalog script", BadgeVariant.outline)
-                    ).spacing(4).flexGrow(1).alignItems(AlignItems.Start)
-                ).spacing(14).alignItems(AlignItems.Center).width(Length.percent(100)),
-                Card(
-                    Label("Install script", LabelStyle.headline),
-                    CodeBlock(cmdText.length ? cmdText : "(no command for this host context)", 220),
-                    noteText.length ? Muted(noteText, contentWidth() - 64f) : Label("", LabelStyle.caption)
-                ),
-                HStack(
-                    PrimaryBtn("Install " ~ toolTitle, () @trusted {
-                        closeModal(m);
-                        cliCatalogPanel.installConfirmed(toolIdCopy);
-                    }, cmdText.length == 0),
-                    Btn("Cancel", () @trusted { closeModal(m); }, ButtonVariant.bordered)
-                ).spacing(8).alignItems(AlignItems.Center)
-            ];
-            return VStack(kids).spacing(14).width(Length.percent(100)).alignItems(AlignItems.Stretch);
-        });
+        auto m = new InstallProcessModal(
+            entry,
+            spec.title,
+            suiteAppIcon(spec.toolId),
+            _cachedCliContextId,
+            cliToolsSettings.preferImmutable,
+            dataRootPath,
+            () @trusted {
+                probeSuiteAppsAsync();
+                reloadCliToolsCatalogAsync(false);
+            }
+        );
         pushModal(m);
     }
 

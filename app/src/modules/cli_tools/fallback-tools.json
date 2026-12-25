@@ -2429,6 +2429,38 @@
           "auditNote": "Download and silently install PkgPublish Windows x64 NSIS installer from GitHub Releases."
         }
       ]
+    },
+    {
+      "id": "devcentr-gent-mail",
+      "name": "Gent Mail",
+      "description": "Agent follow-up inbox and HTML report viewer for DevCentr workflows.",
+      "categories": [
+        "devcentr",
+        "agent"
+      ],
+      "homepage": "https://github.com/dev-centr/gent-mail",
+      "docs": "https://github.com/dev-centr/gent-mail#readme",
+      "verifyCommand": "gent-mail --version",
+      "launchCommand": "gent-mail",
+      "install": [
+        {
+          "context": "windows/winget",
+          "command": [
+            "winget",
+            "install",
+            "--id",
+            "DevCentr.GentMail",
+            "-e"
+          ],
+          "auditNote": "Install Gent Mail via WinGet."
+        },
+        {
+          "context": "windows/pwsh-script",
+          "runtime": "pwsh",
+          "command": "$f=\"$env:TEMP\\GentMail-setup.exe\"; Invoke-WebRequest -Uri 'https://github.com/dev-centr/gent-mail/releases/latest/download/GentMail-windows-x64-setup.exe' -OutFile $f -UseBasicParsing; Start-Process -Wait -FilePath $f -ArgumentList '/S'",
+          "auditNote": "Download and silently install Gent Mail Windows x64 NSIS installer from GitHub Releases."
+        }
+      ]
     }
   ]
 }

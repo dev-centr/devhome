@@ -7,6 +7,8 @@ import modules.cli_tools.model;
 import modules.cli_tools.catalog;
 import modules.cli_tools.context;
 import modules.cli_tools.install_runner;
+import modules.cli_tools.install_modal;
+import ui.modal : pushModal;
 import modules.infra.ui : openUrlInBrowser;
 import std.conv : to;
 import std.algorithm : canFind, sort;
@@ -106,18 +108,22 @@ class CliToolsCatalogPanel
         return false;
     }
 
-    private void install(CliToolEntry tool)
+    private void install(CliToolEntry tool) @trusted
     {
-        auto method = resolveInstallMethod(tool, _contextId, _preferImmutable);
-        if (method.command.length == 0)
-        {
-            uiMessage("Install " ~ tool.name, "No install method for this host context.");
-            return;
-        }
-        if (!uiConfirm("Install " ~ tool.name, "Run this command?\n\n" ~ method.command
-                ~ (method.auditNote.length ? "\n\n" ~ method.auditNote : "")))
-            return;
-        runInstallTask(tool, method);
+        auto m = new InstallProcessModal(
+            tool,
+            tool.name,
+            null,
+            _contextId,
+            _preferImmutable,
+            _dataRoot,
+            () @trusted {
+                probe();
+                if (_onChange !is null)
+                    _onChange();
+            }
+        );
+        pushModal(m);
     }
 
     private void runInstallTask(CliToolEntry tool, CliToolInstallMethod method)
