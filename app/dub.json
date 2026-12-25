@@ -14,10 +14,10 @@
             "repository": "git+https://github.com/dev-centr/app-essentials.git",
             "version": "ea359818b357652d000018c0b19161c1534e892d"
         },
-        "dui": "~>0.5.0",
+        "dui": "~>0.7.0",
         "devcentr-ui": {
             "repository": "git+https://github.com/dev-centr/devcentr-ui.git",
-            "version": "4ea2a331a0f59ba0416d9a35624ca1a58b95220f"
+            "version": "72ce77a8183deeed48491d9d3923020ece4069c7"
         },
         "pluralize": {
             "repository": "git+https://github.com/dlang-supplemental/pluralize.git",
@@ -30,7 +30,7 @@
         },
         "configui-binders:configui-dui": {
             "repository": "git+https://github.com/dev-centr/configui-binders.git",
-            "version": "eef7e9fa10786e47ed73b63fbff6d0822ae249f7"
+            "version": "4a597857002d9a6643f82fb08e77fd0ff5feb86d"
         },
         "script-runtime-d": {
             "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",

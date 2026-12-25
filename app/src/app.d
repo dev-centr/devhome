@@ -303,7 +303,8 @@ class DevCenterApp
         themeSync = new ThemeSyncClient("devhome", defOv,
             (ThemeTokens nextTokens, bool dark, long) @trusted {
                 isDark = dark;
-                app.theme.setTokens(nextTokens, 0f);
+                app.theme.setTokens(nextTokens, dark ? ThemeMode.dark : ThemeMode.light, 0f);
+                app.dew.windowBackground = nextTokens.colors.windowBackground;
                 themePref = themeSync.store.global.mode == ThemeSyncMode.system ? "system"
                     : (themeSync.store.global.mode == ThemeSyncMode.dark ? "dark" : "light");
                 version (Windows)
@@ -3263,7 +3264,8 @@ private int runApp(string[] args)
         dc.themePref = dc.themeSync.store.global.mode == ThemeSyncMode.system ? "system"
             : (dc.themeSync.store.global.mode == ThemeSyncMode.dark ? "dark" : "light");
         dc.darkOverride = (dc.themePref != "system");
-        dc.app.theme.setTokens(initToks, 0f);
+        dc.app.theme.setTokens(initToks, dc.isDark ? ThemeMode.dark : ThemeMode.light, 0f);
+        dc.app.dew.windowBackground = initToks.colors.windowBackground;
         dc.host.syncWindowBackground(initToks.colors.windowBackground);
         dc.host.onTick = () { dc.tick(); };
         dc.host.onCustomMessage = (uint msg) @trusted {
