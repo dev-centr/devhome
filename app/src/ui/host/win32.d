@@ -150,7 +150,7 @@ extern (Windows) nothrow @nogc
     BOOL RedrawWindow(HWND, const(RECT)*, HRGN, UINT);
 }
 
-/// Process-wide Win32 named-mutex guard enforcing a single DevCentr Vibrato main instance.
+/// Process-wide Win32 named-mutex guard enforcing a single DevHome main instance.
 struct SingleInstanceGuard
 {
     HANDLE handle;

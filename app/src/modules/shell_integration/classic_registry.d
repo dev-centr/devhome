@@ -17,7 +17,7 @@ private string cascadeRoot(string classKey)
     return `HKCU\Software\Classes\` ~ classKey ~ `\shell\DevCentrHome`;
 }
 
-/// Classic cascading DevCentr Home menu (Win10 / Show more options).
+/// Classic cascading DevHome menu (Win10 / Show more options).
 string installClassicExplorerMenu()
 {
     auto exe = thisExePath();
@@ -35,7 +35,7 @@ string installClassicExplorerMenu()
                 errors ~= cmd ~ " → " ~ r.output;
         }
 
-        run(`reg add "` ~ root ~ `" /v MUIVerb /d "DevCentr Home" /f`);
+        run(`reg add "` ~ root ~ `" /v MUIVerb /d "DevHome" /f`);
         run(`reg add "` ~ root ~ `" /v SubCommands /d "" /f`);
         run(`reg add "` ~ root ~ `" /v Icon /d "` ~ regQuote(exe) ~ `" /f`);
 
@@ -65,7 +65,7 @@ string installClassicExplorerMenu()
             ~ `\" --mode=inplace-path --path=` ~ pathArg ~ `" /f`);
 
         auto op = root ~ `\shell\06open`;
-        run(`reg add "` ~ op ~ `" /ve /d "Open folder in DevCentr Home" /f`);
+        run(`reg add "` ~ op ~ `" /ve /d "Open folder in DevHome" /f`);
         run(`reg add "` ~ op ~ `\command" /ve /d "\"` ~ regQuote(exe)
             ~ `\" --mode=open --path=` ~ pathArg ~ `" /f`);
     }

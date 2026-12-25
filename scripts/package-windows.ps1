@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-  Stage DevCentr Home Windows payload, emit update-config.kdl, then build setup.exe, portable zip, optional MSI, SHA256SUMS, and canonical latest.json.
+  Stage DevHome Windows payload, emit update-config.kdl, then build setup.exe, portable zip, optional MSI, SHA256SUMS, and canonical latest.json.
 #>
 param(
     [string]$Version = "",
@@ -47,7 +47,7 @@ function Emit-UpdateConfigFromInstallerKdl([string]$repoRoot, [string]$outPath, 
     Require-File $kdlPath "installer.kdl"
     $text = [System.IO.File]::ReadAllText($kdlPath, $utf8NoBom)
     $appId = "org.devcentr.DevHome"
-    $appName = "DevCentr Home"
+    $appName = "DevHome"
     $channel = "stable"
     $repo = ""
     $wingetId = ""
@@ -279,7 +279,7 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
     $helpersdUnix = Slant ((Join-Path $payload "helpersd.exe"))
     $spec = @"
 {
-  "name": "DevCentr Home",
+  "name": "DevHome",
   "manufacturer": "DevCentr",
   "productVersion": "$msiVersion",
   "productCode": "{C0DD4421-D590-471A-B708-0BCA094867CA}",
@@ -305,7 +305,7 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
   "features": [
     {
       "id": "Complete",
-      "title": "DevCentr Home",
+      "title": "DevHome",
       "description": "Development Orchestration Suite",
       "level": 1,
       "componentIds": ["MainComponent"]

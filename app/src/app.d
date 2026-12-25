@@ -632,7 +632,7 @@ class DevCenterApp
                 if (s.updateStatus == "error")
                     uiMessage("Check for Updates", s.statusMessage.length ? s.statusMessage : err);
                 else if (s.updateStatus == "up_to_date")
-                    uiMessage("Check for Updates", "DevCentr Home v" ~ s.currentVersion ~ " is the latest release.");
+                    uiMessage("Check for Updates", "DevHome v" ~ s.currentVersion ~ " is the latest release.");
                 else if (s.updateStatus == "update_available" || s.updateStatus == "managed_externally")
                     promptAndApplyUpdate();
             }
@@ -654,7 +654,7 @@ class DevCenterApp
         if (snap.updateStatus == "managed_externally")
         {
             if (snap.managedCommand.length && uiConfirm("Update available",
-                    "DevCentr Home v" ~ snap.latestVersion ~ " is available (running v"
+                    "DevHome v" ~ snap.latestVersion ~ " is available (running v"
                     ~ snap.currentVersion ~ ").\n\nManaged by " ~ snap.installChannel
                     ~ ". Run upgrade command now?\n" ~ snap.managedCommand))
             {
@@ -668,13 +668,13 @@ class DevCenterApp
         if (!snap.canApply)
         {
             if (snap.releaseNotesUrl.length && uiConfirm("Update available",
-                    "DevCentr Home v" ~ snap.latestVersion ~ " is available. Open the release page?"))
+                    "DevHome v" ~ snap.latestVersion ~ " is available. Open the release page?"))
                 openUrlInBrowser(snap.releaseNotesUrl);
             return;
         }
         if (!uiConfirm("Update available",
-                "DevCentr Home v" ~ snap.latestVersion ~ " is available (running v"
-                ~ snap.currentVersion ~ ").\n\nDownload, verify SHA-256, and run the installer now?\nDevCentr Home will quit so the installer can replace its files."))
+                "DevHome v" ~ snap.latestVersion ~ " is available (running v"
+                ~ snap.currentVersion ~ ").\n\nDownload, verify SHA-256, and run the installer now?\nDevHome will quit so the installer can replace its files."))
             return;
         installUpdateAsync();
     }
@@ -696,7 +696,7 @@ class DevCenterApp
     {
         initEssentials();
         auto snap = essentials.snapshot();
-        string body = "DevCentr Home v" ~ snap.currentVersion
+        string body = "DevHome v" ~ snap.currentVersion
             ~ "\nChannel: " ~ snap.installChannel
             ~ "\nPolicy: " ~ snap.updatePolicy
             ~ "\nUpdate status: " ~ snap.statusMessage
@@ -704,7 +704,7 @@ class DevCenterApp
             ~ "\n\nDocs: https://docs.devcentr.org"
             ~ "\nReleases: " ~ releasesPageUrl
             ~ "\nLog: " ~ snap.logFilePath;
-        uiMessage("About DevCentr Home", body);
+        uiMessage("About DevHome", body);
     }
 
     void openHelp()
@@ -810,7 +810,7 @@ class DevCenterApp
                     applyWindowIconFromIco(host.hwnd, icoPath);
                 if (settingsWin !is null && settingsWin.host !is null && settingsWin.host.hwnd !is null)
                     applyWindowIconFromIco(settingsWin.host.hwnd, icoPath);
-                updateStartMenuShortcutIcons(["DevCentr Home.lnk"], icoPath);
+                updateStartMenuShortcutIcons(["DevHome.lnk", "DevCentr.lnk", "DevCentr Home.lnk"], icoPath);
             }
         }
         rebuildAllWindows();
@@ -858,7 +858,7 @@ class DevCenterApp
             }
             registerAppConfig(AppConfigEntry(
                 "org.devcentr.devhome",
-                "DevCentr Home",
+                "DevHome",
                 "Workspace orchestration suite settings (ui-settings.json)",
                 settingsPath,
                 schemaPath,
@@ -1376,21 +1376,21 @@ class DevCenterApp
 
     void installSelfInteractive()
     {
-        if (!uiConfirm("Install DevCentr Home", "Install DevCentr Home for this user?\n\nFiles are copied to:\n"
+        if (!uiConfirm("Install DevHome", "Install DevHome for this user?\n\nFiles are copied to:\n"
                 ~ installDir() ~ "\n\nand a Start Menu shortcut is added."))
             return;
         string err, exe;
         runAsync("install-self", () { exe = installSelf(err); }, (string e) {
             if (!exe.length)
             {
-                uiMessage("Install DevCentr Home", "Install failed: " ~ (err.length ? err : e));
+                uiMessage("Install DevHome", "Install failed: " ~ (err.length ? err : e));
                 return;
             }
             installed = true;
-            auto msg = "DevCentr Home is installed at:\n" ~ exe;
+            auto msg = "DevHome is installed at:\n" ~ exe;
             if (err.length)
                 msg ~= "\n\nNote: " ~ err;
-            if (uiConfirm("Install DevCentr Home", msg ~ "\n\nLaunch the installed copy now?"))
+            if (uiConfirm("Install DevHome", msg ~ "\n\nLaunch the installed copy now?"))
                 launchDetached([exe], dirName(exe));
         });
     }
@@ -1637,7 +1637,7 @@ class DevCenterApp
             logError("UI build failed: " ~ e.msg ~ "\n" ~ e.info.toString());
             beginKitBuild(app.theme.current, uiViewportWidth() - modalHorizontalInsetPx);
             return VStack(
-                Label("DevCentr Home hit an error while drawing this screen.", LabelStyle.title2),
+                Label("DevHome hit an error while drawing this screen.", LabelStyle.title2),
                 Muted(e.msg),
                 Muted("Details are in " ~ currentLogPath()),
                 Row(PrimaryBtn("Go to Overview", () @trusted { page = Page.home; uiRebuild(); }))
@@ -1746,7 +1746,7 @@ class DevCenterApp
         const bool hasUpdate = snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally";
         if (!settingsDocked && hasUpdate)
             main ~= hintSurface(HStack(
-                Label("DevCentr Home v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
+                Label("DevHome v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
                 Spacer(),
                 PrimaryBtn("Update…", () @trusted { promptAndApplyUpdate(); }),
                 Btn("Release notes", () @trusted {
@@ -1825,7 +1825,7 @@ class DevCenterApp
             }, sidebarCollapsed ? ButtonVariant.bordered : ButtonVariant.plain, false, 28, 16)
                 .focusKey("top:sidebar-toggle"),
             VectorIcon(devHomeBrandIconPtr(), 20),
-            Label(vw < 780f ? "DevCentr" : "DevCentr Home", LabelStyle.title3),
+            Label("DevHome", LabelStyle.title3),
         ];
         Widget[] rightKids;
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
@@ -1834,7 +1834,7 @@ class DevCenterApp
         version (Windows)
         {
             if (!installed)
-                rightKids ~= StyledButton(vw < 820f ? "Install" : "Install DevCentr Home", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
+                rightKids ~= StyledButton(vw < 820f ? "Install" : "Install DevHome", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
         }
         if (vw >= 980f)
             rightKids ~= Btn("Help", () @trusted { openHelp(); }, ButtonVariant.plain);
@@ -1954,7 +1954,7 @@ class DevCenterApp
         const float zoomW = showZoom ? linkW(zoomText) + rightGap : 0f;
 
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
-        const string rightFull = snap.statusMessage.length ? snap.statusMessage : ("DevCentr Home v" ~ vibratoVersion);
+        const string rightFull = snap.statusMessage.length ? snap.statusMessage : ("DevHome v" ~ vibratoVersion);
         const string rightShort = "v" ~ vibratoVersion;
 
         const float crLabelW = linkW(crLabel);
@@ -2345,7 +2345,7 @@ class DevCenterApp
         const size_t cols = max(cast(size_t) 1, cast(size_t)((w + gap) / (tileSize + gap)));
         const float tileH = tileSize;
 
-        // Primary band: built-in DevCentr Home areas + already-installed standalone DevCentr apps.
+        // Primary band: built-in DevHome areas + already-installed standalone DevCentr apps.
         // Note: "Projects" lives once as the unified standalone app in `devCentrSuiteApps` (no duplicate "Project Browser").
         Widget[] primaryTiles = [
             homeSquareTile(pageFeatureIcon(Page.tools), "Tools", "Suite & helpers",
@@ -2389,7 +2389,7 @@ class DevCenterApp
         }
 
         Widget[] sections = [
-            PageHeader("DevCentr Home", "Select an area or launch an app."),
+            PageHeader("DevHome", "Select an area or launch an app."),
             tileGrid(primaryTiles, cols, gap, tileSize, tileH),
         ];
         if (availableTiles.length)
@@ -3060,7 +3060,7 @@ private void reportFatal(string what, string detail) nothrow
             import std.utf : toUTF16z;
 
             auto msg = what ~ "\n\n" ~ detail ~ "\n\nLog: " ~ currentLogPath();
-            MessageBoxW(null, msg.toUTF16z, "DevCentr Home"w.ptr, MB_OK | MB_ICONERROR);
+            MessageBoxW(null, msg.toUTF16z, "DevHome"w.ptr, MB_OK | MB_ICONERROR);
         }
         catch (Exception)
         {
@@ -3087,7 +3087,7 @@ int main(string[] args)
     {
         // Logging is best-effort; keep going.
     }
-    logInfo("DevCentr Home " ~ vibratoVersion ~ " starting: " ~ to!string(args));
+    logInfo("DevHome " ~ vibratoVersion ~ " starting: " ~ to!string(args));
     version (Windows)
     {
         // Let devcentr:// deep links (e.g. from Pathman GUI) reach this install.
@@ -3128,7 +3128,7 @@ int main(string[] args)
             }
             return 1;
         }
-        reportFatal("DevCentr Home failed to start", t.msg ~ "\n" ~ t.info.toString());
+        reportFatal("DevHome failed to start", t.msg ~ "\n" ~ t.info.toString());
         return 1;
     }
 }
@@ -3178,7 +3178,7 @@ private int runApp(string[] args)
     {
         import std.stdio : writeln;
 
-        writeln("DevCentr Home ", vibratoVersion);
+        writeln("DevHome ", vibratoVersion);
         return 0;
     }
     if (args.canFind("--self-test"))
@@ -3220,7 +3220,7 @@ private int runApp(string[] args)
             singleGuard = acquireVibratoSingleInstance(launchPayload);
             if (singleGuard.alreadyRunning)
             {
-                logInfo("DevCentr Home is already running; activated existing window.");
+                logInfo("DevHome is already running; activated existing window.");
                 return 0;
             }
         }
@@ -3333,10 +3333,10 @@ private int runApp(string[] args)
             if (dc.fontBrowserWin !is null)
                 dc.fontBrowserWin.close();
         };
-        const title = specialized ? specializedModeTitle(la) : "DevCentr Home";
+        const title = specialized ? specializedModeTitle(la) : "DevHome";
         if (!dc.host.create(title, specialized ? 760 : 1280, specialized ? 620 : 820, WindowChromeMode.rimless))
         {
-            reportFatal("DevCentr Home could not create its window", "See the log for the Win32 error.");
+            reportFatal("DevHome could not create its window", "See the log for the Win32 error.");
             return 1;
         }
         dc.host.themeChanged(dc.isDark);
@@ -3365,11 +3365,11 @@ private int runApp(string[] args)
                     auto bridge = makeVibratoProbeBridge(dc, true);
                     dc.probeHost = new VibratoProbeHost(bridge.makeService());
                     const bound = dc.probeHost.start(probeUri);
-                    logInfo("DevCentr Home UI probe listening on " ~ bound);
+                    logInfo("DevHome UI probe listening on " ~ bound);
                 }
                 catch (Exception ex)
                 {
-                    logWarning("Failed to start DevCentr Home UI probe on " ~ probeUri ~ ": " ~ ex.msg);
+                    logWarning("Failed to start DevHome UI probe on " ~ probeUri ~ ": " ~ ex.msg);
                 }
             }
             else
@@ -3683,7 +3683,7 @@ private int benchmarkCli(DevCenterApp dc) @trusted
     {
         auto winHost = new Win32Host(&dc.app);
         setUiHost(winHost);
-        if (winHost.create("DevCentr Home Bench", 1280, 820, WindowChromeMode.rimless))
+        if (winHost.create("DevHome Bench", 1280, 820, WindowChromeMode.rimless))
         {
             dc.app.scrollbars.smoothWheelEnabled = false;
             dc.app.dew.resize(1280, 820);
@@ -3822,7 +3822,7 @@ private int selfTest(DevCenterApp dc)
             writeln("      (", uiPendingTasks(), " background task(s) still running)");
     }
 
-    writeln("DevCentr Home ", vibratoVersion, " self-test (headless, 1280x820)");
+    writeln("DevHome ", vibratoVersion, " self-test (headless, 1280x820)");
     foreach (p; 0 .. pageLabels.length)
     {
         dc.showPage(p);
@@ -4324,7 +4324,7 @@ private VibratoProbeBridge* makeVibratoProbeBridge(DevCenterApp dc, bool marshal
 {
     auto bridge = new VibratoProbeBridge();
     bridge.app = &dc.app;
-    bridge.appTitle = "DevCentr Home";
+    bridge.appTitle = "DevHome";
     bridge.appVersion = vibratoVersion;
     bridge.marshalToUiThread = marshalToUiThread;
     bridge.getThemeMode = () @safe => dc.isDark ? "dark" : "light";
@@ -4386,7 +4386,7 @@ private void runProbeRegressionChecks() @trusted
 
     ProbePingResponse pingResp;
     assert(client.ping(pingResp).isOk);
-    assert(pingResp.appTitle == "DevCentr Home");
+    assert(pingResp.appTitle == "DevHome");
     static if (uiTestProbeEnabled)
         assert(pingResp.testProbeEnabled);
 
@@ -4439,8 +4439,8 @@ private void runProbeRegressionChecks() @trusted
             auto pipeClient = new UiProbeClient(tr);
             ProbePingResponse pp;
             auto ppRes = pipeClient.ping(pp);
-            assert(ppRes.isOk, "DevCentr Home pipe ping failed: " ~ ppRes.message);
-            assert(pp.appTitle == "DevCentr Home");
+            assert(ppRes.isOk, "DevHome pipe ping failed: " ~ ppRes.message);
+            assert(pp.appTitle == "DevHome");
         }
     }
 }

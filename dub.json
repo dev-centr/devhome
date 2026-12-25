@@ -1,6 +1,6 @@
 {
 	"name": "devcentr-devhome",
-	"description": "DevCentr Home monorepo root - builds the app under app/",
+	"description": "DevHome monorepo root - builds the app under app/",
 	"targetType": "none",
 	"dependencies": {
 		"devhome": { "path": "app" }

@@ -1,4 +1,4 @@
-/// Full-color rounded-square app-tile icons for DevCentr Home and sibling apps.
+/// Full-color rounded-square app-tile icons for DevHome and sibling apps.
 /// Every glyph uses `IconColorSlot.custom` so icons render in full color consistently
 /// across Win32 ClearType GDI, Vello GPU, and headless SoftwareBackend.
 module ui.app_icons;
@@ -9,7 +9,7 @@ import dew.display_list : ColorRgba;
 private enum tileDark = ColorRgba(0x16, 0x1B, 0x26, 255);
 private enum rimDark = ColorRgba(0x2B, 0x33, 0x45, 255);
 
-/// DevCentr Home: Orbital Core — bold open C-orbit, satellite node, and 45° diamond hub.
+/// DevHome: Orbital Core — bold open C-orbit, satellite node, and 45° diamond hub.
 static immutable IconGlyph appIconDevHome = IconGlyph("devhome-app", 128f, [
     IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0B, 0x16, 0x1C, 255), [
         IconPrim.rect(0f, 0f, 128f, 128f, 28f),
@@ -88,7 +88,7 @@ static immutable IconGlyph appIconProjects = IconGlyph("projects-app", 128f, [
     ]),
 ]);
 
-/// DevCentr Vibrato: slate tile with crisp off-white sine wave.
+/// Vibrato: slate tile with crisp off-white sine wave.
 static immutable IconGlyph appIconVibrato = IconGlyph("vibrato-app", 128f, [
     IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x16, 0x20, 0x32, 255), [
         IconPrim.rect(0f, 0f, 128f, 128f, 28f),
@@ -384,7 +384,7 @@ static immutable IconGlyph appIconSettings = IconGlyph("settings-app", 128f, [
     ]),
 ]);
 
-/// Archived DevCentr Home mark (indigo/amber gable) kept for the Icon & Brand Archive card.
+/// Archived DevHome mark (indigo/amber gable) kept for the Icon & Brand Archive card.
 static immutable IconGlyph appIconDevHomeLegacy = IconGlyph("devhome-legacy-app", 128f, [
     IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x16, 0x1B, 0x26, 255), [
         IconPrim.rect(0f, 0f, 128f, 128f, 28f),

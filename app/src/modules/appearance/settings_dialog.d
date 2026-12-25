@@ -115,7 +115,7 @@ private final class AppearanceModal : Modal
         if (ligatures)
         {
             k ~= CodeBlock(FONT_PREVIEW_LIGATURES);
-            k ~= Muted("The DevCentr Home renderer does not enable OpenType ligatures — characters render separately. Terminal and editor ligatures follow OS/editor settings.");
+            k ~= Muted("The DevHome renderer does not enable OpenType ligatures — characters render separately. Terminal and editor ligatures follow OS/editor settings.");
         }
         k ~= Row(Btn(installing ? "Installing…" : "Install selected font", () @trusted { installFont(); },
             ButtonVariant.secondary, installing || !scriptbook || installHint.length > 0));
@@ -129,7 +129,7 @@ private final class AppearanceModal : Modal
         k ~= Muted("When unchecked, Refresh fills the command preview so you can learn the shell-specific recipe. Prefer FreeCLI env-refresh when installed.");
         k ~= Separator();
         k ~= Label("File manager menu", LabelStyle.headline);
-        k ~= Muted("DevCentr Home on folders: New File…, New Project…, New Installer…, New Installer CI pipeline…, Install in-place PATH, Open. Win11 prefers the modern menu; classic or Linux adapters when needed.");
+        k ~= Muted("DevHome on folders: New File…, New Project…, New Installer…, New Installer CI pipeline…, Install in-place PATH, Open. Win11 prefers the modern menu; classic or Linux adapters when needed.");
         k ~= Label(explorerStatus, LabelStyle.tertiary);
         k ~= Actions(Act("Install file-manager menu", () @trusted { explorerAction(true); }),
             Act("Remove", () @trusted { explorerAction(false); }));

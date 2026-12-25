@@ -42,7 +42,7 @@ struct AppearanceSettings
     string vectorSmoothing = "os-default";
     /// Selected app icon id (`current` | `legacy`).
     string appIconId = "current";
-    /// Check for updates automatically when DevCentr Home launches.
+    /// Check for updates automatically when DevHome launches.
     bool autoCheckUpdates = true;
     /// Auto-open What's new once on the next launch after upgrading.
     bool showWhatsNewAfterUpdate = true;

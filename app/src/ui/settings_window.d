@@ -1,5 +1,5 @@
 /**
- * Separate Settings window for DevCentr Vibrato with:
+ * Separate Settings window for DevHome with:
  * - Left topic panel (7 categorized topics)
  * - Global search filter pinned in the left panel (cross-topic results + match counts)
  * - Per-subpage search filter inside every topic sub-page
@@ -85,7 +85,7 @@ static immutable SettingsTopicMeta[settingsTopicCount] settingsTopics = [
         "Application version, update feeds, probe logs, debug bundle, and log files.",
         "Find Updates & Diagnostics settings…"),
     SettingsTopicMeta(SettingsTopic.whatsNew, "What's new",
-        "Recent highlights and release notes for DevCentr Home.",
+        "Recent highlights and release notes for DevHome.",
         "Find release highlights…"),
 ];
 
@@ -172,11 +172,11 @@ static immutable SettingsEntryMeta[] settingsCatalogMeta = [
         "terminal shell nushell powershell cmd bash zsh fish env refresh autorun"),
     SettingsEntryMeta("system.file_manager", SettingsTopic.system,
         "File Manager Integration",
-        "Add or remove DevCentr Home folder context-menu entries in Explorer.",
+        "Add or remove DevHome folder context-menu entries in Explorer.",
         "explorer file manager context menu shell integration windows install remove"),
     SettingsEntryMeta("system.install", SettingsTopic.system,
         "Desktop Installation",
-        "Install DevCentr Home for the current user under %LOCALAPPDATA%\\Programs\\DevCentr.",
+        "Install DevHome for the current user under %LOCALAPPDATA%\\Programs\\DevCentr.",
         "install desktop shortcut start menu localappdata per-user portable direct"),
     SettingsEntryMeta("system.app_router", SettingsTopic.system,
         "App Router",
@@ -640,7 +640,7 @@ final class SettingsWindowController
         };
         // Fast GDI backend (allowGpu = false) avoids cold Vello/wgpu spin-up so Settings opens in <10ms.
         _cachedOwnerHwnd = ownerHwnd;
-        if (host.create("DevCentr Home — Settings", 1040, 720, WindowChromeMode.rimless,
+        if (host.create("DevHome — Settings", 1040, 720, WindowChromeMode.rimless,
                 "DevCentrVibratoSettingsWindow", cast(HWND) ownerHwnd, false))
         {
             if (bindings.getIsDark !is null)
@@ -836,7 +836,7 @@ final class SettingsWindowController
         Widget[] leftKids = [
             VectorIcon(lucideSettings(), 16),
             Label("Settings", LabelStyle.title3).margin(0),
-            Badge("DevCentr Home", BadgeVariant.outline),
+            Badge("DevHome", BadgeVariant.outline),
         ];
         Widget[] rightKids = [
             IconLabelButton(uniConfigIconPtr(), "Open in UniConfig", () @trusted {
@@ -1283,7 +1283,7 @@ final class SettingsWindowController
                 const string activeIconId = bindings.getAppIconId !is null && bindings.getAppIconId().length
                     ? bindings.getAppIconId() : "current";
                 AppIconChoice[2] choices = [
-                    AppIconChoice("current", "Current (Teal & White)", "Modern DevCentr Home brand mark.", "v0.5+", devHomeBrandIconPtr(), "assets/icons/devhome.ico"),
+                    AppIconChoice("current", "Current (Teal & White)", "Modern DevHome brand mark.", "v0.5+", devHomeBrandIconPtr(), "assets/icons/devhome.ico"),
                     AppIconChoice("legacy", "Archived Gable", "Original indigo/amber gable mark.", "history/", &appIconDevHomeLegacy, "assets/icons/history/devhome.ico"),
                 ];
                 return settingAnchor(deepLink, "appearance.icons", Card(
@@ -1319,7 +1319,7 @@ final class SettingsWindowController
                     ).spacing(6).width(Length.percent(100)).alignItems(AlignItems.Start);
                 return settingAnchor(deepLink, "appearance.fonts", Card(
                     fontHeader,
-                    Muted("Select the primary monospace font used in DevCentr Home terminals and code previews.", w),
+                    Muted("Select the primary monospace font used in DevHome terminals and code previews.", w),
                     RadioGroup(cast(const(char)[][]) fontLabels, fontIndex),
                     !checked
                         ? Muted("Checking installed fonts…", w)
@@ -1358,7 +1358,7 @@ final class SettingsWindowController
                 const status = bindings.getExplorerStatus !is null ? bindings.getExplorerStatus() : "Status: unknown";
                 return settingAnchor(deepLink, "system.file_manager", Card(
                     SectionHeader("File Manager Integration"),
-                    Muted("Adds DevCentr Home folder context-menu entries (New File, New Project, New Installer, Open).", w),
+                    Muted("Adds DevHome folder context-menu entries (New File, New Project, New Installer, Open).", w),
                     Label(status, LabelStyle.tertiary),
                     Actions(
                         Act("Install File-Manager Menu", () @trusted {
@@ -1452,7 +1452,7 @@ final class SettingsWindowController
                         : "Running outside the per-user install folder. Install to receive direct in-app updates and a Start Menu shortcut.", w),
                     isInst
                         ? Muted("Use Updates & Diagnostics to check for and apply newer releases.", w)
-                        : Row(PrimaryBtn("Install DevCentr Home", () @trusted {
+                        : Row(PrimaryBtn("Install DevHome", () @trusted {
                             if (bindings.onInstallSelf !is null) bindings.onInstallSelf();
                         }))
                 ));
@@ -1483,7 +1483,7 @@ final class SettingsWindowController
                 snap = ess.snapshot();
         }
         UpdatesDiagnosticsModel m;
-        m.appName = snap.appName.length ? snap.appName : "DevCentr Home";
+        m.appName = snap.appName.length ? snap.appName : "DevHome";
         m.currentVersion = snap.currentVersion.length ? snap.currentVersion : "0.0.0";
         m.buildId = snap.buildId;
         m.installChannel = snap.installChannel;
@@ -1647,7 +1647,7 @@ final class SettingsWindowController
                 VStack(
                     HStack(
                         VectorIcon(devHomeBrandIconPtr(), 20),
-                        Label("DevCentr Home " ~ rel.version_, LabelStyle.caption)
+                        Label("DevHome " ~ rel.version_, LabelStyle.caption)
                     ).spacing(8).alignItems(AlignItems.Center),
                     Label("What's new in " ~ rel.version_, LabelStyle.title2),
                     Para(rel.summary, LabelStyle.secondary, w > 60f ? w : 180f)

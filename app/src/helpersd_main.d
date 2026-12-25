@@ -73,7 +73,7 @@ int main(string[] args)
 
 private void printUsage()
 {
-    writeln("helpersd — DevCentr Home Shared Helper Monitor Daemon & Probe Delegate");
+    writeln("helpersd — DevHome Shared Helper Monitor Daemon & Probe Delegate");
     writeln("Usage:");
     writeln("  helpersd check [--json] [--notify]            Run live sweep (Conditions + Helpers), update live-status.json");
     writeln("  helpersd check-compat <helper-id> [--json]    Run decoupled Tier-2 compatibility probe for a Helper");
@@ -135,7 +135,7 @@ private int cmdCheck(string[] args, string devcentrExe)
         return 0;
     }
 
-    writefln("DevCentr Home Monitor Sweep (OS %s | %d condition alert(s), %d helper alert(s))",
+    writefln("DevHome Monitor Sweep (OS %s | %d condition alert(s), %d helper alert(s))",
         currentOsBuildSignature(), countAttentionConditions(conditions), countAttentionHelpers(entries));
 
     if (conditions.length > 0)
@@ -323,7 +323,7 @@ private int cmdNotifyState(string devcentrExe)
     string state = queryUserNotificationStateName(ok);
     writefln("OS Build Signature      : %s", currentOsBuildSignature());
     writefln("User Notification State : %s (safe to notify now: %s)", state, ok ? "YES" : "DEFER — fullscreen/busy");
-    writefln("DevCentr Home Deep-Link : \"%s\" --mode=helpers", devcentrExe);
+    writefln("DevHome Deep-Link : \"%s\" --mode=helpers", devcentrExe);
     writefln("Live Snapshot Path      : %s", liveStatusFilePath());
     writefln("Case Reviewer Log       : %s", compatLogFilePath());
     return 0;

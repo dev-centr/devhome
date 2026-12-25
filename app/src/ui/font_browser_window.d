@@ -1,8 +1,8 @@
 /**
- * Separate Font Browser & Comparison window for DevCentr Home.
+ * Separate Font Browser & Comparison window for DevHome.
  *
  * Uses a distinct Win32 window class (`DevCentrVibratoFontBrowserWindow`) with
- * `postQuitOnDestroy = false` so closing it never terminates DevCentr Home, isolates
+ * `postQuitOnDestroy = false` so closing it never terminates DevHome, isolates
  * scroll/layout state via its own `KitState`, and stays synced to main window
  * theme, zoom, render policy, and active `selectedRepoPath`.
  */
@@ -162,7 +162,7 @@ class FontBrowserWindowController
                 }
                 return false;
             };
-            if (host.create("DevCentr Home — Font Browser", 1040, 760, WindowChromeMode.rimless,
+            if (host.create("DevHome — Font Browser", 1040, 760, WindowChromeMode.rimless,
                     "DevCentrVibratoFontBrowserWindow", cast(HWND) ownerHwnd, true))
             {
                 if (bindings.getIsDark !is null)
@@ -207,7 +207,7 @@ class FontBrowserWindowController
         Widget[] leftKids = [
             VectorIcon(lucideType(), 16),
             Label("Font Browser", LabelStyle.title3),
-            Badge("DevCentr Home", BadgeVariant.outline),
+            Badge("DevHome", BadgeVariant.outline),
         ];
         if (proj.length)
             leftKids ~= Badge("Project: " ~ baseName(proj), BadgeVariant.accent);

@@ -207,7 +207,7 @@ RouterApp[] discoverRouterApps(string entityType, string sourceApp)
     }
 
     const AppSpec[] catalog = [
-        AppSpec("devhome", "DevCentr Home", ["project", "folder"],
+        AppSpec("devhome", "DevHome", ["project", "folder"],
             [selfDir.length ? buildPath(selfDir, "DevHome.exe") : "",
              localAppData.length ? buildPath(localAppData, "Programs", "DevCentr", "DevHome.exe") : ""],
             ["DevHome.exe", "devhome.exe"], true),

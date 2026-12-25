@@ -1,4 +1,4 @@
-/// In-app localized README viewer modal for DevCentr Home's fallback Project Browser.
+/// In-app localized README viewer modal for DevHome's fallback Project Browser.
 module modules.repo_tools.readme_viewer_modal;
 
 import std.file : readText;

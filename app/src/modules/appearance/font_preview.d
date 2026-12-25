@@ -256,7 +256,7 @@ class FontPreviewPanel
                 hasProject
                     ? Alert("Active project: " ~ baseName(projPath),
                         "Install to Project is enabled for " ~ projPath ~ ".", AlertVariant.info)
-                    : Muted("Select a project in DevCentr Home's Project Browser to enable Install to Project.")
+                    : Muted("Select a project in DevHome's Project Browser to enable Install to Project.")
             ),
         ];
 

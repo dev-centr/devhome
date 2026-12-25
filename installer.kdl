@@ -1,9 +1,9 @@
 installer {
-    name "DevCentr Home"
+    name "DevHome"
     version "0.8.0"
     id "org.devcentr.DevHome"
     publisher "DevCentr"
-    description "Development Orchestration Suite and ecosystem launcher"
+    description "DevCentr — Development Orchestration Suite and ecosystem launcher"
     plugin "nsis"
     app-kind "gui"
     exe "dist/payload/DevHome.exe"
@@ -18,6 +18,11 @@ installer {
     extras {
         installDir "$LOCALAPPDATA\\Programs\\DevCentr"
         outFile "DevHome-windows-x64-setup.exe"
+        startMenuFolder "DevCentr"
+        startMenuName "DevHome"
+        startMenuComment "DevCentr — Development Orchestration Suite and ecosystem launcher"
+        legacyStartMenuNames "DevCentr\\DevCentr,DevCentr Home,DevCentr Home\\DevCentr Home"
+        appPathAliases "DevHome.exe,DevCentr.exe"
         productCode "{C0DD4421-D590-471A-B708-0BCA094867CA}"
         requestExecutionLevel "user"
         upgradeCode "{82432E2B-9B94-4F7A-BF1A-CD6D9EEB81D1}"

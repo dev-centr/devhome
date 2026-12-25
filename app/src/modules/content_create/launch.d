@@ -44,15 +44,15 @@ string specializedModeTitle(LaunchArgs la)
     switch (la.mode)
     {
     case "new-project":
-        return "DevCentr Home — New Project";
+        return "DevHome — New Project";
     case "emit-ci":
-        return "DevCentr Home — New Installer CI pipeline";
+        return "DevHome — New Installer CI pipeline";
     case "new-installer":
-        return "DevCentr Home — New Installer Project";
+        return "DevHome — New Installer Project";
     case "inplace-path":
-        return "DevCentr Home — Install in-place";
+        return "DevHome — Install in-place";
     default:
-        return "DevCentr Home — New File";
+        return "DevHome — New File";
     }
 }
 

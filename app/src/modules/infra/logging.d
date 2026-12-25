@@ -19,7 +19,7 @@ void initDevCenterLogging(string dataRoot)
     sharedLog = new shared FileLogger(_logPath);
     globalLogLevel = LogLevel.trace;
     _initialized = true;
-    info("DevCentr Home logging initialized: ", _logPath);
+    info("DevHome logging initialized: ", _logPath);
 }
 
 string currentLogPath() nothrow @trusted

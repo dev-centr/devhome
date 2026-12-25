@@ -1,5 +1,5 @@
 /**
- * Bidirectional `protorpc` bridge hosted by DevCentr Vibrato so the standalone
+ * Bidirectional `protorpc` bridge hosted by DevHome so the standalone
  * Font Browser (`dev-centr/font-browser`) can query the active project, apply UI
  * fonts live, and surgically patch font declarations inside the active repo.
  *

@@ -1,5 +1,5 @@
 /**
- * Chrome, sidebar, and full-color launcher icon helpers for DevCentr Home.
+ * Chrome, sidebar, and full-color launcher icon helpers for DevHome.
  *
  * Uses explicit `IconGlyph*` bindings for pinned footer entries (UniConfig,
  * Settings) so out-of-range page indices can never fall back to the wrong mark.

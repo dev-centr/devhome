@@ -1,4 +1,4 @@
-/// Headless agent-drivable FreeCLI commands for DevCentr Vibrato (`help`, `status`, `repos`, `tasks`, `tools`, `helpers`, `open`).
+/// Headless agent-drivable FreeCLI commands for DevHome (`help`, `status`, `repos`, `tasks`, `tools`, `helpers`, `open`).
 module modules.cli.agent_cli;
 
 import std.algorithm : canFind, startsWith;
@@ -190,7 +190,7 @@ int runVibratoCli(string[] args) @trusted
 
     if (cmd == "--version" || cmd == "-V")
     {
-        writeln("DevCentr Home ", vibratoVersion);
+        writeln("DevHome ", vibratoVersion);
         return 0;
     }
     if (cmd == "--help" || cmd == "-h" || cmd == "help")
@@ -305,7 +305,7 @@ int runVibratoCli(string[] args) @trusted
         if (asJson)
         {
             JSONValue o = JSONValue.emptyObject;
-            o["app"] = JSONValue("DevCentr Home");
+            o["app"] = JSONValue("DevHome");
             o["version"] = JSONValue(vibratoVersion);
             o["codeRoot"] = JSONValue(codeRoot);
             o["tasksPath"] = JSONValue(tasksPath);
@@ -322,7 +322,7 @@ int runVibratoCli(string[] args) @trusted
         }
         else
         {
-            writefln("DevCentr Home %s", vibratoVersion);
+            writefln("DevHome %s", vibratoVersion);
             writefln("codeRoot:     %s", codeRoot);
             writefln("tasksPath:    %s (%d task(s))", tasksPath, tasks.length);
             writefln("helpersd:     %s", helpersd);
@@ -896,7 +896,7 @@ private JSONValue updateSnapshotJson(in UpdatesDiagnosticsSnapshot snap, bool ap
 
 private void printCliHelp() @trusted
 {
-    writefln("DevCentr Home %s — Agent & CLI interface", vibratoVersion);
+    writefln("DevHome %s — Agent & CLI interface", vibratoVersion);
     writeln();
     writeln("Usage:");
     writeln("  devhome status [--json]");

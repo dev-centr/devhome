@@ -1,11 +1,11 @@
-; DevCentr Home per-user setup. Compile from CI / scripts/package-windows.ps1:
+; DevHome per-user setup. Compile from CI / scripts/package-windows.ps1:
 ;   makensis /DPAYLOAD_DIR=... /DOUT_FILE=... /DPRODUCT_VERSION=... Vibrato.nsi
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
 
 !ifndef PRODUCT_NAME
-  !define PRODUCT_NAME "DevCentr Home"
+  !define PRODUCT_NAME "DevHome"
 !endif
 !ifndef PRODUCT_SHORT_NAME
   !define PRODUCT_SHORT_NAME "DevCentr"
@@ -264,20 +264,26 @@ Section "Install"
   Delete "$INSTDIR\libfreetype-6.dll"
   RMDir /r "$INSTDIR\ui"
 
-  ; Remove legacy Start Menu folder/shortcut from DevCentr Vibrato installs.
+  ; Remove legacy Start Menu folders/shortcuts from earlier installs.
   Delete "$SMPROGRAMS\DevCentr Vibrato\DevCentr Vibrato.lnk"
   RMDir "$SMPROGRAMS\DevCentr Vibrato"
+  Delete "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk"
+  Delete "$SMPROGRAMS\DevCentr Home.lnk"
+  Delete "$SMPROGRAMS\DevCentr Home\DevCentr Home.lnk"
+  RMDir "$SMPROGRAMS\DevCentr Home"
 
   CreateDirectory "$SMPROGRAMS\${PRODUCT_SHORT_NAME}"
-  Delete "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk"
-  CreateShortCut "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk" "$INSTDIR\DevHome.exe" "" "$INSTDIR\devhome.ico" 0
+  Delete "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_NAME}.lnk"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\DevHome.exe" "" "$INSTDIR\devhome.ico" 0 SW_SHOWNORMAL "" "DevCentr — Development Orchestration Suite and ecosystem launcher"
   System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$INSTDIR\DevHome.exe", i 0)'
-  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_NAME}.lnk", i 0)'
   System::Call 'shell32::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_SHORT_NAME}", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS", i 0)'
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x0000, i 0, i 0)'
 
-  ; Remove stale legacy HKCU Uninstall entry from old DevCentr 0.1.x installs.
+  ; Remove stale legacy HKCU Uninstall entries from old DevCentr 0.1.x / DevCentr Home installs.
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DevCentr"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DevCentr Home"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
@@ -287,7 +293,7 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "Publisher" "${PRODUCT_PUBLISHER}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
-    "URLInfoAbout" "https://devcentr.org/home"
+    "URLInfoAbout" "https://devcentr.org/devhome"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
     "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" \
@@ -307,6 +313,11 @@ Section "Install"
   WriteRegStr HKCU "Software\Classes\vibrato" "" "URL:DevCentr Protocol"
   WriteRegStr HKCU "Software\Classes\vibrato" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\vibrato\shell\open\command" "" '"$INSTDIR\DevHome.exe" "%1"'
+  ; App Paths aliases so Start Menu search and Run match both DevHome and DevCentr.
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe" "" "$INSTDIR\DevHome.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe" "Path" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe" "" "$INSTDIR\DevHome.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe" "Path" "$INSTDIR"
   WriteRegStr HKCU "Software\${PRODUCT_PUBLISHER}\${PRODUCT_NAME}" "InstallDir" "$INSTDIR"
   !insertmacro VLOG "INF" "Install complete (exit=0)"
 SectionEnd
@@ -322,14 +333,22 @@ Section "Uninstall"
   Pop $0
   Pop $1
   !insertmacro VUNLOG "INF" "stop-procs exit=$0"
+  Delete "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_NAME}.lnk"
   Delete "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_SHORT_NAME}.lnk"
   RMDir "$SMPROGRAMS\${PRODUCT_SHORT_NAME}"
   Delete "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"
   RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
+  Delete "$SMPROGRAMS\DevCentr Home.lnk"
+  Delete "$SMPROGRAMS\DevCentr Home\DevCentr Home.lnk"
+  RMDir "$SMPROGRAMS\DevCentr Home"
   Delete "$SMPROGRAMS\DevCentr Vibrato\DevCentr Vibrato.lnk"
   RMDir "$SMPROGRAMS\DevCentr Vibrato"
+  System::Call 'shell32::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS", i 0)'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x0000, i 0, i 0)'
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevHome.exe"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\DevCentr.exe"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
   DeleteRegKey HKCU "Software\Classes\devcentr"
   DeleteRegKey HKCU "Software\Classes\vibrato"

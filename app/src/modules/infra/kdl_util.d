@@ -1,4 +1,4 @@
-/// Shared KDL 2 parsing and AST lookup helpers for DevCentr Vibrato.
+/// Shared KDL 2 parsing and AST lookup helpers for DevHome.
 module modules.infra.kdl_util;
 
 public import kdl;

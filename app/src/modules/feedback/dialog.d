@@ -124,10 +124,10 @@ private final class FeedbackModal : Modal
 
         if (hasShot)
             uiCopyScreenshotToClipboard(rgba, imgW, imgH);
-        const title = summary.value.length ? summary.value : "[Feedback] DevCentr Home " ~ vibratoVersion;
+        const title = summary.value.length ? summary.value : "[Feedback] DevHome " ~ vibratoVersion;
         string bodyText = details.value.length ? details.value ~ "\n\n" : "";
         bodyText ~= "---\n"
-            ~ "**App:** DevCentr Home " ~ vibratoVersion ~ "\n"
+            ~ "**App:** DevHome " ~ vibratoVersion ~ "\n"
             ~ "**Screen:** " ~ currentRoute ~ "\n"
             ~ "**Log:** `" ~ currentLogPath() ~ "`\n";
         if (hasShot)

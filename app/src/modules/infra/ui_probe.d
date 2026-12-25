@@ -1,4 +1,4 @@
-/// Multi-transport Protobuf UI test probe for DevCentr Vibrato (`protorpc.probe.v1`).
+/// Multi-transport Protobuf UI test probe for DevHome (`protorpc.probe.v1`).
 module modules.infra.ui_probe;
 
 import core.sync.condition : Condition;
@@ -28,7 +28,7 @@ struct VibratoProbeBridge
     @probeAnchor("settings.window") static immutable string anchorSettingsWindow = "settings.window";
 
     DuiApp* app;
-    string appTitle = "DevCentr Home";
+    string appTitle = "DevHome";
     string appVersion = "";
     string delegate() @safe getThemeMode;
     void delegate(bool dark) @trusted setDarkMode;
@@ -374,7 +374,7 @@ class VibratoProbeHost
         stop();
         const uri = parseEndpointUri(rawUri);
         if (!uri.valid)
-            throw new Exception("Invalid DevCentr Home probe URI: " ~ rawUri);
+            throw new Exception("Invalid DevHome probe URI: " ~ rawUri);
 
         if (uri.kind == TransportKind.mem)
         {

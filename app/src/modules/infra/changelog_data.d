@@ -1,4 +1,4 @@
-/// Structured in-app changelog highlights for DevCentr Home ("What's new").
+/// Structured in-app changelog highlights for DevHome ("What's new").
 module modules.infra.changelog_data;
 
 struct ChangelogHighlight

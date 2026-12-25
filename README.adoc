@@ -4,7 +4,7 @@ ifndef::env-github[:icons: font]
 :toclevels: 2
 :sectanchors:
 
-= DevCentr Home — Development Orchestration Suite (DOS)
+= DevHome — Development Orchestration Suite (DOS)
 
 A calm desktop launcher and orchestration hub for configuring developer machines, managing toolchains, monitoring storage, and launching standalone DevCentr apps.
 
@@ -14,7 +14,7 @@ link:https://github.com/dev-centr/devhome/issues[Request Feature]
 
 == Architecture
 
-DevCentr Home (`devhome`) organizes the workspace into a nested 5-area model:
+DevHome (`devhome`) organizes the workspace into a nested 5-area model:
 
 * **Home:** Square full-color launcher cards with noun titles for core views and installed standalone apps, plus a quieter section to install missing DevCentr tools via `equivalence-rules-cli`.
 * **Project Browser:** Repositories, automatic Project Analysis, Terminal, Workflows, and Infrastructure in one workspace (or launch standalone `DevCentr Projects`).
@@ -22,7 +22,7 @@ DevCentr Home (`devhome`) organizes the workspace into a nested 5-area model:
 * **Environments:** Stack Advisor, WSL, Ecosystems (Flutter), and Labs.
 * **Storage:** Drive pressure warnings and stale build/cache cleanup.
 
-AI / vibe-coding tools (Rules Editor, Chat Search, Agent Task List, AI Config, Extensions) live in the standalone link:https://github.com/dev-centr/vibrato[DevCentr Vibrato] app.
+AI / vibe-coding tools (Rules Editor, Chat Search, Agent Task List, AI Config, Extensions) live in the standalone link:https://github.com/dev-centr/vibrato[Vibrato] app.
 
 == Getting Started
 

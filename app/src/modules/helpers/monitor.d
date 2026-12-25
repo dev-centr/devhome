@@ -112,7 +112,7 @@ HelperNotification[] evaluateHelperTransitions(
                 newlyTriggered ~= HelperNotification(
                     h.id,
                     h.title ~ " was uninstalled",
-                    "Previously installed helper is no longer detected. Open DevCentr Home Helpers to verify or reinstall via PlayTime.",
+                    "Previously installed helper is no longer detected. Open DevHome Helpers to verify or reinstall via PlayTime.",
                     "removed",
                     sig,
                     deepLink
@@ -423,9 +423,9 @@ bool emitNativeToastNotification(const ref HelperNotification n)
             `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; ` ~
             `[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null; ` ~
             `$xml = New-Object Windows.Data.Xml.Dom.XmlDocument; ` ~
-            `$xml.LoadXml('<toast launch="vibrato-helper:%s"><visual><binding template="ToastGeneric"><text>%s</text><text>%s</text><text placement="attribution">Open DevCentr Home -&gt; Helpers</text></binding></visual></toast>'); ` ~
+            `$xml.LoadXml('<toast launch="vibrato-helper:%s"><visual><binding template="ToastGeneric"><text>%s</text><text>%s</text><text placement="attribution">Open DevHome -&gt; Helpers</text></binding></visual></toast>'); ` ~
             `$toast = New-Object Windows.UI.Notifications.ToastNotification $xml; ` ~
-            `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('DevCentr Home').Show($toast)`,
+            `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('DevHome').Show($toast)`,
             n.helperId, escTitle, escMsg
         );
         try
