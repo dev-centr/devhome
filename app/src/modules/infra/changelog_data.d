@@ -21,6 +21,29 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.8.0",
+        "3-tier fallback installer (package manager → torrent → git provider download) with live availability checks, status icons and tooltips, explanation above live streaming activity, and an Open project page fallback button.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.8.0",
+        [
+            ChangelogHighlight(
+                "download",
+                "3-tier fallback install pipeline",
+                "Installs now try your OS package manager first, then distributed download (torrent), then direct git provider download (with live GitHub Releases asset lookup when winget is unavailable)."
+            ),
+            ChangelogHighlight(
+                "shield",
+                "Availability status strip & tooltips",
+                "Above the install script activity, a concise 'Install method:' row shows each source's live availability icon with tooltips and a short explanation of which option was chosen."
+            ),
+            ChangelogHighlight(
+                "grid",
+                "Live activity & project page fallback",
+                "Installer output streams directly inside the install modal with audit logging, and an 'Open project page' button appears whenever all install methods fail or are unavailable."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.7.0",
         "Real Dock/Detach Settings inside the breadcrumb, keyboard-only :focus-visible rings, CSS margin collapsing, wrapping compound button groups with square-corner option, live IconBrandPicker, DevCentr teal accent, AccentColorSelector with color wheel, defensive zoom sync, and VBlank-paced smooth middle-click autoscroll.",
         "GitHub",
