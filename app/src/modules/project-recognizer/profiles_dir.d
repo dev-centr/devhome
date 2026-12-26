@@ -118,9 +118,6 @@ string[] codeHiveRoots()
     if (auto env = environment.get("CODE_ROOT"))
         if (env.length)
             hives ~= env;
-    if (auto env = environment.get("code"))
-        if (env.length)
-            hives ~= env;
     version (Windows)
     {
         hives ~= `C:\code`;

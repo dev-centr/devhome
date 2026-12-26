@@ -143,7 +143,7 @@ FontInstallLaunch launchFontInstall(string face, string dataRoot)
     auto catalog = resolveFontCatalogPath(dataRoot);
     if (catalog.length == 0)
         return FontInstallLaunch(false,
-            "Catalog tools.kdl / tools.sdl not found. Sync equivalence-rules-cli or set CODE_ROOT/code hive.", Pid.init);
+            "Catalog tools.kdl / tools.sdl not found. Sync equivalence-rules-cli or set CODE_ROOT.", Pid.init);
 
     string[] args = ["scriptbook", "run", playbook, "--catalog", catalog, "--yes"];
     auto format = scriptbookInstallFormat();

@@ -57,8 +57,8 @@ if (-not $SourceRepository) {
     if ($env:SCRIPTBOOK_REPO) {
         $SourceRepository = $env:SCRIPTBOOK_REPO
     }
-    elseif ($env:code) {
-        $SourceRepository = Join-Path $env:code "github.com/dev-centr/scriptbook"
+    elseif ($env:CODE_ROOT) {
+        $SourceRepository = Join-Path $env:CODE_ROOT "github.com/dev-centr/scriptbook"
     }
     else {
         $SourceRepository = Join-Path (Split-Path $repoRoot -Parent) "scriptbook"

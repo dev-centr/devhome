@@ -1,5 +1,11 @@
 = Changelog
 
+== 2026-12-25
+
+=== Hive root env is CODE_ROOT only
+
+* Project recognizer and playtime sync read `CODE_ROOT` only.
+
 == 2026-12-23 (0.3.8)
 
 === Update dew and dui to 0.1.23
