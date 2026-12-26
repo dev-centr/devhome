@@ -22,6 +22,7 @@ import dui.icons_lucide;
 import dui.layout.stack : SectionHeader;
 import dui.render_settings : RenderingSettingsCard;
 import dui.updates_diagnostics;
+import dui.whats_new : toWhatsNewReleases, WhatsNewActions, WhatsNewCards;
 import dui.window.detachable;
 import modules.infra.changelog_data;
 import modules.router.router_config;
@@ -343,6 +344,7 @@ struct SettingsWindowBindings
     void delegate() @trusted onProbeSettings;
     void delegate() @trusted onToggleInspector;
     void delegate(string url) @trusted onOpenUrl;
+    void delegate() @trusted onShowWhatsNew;
     void delegate(string path) @trusted onOpenPath;
     void delegate(StorageThresholds t) @trusted onSaveStorageThresholds;
     void delegate() @trusted onOpenStoragePage;
@@ -1640,57 +1642,25 @@ final class SettingsWindowController
     private Widget buildWhatsNewCard(float w) @trusted
     {
         const showAfter = bindings.getShowWhatsNewAfterUpdate is null || bindings.getShowWhatsNewAfterUpdate();
-        Widget[] sections;
-        foreach (ref rel; devHomeChangelogReleases)
-        {
-            sections ~= hintSurface(
-                VStack(
-                    HStack(
-                        VectorIcon(devHomeBrandIconPtr(), 20),
-                        Label("DevHome " ~ rel.version_, LabelStyle.caption)
-                    ).spacing(8).alignItems(AlignItems.Center),
-                    Label("What's new in " ~ rel.version_, LabelStyle.title2),
-                    Para(rel.summary, LabelStyle.secondary, w > 60f ? w : 180f)
-                ).spacing(6).padding(16).width(Length.percent(100)).alignItems(AlignItems.Start),
-                SurfaceRole.alertInfo, true, 10
-            );
-            foreach (ref item; rel.items)
-            {
-                const(IconGlyph)* ic = item.icon == "grid" ? lucideLayoutGrid()
-                    : item.icon == "layers" ? lucideLayers()
-                    : item.icon == "download" ? lucideCircleArrowUp()
-                    : item.icon == "settings" ? lucideSettings()
-                    : item.icon == "code" ? lucideCode()
-                    : lucideSparkles();
-                const targetId = item.settingTarget;
-                Widget[] rightKids = [
-                    Label(item.title, LabelStyle.headline).wrap(true).width(Length.percent(100)),
-                    Para(item.body, LabelStyle.secondary, w > 120f ? (w - 88f) : 140f),
-                ];
-                if (item.settingTarget.length)
-                {
-                    rightKids ~= StyledButton(item.actionLabel.length ? item.actionLabel : "Open this setting",
-                        ButtonVariant.bordered, makeOpenSettingClick(item.settingTarget));
-                }
-                sections ~= Card(
-                    HStack(
-                        hintSurface(VStack(VectorIcon(ic, 18)).padding(8).alignItems(AlignItems.Center),
-                            SurfaceRole.muted, false, 8),
-                        VStack(rightKids).spacing(4).flexGrow(1).width(0).alignItems(AlignItems.Start)
-                    ).spacing(12).alignItems(AlignItems.Start).width(Length.percent(100))
-                );
-            }
-            sections ~= HStack(
-                IconLabelButton(lucideExternalLink(), "Read the full release notes on " ~ rel.fullNotesHost,
-                    makeOpenUrlClick(rel.fullNotesUrl), ButtonVariant.plain)
-            ).alignItems(AlignItems.Center);
-        }
-        sections ~= Card(
-            Toggle("Show What's new after an update", showAfter, (bool on) @trusted {
-                if (bindings.onToggleShowWhatsNew !is null)
-                    bindings.onToggleShowWhatsNew(on);
-            })
-        );
+        WhatsNewActions acts;
+        acts.onOpenUrl = (string url) @safe {
+            if (bindings.onOpenUrl !is null)
+                bindings.onOpenUrl(url);
+        };
+        acts.onOpenSetting = (string target) @safe { open(target, null, false); };
+        Widget[] sections = [
+            StyledButton("Open What's new window", ButtonVariant.bordered, () @trusted {
+                if (bindings.onShowWhatsNew !is null)
+                    bindings.onShowWhatsNew();
+            }),
+            WhatsNewCards("DevHome", toWhatsNewReleases(devHomeChangelogReleases), acts),
+            Card(
+                Toggle("Show What's new after an update", showAfter, (bool on) @trusted {
+                    if (bindings.onToggleShowWhatsNew !is null)
+                        bindings.onToggleShowWhatsNew(on);
+                })
+            ),
+        ];
         return settingAnchor(deepLink, "updates.whats_new",
             VStack(sections).spacing(12).width(Length.percent(100)).alignItems(AlignItems.Stretch));
     }

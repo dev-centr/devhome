@@ -20,6 +20,9 @@ import dui.engine_defaults : defaultDuiEngineDefaultsPath, loadAndApplyDuiEngine
 import dui.display.placeholder;
 import dui.layout.scroll : ScrollbarStyle;
 import dui.updates_diagnostics;
+import dui.whats_new : toWhatsNewReleases, WhatsNewActions;
+import dui.window.whats_new_window : showWhatsNewWindow;
+import modules.infra.changelog_data : devHomeChangelogReleases;
 import uniconfig.core.app_registry : AppConfigEntry, registerAppConfig;
 import uniconfig.core.watcher : ConfigFileWatcher;
 
@@ -161,6 +164,7 @@ class DevCenterApp
     DeepLinkController deepLink;
     bool darkOverride;      /// user toggled away from the OS theme
     bool isDark;
+    bool pendingWhatsNew;
     AppearanceSettings uiSettings;
     string themePref = "system";
     ThemeSyncClient themeSync;
@@ -419,7 +423,7 @@ class DevCenterApp
         {
             uiSettings.lastSeenChangelogVersion = vibratoVersion;
             saveAppearanceSettings(dataRootPath, uiSettings);
-            openSettingsWindow("updates.whats_new");
+            pendingWhatsNew = true;
         }
     }
 
@@ -1041,6 +1045,19 @@ class DevCenterApp
         openSettingsWindow(settingId);
     }
 
+    private void openNotesUrl(string url) @trusted { openUrlInBrowser(url); }
+
+    void presentWhatsNewWindow() @trusted
+    {
+        pendingWhatsNew = false;
+        WhatsNewActions acts;
+        acts.onOpenUrl = (string url) @safe { openNotesUrl(url); };
+        acts.onOpenSetting = (string target) @safe { deepLinkToSetting(target); };
+        version (Windows)
+            showWhatsNewWindow(host !is null ? cast(void*) host.hwnd : null, "DevHome", vibratoVersion,
+                toWhatsNewReleases(devHomeChangelogReleases), acts, isDark);
+    }
+
     void setAppZoom(float z)
     {
         uiSetZoom(z);
@@ -1279,6 +1296,7 @@ class DevCenterApp
         b.onProbeSettings = () @trusted { probeSettingsAsync(); };
         b.onToggleInspector = () @trusted { uiToggleInspector(); };
         b.onOpenUrl = (string url) @trusted { openUrlInBrowser(url); };
+        b.onShowWhatsNew = () @trusted { presentWhatsNewWindow(); };
         b.onOpenPath = (string path) @trusted { openPath(path); };
         b.onSaveStorageThresholds = (StorageThresholds next) @trusted {
             uiSettings.storageWarningsEnabled = next.warningsEnabled;
@@ -3363,6 +3381,8 @@ private int runApp(string[] args)
             dc.standalone = true;
         }
         dc.host.show();
+        if (dc.pendingWhatsNew && !specialized)
+            dc.presentWhatsNewWindow();
         signalAppReadyFromArgs(args);
         if (!specialized)
         {
