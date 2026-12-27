@@ -682,7 +682,6 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
     ThumbRect[] delegate() @trusted overlays;
     ColorRgba overlayColor = ColorRgba(128, 128, 128, 140);
     float overlayScale = 1;
-    VectorSmoothingMode activeVectorMode = VectorSmoothingMode.osDefault;
 
     private struct Clip
     {
@@ -783,7 +782,7 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
     override void present(ref DisplayList list, uint w, uint h) @trusted
     {
         setGdiFontSmoothing(list.renderPolicy.fontSmoothing);
-        activeVectorMode = list.renderPolicy.vectorSmoothing;
+        applyDuiRasterPolicy(list.renderPolicy);
         resize(w, h);
         if (bits is null)
             return;
@@ -919,6 +918,16 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
                 blitImageSurface(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.srcW, cmd.srcH,
                     cmd.pixels, cmd.alpha, cmd.imageFit, cmd.imageAlignX, cmd.imageAlignY,
                     cmd.imageTileScale, cmd.cornerRadius, &imageCache, rctx);
+                break;
+            case DrawOp.GlassRegion:
+                flushGdiIfOverlaps(cmd.x, cmd.y, cmd.w, cmd.h);
+                fillRoundedRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.cornerRadius,
+                    cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a,
+                    false, 0, 0, 0, 0, 0);
+                if (cmd.color2.a > 0)
+                    strokeRoundedRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.cornerRadius, 1.0f,
+                        cmd.color2.r, cmd.color2.g, cmd.color2.b, cmd.color2.a,
+                        false, 0, 0, 0, 0, 0);
                 break;
             }
         }
