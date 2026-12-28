@@ -21,6 +21,19 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.2",
+        "Rebuilt against published dui v0.8.0, dew v0.1.27, devcentr-ui v0.4.0, and configui-binders v0.5.0.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.2",
+        [
+            ChangelogHighlight(
+                "layers",
+                "DUI 0.8.0 & ecosystem toolkit upgrade",
+                "Upgraded to dui v0.8.0, dew v0.1.27, devcentr-ui v0.4.0, and configui-binders v0.5.0 from published registry and release commits."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.1",
         "Fixed ASCII Start Menu shortcut description encoding and published against dui v0.7.3 / dew v0.1.27.",
         "GitHub",
