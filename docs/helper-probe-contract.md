@@ -83,7 +83,23 @@ Underneath the delegate, a Helper author may implement probes in whichever way f
 
 ---
 
-## 4. OS Update Invalidation, Local Case Reviewer & Opt-In GitHub Reporting
+## 4. Shared Storage Schema & Surface-Filtered Manager Views
+
+FreeCLI and DevCentr share one canonical Helper registry & verification state store (`%LOCALAPPDATA%\DevCentr\helpers\`: `live-status.json`, `attestations.json`, `compat-log.jsonl`) so neither ecosystem duplicates probes or state.
+
+Each helper entry in `live-status.json` carries a `surfaces` array (defaulting to `["devcentr"]` when omitted):
+
+* **DevCentr (`DevHome`)** displays the full workstation catalog (git hooks, hive watch, install coordinator, frame watch, and cross-surface shell helpers).
+* **FreeCLI managers** (future standalone GUI or TUI inside `plush`) filter to entries whose `surfaces` includes `"freecli"`.
+
+Currently registered cross-surface (`["devcentr", "freecli"]`) Helpers:
+
+* **`explorer-path-fix`** — mitigates the Windows Explorer 4,094-char `PATH` cliff (`compat --json`, `verify --json`).
+* **`env-reload`** — FreeCLI `reload` / `env reload` bundled with DevHome (`compat --json`, `verify --json`, `status --json`).
+
+---
+
+## 5. OS Update Invalidation, Local Case Reviewer & Opt-In GitHub Reporting
 
 - **OS Update Watch:** `helpersd run` watches `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion` via `RegNotifyChangeKeyValue` (0% idle CPU). Whenever Windows Update increments `CurrentBuildNumber` or `UBR`, `helpersd` re-sweeps all Helpers and flips OS-bound behavioral/visual attestations to `needs_recheck`.
 - **Zero-Telemetry Local Case Log:** Every `check-compat`, `verify`, and `attest` execution appends one structured JSONL record (zero secrets, zero PII) to `%LOCALAPPDATA%\DevCentr\helpers\compat-log.jsonl`.
