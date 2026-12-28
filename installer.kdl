@@ -31,6 +31,7 @@ installer {
         file "dist/payload/DevHome.exe"
         file "dist/payload/DevRouter.exe"
         file "dist/payload/helpersd.exe"
+        file "dist/payload/reload.exe"
         file "dist/payload/devhome.ico"
         file "dist/payload/update-config.kdl"
         file "dist/payload/LICENSE"
@@ -45,5 +46,8 @@ installer {
         file "dist/payload/fonts/GoogleSans.ttf"
         file "dist/payload/fonts/GoogleSans-Italic.ttf"
         file "dist/payload/fonts/OFL.txt"
+    }
+    shims {
+        shim "reload" target="reload.exe"
     }
 }

@@ -9,10 +9,10 @@ import modules.system_overview.windows_path_setup : probeWindowsPathSetup, Windo
 import std.algorithm : canFind;
 import std.array : join;
 import std.datetime.systime : Clock, SysTime;
-import std.file : exists, readText;
+import std.file : exists, readText, thisExePath;
 import std.format : format;
 import std.json : JSONType, parseJSON;
-import std.path : buildPath;
+import std.path : buildPath, dirName;
 import std.process : Config, environment, execute;
 import std.string : strip, toLower;
 
@@ -24,6 +24,7 @@ HelperEntry[] collectAllHelpers()
 
     HelperEntry[] items;
     items ~= probeExplorerPathFixHelper();
+    items ~= probeEnvReloadHelper();
     items ~= probeEncodingGuardHelper();
     items ~= probeHiveWatchHelper();
     items ~= probeRulesDaemonHelper();
@@ -47,7 +48,7 @@ SystemCondition[] collectSystemConditions()
         SystemCondition c;
         c.id = "windows-path-cliff";
         c.title = "Windows Explorer 4,094-Char PATH Cliff";
-        c.remediationHelperIds = ["explorer-path-fix"];
+        c.remediationHelperIds = ["explorer-path-fix", "env-reload"];
         c.fallbackAction = "Migrate CLI tools to FreeCLI CLI Shims (~/.local/bin) via `ibex shim` or prune stale PATH entries.";
         c.docsUrl = "https://docs.devcentr.org/general-knowledge/reference/windows-path-truncation/";
 
@@ -169,6 +170,7 @@ private HelperEntry probeExplorerPathFixHelper()
     HelperEntry h;
     h.id = "explorer-path-fix";
     h.title = "Explorer PATH Fix";
+    h.surfaces = ["devcentr", "freecli"];
     h.taxonomy = HelperTaxonomy(
         ["system/os", "system/shell"],
         [HelperRuntime.hook, HelperRuntime.watcher],
@@ -255,6 +257,112 @@ private HelperEntry probeExplorerPathFixHelper()
         h.statusBadge = "WINDOWS ONLY";
         h.auditDetails ~= "Not needed on non-Windows operating systems.";
     }
+    return h;
+}
+
+/// Resolve the `reload` binary (bundled next to helpersd, on PATH, or local FreeCLI/reload build).
+string resolveEnvReloadExe()
+{
+    try
+    {
+        string sidecar = buildPath(dirName(thisExePath()), "reload.exe");
+        if (exists(sidecar))
+            return sidecar;
+    }
+    catch (Exception)
+    {
+    }
+    if (isCliAvailable("reload"))
+        return "reload";
+    string codeRoot = environment.get("CODE_ROOT", `Z:\code`);
+    version (Windows)
+        string localBin = buildPath(codeRoot, "github.com", "freecli", "reload", "bin", "reload.exe");
+    else
+        string localBin = buildPath(codeRoot, "github.com", "freecli", "reload", "bin", "reload");
+    if (exists(localBin))
+        return localBin;
+    return "";
+}
+
+/// Probe: FreeCLI Environment Reload (`system/shell`, `system/os` | `hook`, `static` | `fix`, `sync`).
+/// Shared across both `devcentr` and `freecli` helper manager surfaces.
+private HelperEntry probeEnvReloadHelper()
+{
+    HelperEntry h;
+    h.id = "env-reload";
+    h.title = "Environment Reload (reload)";
+    h.surfaces = ["devcentr", "freecli"];
+    h.taxonomy = HelperTaxonomy(
+        ["system/shell", "system/os"],
+        [HelperRuntime.hook, HelperRuntime.static_],
+        [HelperRole.fix, HelperRole.sync]
+    );
+    h.shortDescription = "Cross-shell environment & PATH reloader (`reload` and `env reload`) superseding Chocolatey `refreshenv` across PowerShell, Plush, Nushell, bash/zsh/fish, and cmd.";
+    h.docsUrl = "https://github.com/FreeCLI/reload";
+    h.issueRepoUrl = "https://github.com/FreeCLI/reload";
+    h.verificationKind = VerificationKind.automatedBehavioral;
+
+    string exe = resolveEnvReloadExe();
+    if (exe.length == 0)
+    {
+        h.installed = false;
+        h.health = HelperHealth.available;
+        h.statusBadge = "AVAILABLE";
+        h.auditDetails ~= "reload binary not bundled or found on PATH.";
+        return h;
+    }
+
+    h.installed = true;
+    h.supportsToggle = true;
+    h.compatCommand = [exe, "compat", "--json"];
+    h.verifyCommand = [exe, "verify", "--json"];
+
+    try
+    {
+        auto r = execute([exe, "status", "--json"], null, Config.suppressConsole);
+        if (r.status == 0 && r.output.strip.length > 0)
+        {
+            auto j = parseJSON(r.output);
+            bool anyWrap = ("anyWrapperInstalled" in j && j["anyWrapperInstalled"].type == JSONType.true_);
+            h.enabled = anyWrap;
+            string ver = ("version" in j && j["version"].type == JSONType.string) ? j["version"].str : "";
+            string binPath = ("binaryPath" in j && j["binaryPath"].type == JSONType.string) ? j["binaryPath"].str : exe;
+            string[] shells;
+            if ("configuredShells" in j && j["configuredShells"].type == JSONType.array)
+                foreach (s; j["configuredShells"].array)
+                    if (s.type == JSONType.string)
+                        shells ~= s.str;
+
+            h.auditDetails ~= format("Binary: %s (version %s)", binPath, ver.length ? ver : "unknown");
+            h.auditDetails ~= format("Configured shell wrappers: %s", shells.length ? shells.join(", ") : "(none)");
+            if ("liveDrift" in j && j["liveDrift"].type == JSONType.object)
+            {
+                auto d = j["liveDrift"];
+                if ("summary" in d && d["summary"].type == JSONType.string)
+                    h.auditDetails ~= "Live drift: " ~ d["summary"].str;
+            }
+
+            if (anyWrap)
+            {
+                h.health = HelperHealth.healthy;
+                h.statusBadge = "ACTIVE";
+            }
+            else
+            {
+                h.health = HelperHealth.inactive;
+                h.statusBadge = "CLI ONLY";
+                h.problemSummary = "CLI installed, but no shell wrapper configured yet. Run `reload wrapper install` (or toggle on) to enable live `reload` and `env reload`.";
+            }
+            return h;
+        }
+    }
+    catch (Exception e)
+    {
+        h.auditDetails ~= "status probe error: " ~ e.msg;
+    }
+
+    h.health = HelperHealth.inactive;
+    h.statusBadge = "CLI ONLY";
     return h;
 }
 
@@ -491,6 +599,21 @@ private HelperEntry probePerfalyzerHelper()
 /// Toggle a helper that supports live enable/disable (e.g. `explorer-path-fix`).
 string toggleHelperEnabled(const ref HelperEntry entry, bool enable)
 {
+    if (entry.id == "env-reload")
+    {
+        try
+        {
+            string exe = resolveEnvReloadExe();
+            if (exe.length == 0) exe = "reload";
+            auto cmd = [exe, "wrapper", enable ? "install" : "uninstall"];
+            auto r = execute(cmd, null, Config.suppressConsole);
+            return r.output.strip.length ? r.output.strip : (r.status == 0 ? "Updated." : "Command failed.");
+        }
+        catch (Exception e)
+        {
+            return "Toggle failed: " ~ e.msg;
+        }
+    }
     if (entry.id == "explorer-path-fix")
     {
         try

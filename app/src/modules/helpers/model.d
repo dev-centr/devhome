@@ -125,6 +125,7 @@ struct HelperEntry
 {
     string id;
     string title;
+    string[] surfaces;          /// Manager surfaces that expose this helper (e.g. ["devcentr"], ["devcentr", "freecli"]).
     HelperTaxonomy taxonomy;
     string shortDescription;    /// 1-2 sentence human summary
     HelperHealth health = HelperHealth.available;
@@ -213,11 +214,26 @@ size_t countAttentionConditions(const(SystemCondition)[] conditions) pure nothro
     return n;
 }
 
+/// Returns true if a Helper belongs on the given manager surface (empty `surfaces` defaults to `["devcentr"]`).
+bool matchesSurface(const ref HelperEntry entry, string surface) pure @safe
+{
+    string target = surface.strip().toLower();
+    if (target.length == 0)
+        return true;
+    if (entry.surfaces.length == 0)
+        return target == "devcentr";
+    foreach (s; entry.surfaces)
+        if (s.strip().toLower() == target)
+            return true;
+    return false;
+}
+
 unittest
 {
     HelperEntry sysFix;
     sysFix.id = "explorer-path-fix";
     sysFix.title = "Explorer PATH Fix";
+    sysFix.surfaces = ["devcentr", "freecli"];
     sysFix.taxonomy = HelperTaxonomy(["system/os"], [HelperRuntime.hook, HelperRuntime.watcher], [HelperRole.fix]);
     sysFix.health = HelperHealth.available;
     sysFix.verificationKind = VerificationKind.automatedBehavioral;
@@ -228,6 +244,11 @@ unittest
     webDaemon.title = "Local API Service";
     webDaemon.taxonomy = HelperTaxonomy(["network/local-http"], [HelperRuntime.daemon], [HelperRole.coordinator]);
     webDaemon.health = HelperHealth.healthy;
+
+    assert(matchesSurface(sysFix, "devcentr"));
+    assert(matchesSurface(sysFix, "freecli"));
+    assert(matchesSurface(webDaemon, "devcentr"));
+    assert(!matchesSurface(webDaemon, "freecli"));
 
     assert(matchesHelperQuery(sysFix, "system"));
     assert(matchesHelperQuery(sysFix, "system/os"));

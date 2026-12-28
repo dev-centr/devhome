@@ -165,6 +165,7 @@ string findBundledInstaller(string exeDirOverride = "")
 immutable string[2][] installFiles = [
     ["DevHome.exe", "DevHome.exe"],
     ["helpersd.exe", "helpersd.exe"],
+    ["reload.exe", "reload.exe"],
     ["update-config.kdl", "../dist/payload/update-config.kdl"],
     ["devhome.ico", "assets/icons/devhome.ico"],
     ["vibrato.ico", "assets/icons/vibrato.ico"],

@@ -352,6 +352,17 @@ Section "Install"
   ${EndIf}
   Delete /REBOOTOK "$INSTDIR\helpersd.exe.old"
   !insertmacro VLOG "INF" "Wrote helpersd.exe"
+  Delete "$INSTDIR\reload.exe.old"
+  ${If} ${FileExists} "$INSTDIR\reload.exe"
+    Delete "$INSTDIR\reload.exe"
+    ${If} ${FileExists} "$INSTDIR\reload.exe"
+      !insertmacro VLOG "INF" "reload.exe locked; renaming to reload.exe.old"
+      Rename "$INSTDIR\reload.exe" "$INSTDIR\reload.exe.old"
+    ${EndIf}
+  ${EndIf}
+  File /nonfatal "${PAYLOAD_DIR}\reload.exe"
+  Delete /REBOOTOK "$INSTDIR\reload.exe.old"
+  !insertmacro VLOG "INF" "Wrote reload.exe"
   Delete "$INSTDIR\DevRouter.exe.old"
   ${If} ${FileExists} "$INSTDIR\DevRouter.exe"
     Delete "$INSTDIR\DevRouter.exe"

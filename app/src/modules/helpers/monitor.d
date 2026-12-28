@@ -241,6 +241,13 @@ JSONValue helpersSnapshotToJson(
         o["verificationSummary"] = e.verificationSummary;
         o["attestedOsBuild"] = e.attestedOsBuild;
 
+        JSONValue[] surfaces;
+        if (e.surfaces.length > 0)
+            foreach (sf; e.surfaces) surfaces ~= JSONValue(sf);
+        else
+            surfaces ~= JSONValue("devcentr");
+        o["surfaces"] = JSONValue(surfaces);
+
         JSONValue[] layers;
         foreach (l; e.taxonomy.layers) layers ~= JSONValue(l);
         o["layers"] = JSONValue(layers);

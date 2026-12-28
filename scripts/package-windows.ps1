@@ -9,6 +9,7 @@ param(
     [string]$ExePath = "",
     [string]$RouterPath = "",
     [string]$HelpersdPath = "",
+    [string]$ReloadPath = "",
     [string]$LicensePath = "",
     [string]$NsiPath = "",
     [string]$MsiGenerator = "",
@@ -130,6 +131,16 @@ $root = Resolve-RepoRoot $RepoRoot
 if (-not $ExePath) { $ExePath = Join-Path $root "app\DevHome.exe" }
 if (-not $RouterPath) { $RouterPath = Join-Path $root "app\DevRouter.exe" }
 if (-not $HelpersdPath) { $HelpersdPath = Join-Path $root "app\helpersd.exe" }
+if (-not $ReloadPath) {
+    $cand1 = Join-Path $root "app\reload.exe"
+    $cand2 = Join-Path (Split-Path (Split-Path $root -Parent) -Parent) "freecli\reload\bin\reload.exe"
+    if (Test-Path -LiteralPath $cand1 -PathType Leaf) { $ReloadPath = $cand1 }
+    elseif (Test-Path -LiteralPath $cand2 -PathType Leaf) { $ReloadPath = $cand2 }
+    else {
+        $relCmd = Get-Command reload -ErrorAction SilentlyContinue
+        if ($relCmd) { $ReloadPath = $relCmd.Source }
+    }
+}
 if (-not $LicensePath) { $LicensePath = Join-Path $root "LICENSE" }
 if (-not $NsiPath) { $NsiPath = Join-Path $root "packaging\windows\Vibrato.nsi" }
 if (-not $DistDir) { $DistDir = Join-Path $root "dist" }
@@ -177,6 +188,11 @@ if (Test-Path -LiteralPath $RouterPath -PathType Leaf) {
     Copy-Item -LiteralPath $RouterPath -Destination (Join-Path $payload "DevRouter.exe")
 }
 Copy-Item -LiteralPath $HelpersdPath -Destination (Join-Path $payload "helpersd.exe")
+if ($ReloadPath -and (Test-Path -LiteralPath $ReloadPath -PathType Leaf)) {
+    Copy-Item -LiteralPath $ReloadPath -Destination (Join-Path $payload "reload.exe")
+} else {
+    Write-Warning "reload.exe not found; shipping payload without bundled FreeCLI reload"
+}
 Copy-Item -LiteralPath $LicensePath -Destination (Join-Path $payload "LICENSE")
 
 # Emit declarative runtime update-config.kdl from installer.kdl (loaded by AppEssentials at runtime).
@@ -281,6 +297,10 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
     $specPath = Join-Path $DistDir "devhome-msi-spec.json"
     $exeUnix = Slant ((Join-Path $payload "DevHome.exe"))
     $helpersdUnix = Slant ((Join-Path $payload "helpersd.exe"))
+    $reloadPayload = Join-Path $payload "reload.exe"
+    $reloadEntry = if (Test-Path -LiteralPath $reloadPayload -PathType Leaf) {
+        ",\n        { `"id`": `"ReloadExe`", `"sourcePath`": `"$(Slant $reloadPayload)`", `"targetName`": `"reload.exe`" }"
+    } else { "" }
     $spec = @"
 {
   "name": "DevHome",
@@ -301,7 +321,7 @@ if ($MsiGenerator -and (Test-Path -LiteralPath $MsiGenerator)) {
       "directoryId": "INSTALLDIR",
       "files": [
         { "id": "MainExe", "sourcePath": "$exeUnix", "targetName": "DevHome.exe" },
-        { "id": "Helpersd", "sourcePath": "$helpersdUnix", "targetName": "helpersd.exe" }
+        { "id": "Helpersd", "sourcePath": "$helpersdUnix", "targetName": "helpersd.exe" }$reloadEntry
       ],
       "registryEntries": []
     }

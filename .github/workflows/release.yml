@@ -30,6 +30,13 @@ jobs:
           ref: v0.2.0
           path: msi-generator
 
+      - name: Checkout FreeCLI/reload
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: FreeCLI/reload
+          path: freecli-reload
+
       - name: Install Rust toolchain (for vello-d)
         uses: dtolnay/rust-toolchain@stable
 
@@ -74,6 +81,16 @@ jobs:
         working-directory: app
         run: dub build :helpersd --build=release --compiler=ldc2
 
+      - name: Build FreeCLI reload
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (Test-Path "freecli-reload/dub.sdl") {
+            Push-Location freecli-reload
+            dub build --build=release --compiler=ldc2
+            Pop-Location
+          }
+
       - name: Run unit tests
         working-directory: app
         run: dub test --compiler=ldc2
@@ -96,7 +113,9 @@ jobs:
           if (-not $ver) { $ver = "0.0.0-ci" }
           $gen = "msi-generator/msi-generator.exe"
           if (-not (Test-Path $gen)) { $gen = "" }
-          ./scripts/package-windows.ps1 -Version $ver -MsiGenerator $gen
+          $rel = "freecli-reload/bin/reload.exe"
+          if (-not (Test-Path $rel)) { $rel = "" }
+          ./scripts/package-windows.ps1 -Version $ver -MsiGenerator $gen -ReloadPath $rel
 
       - name: Emit update feed manifest
         shell: pwsh
