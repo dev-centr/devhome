@@ -453,21 +453,62 @@ static immutable IconGlyph appIconPkgPublish = IconGlyph("pkgpublish-app", 128f,
     ]),
 ]);
 
-/// Gent Mail: obsidian tile with magenta-accented envelope chevron.
+/// GentMail: obsidian-slate tile with cool-mist envelope whose side folds form a tuxedo bowtie and cobalt center knot.
 static immutable IconGlyph appIconGentMail = IconGlyph("gent-mail-app", 128f, [
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x18, 0x10, 0x18, 255), [
+    // Obsidian-slate tile & subtle rim
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x13, 0x1D, 0x33, 255), [
         IconPrim.rect(0f, 0f, 128f, 128f, 28f),
     ]),
-    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0xE0, 0x24, 0x9A, 255), [
+    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x23, 0x30, 0x44, 255), [
         IconPrim.rect(1f, 1f, 126f, 126f, 27f),
     ]),
-    IconLayer(IconColorSlot.custom, false, 8f, true, ColorRgba(0xF5, 0xD0, 0xE8, 255), [
-        IconPrim.rect(24f, 36f, 80f, 56f, 10f),
+    // Cool-mist rounded envelope body
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xF1, 0xF5, 0xF9, 255), [
+        IconPrim.rect(17.6f, 30.4f, 92.8f, 67.2f, 11.2f),
     ]),
-    IconLayer(IconColorSlot.custom, false, 8f, true, ColorRgba(0xE0, 0x24, 0x9A, 255), [
-        IconPrim.moveTo(28f, 42f),
-        IconPrim.lineTo(64f, 70f),
-        IconPrim.lineTo(100f, 42f),
+    // Subtle lower pocket fold shade (inset cleanly inside bottom flat edge)
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xD8, 0xE1, 0xEC, 255), [
+        IconPrim.moveTo(28.8f, 97.6f),
+        IconPrim.lineTo(64.0f, 64.0f),
+        IconPrim.lineTo(99.2f, 97.6f),
+        IconPrim.close(),
+    ]),
+    // Subtle upper V-flap crease
+    IconLayer(IconColorSlot.custom, false, 1.4f, true, ColorRgba(0xCB, 0xD5, 0xE1, 255), [
+        IconPrim.moveTo(24.0f, 35.2f),
+        IconPrim.lineTo(64.0f, 64.0f),
+        IconPrim.lineTo(104.0f, 35.2f),
+    ]),
+    // Left dark tuxedo bowtie wing
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x17, 0x22, 0x3B, 255), [
+        IconPrim.moveTo(24.0f, 44.0f),
+        IconPrim.quadTo(24.0f, 39.2f, 28.2f, 41.5f),
+        IconPrim.lineTo(55.6f, 56.5f),
+        IconPrim.quadTo(57.6f, 57.6f, 57.6f, 59.8f),
+        IconPrim.lineTo(57.6f, 68.2f),
+        IconPrim.quadTo(57.6f, 70.4f, 55.6f, 71.5f),
+        IconPrim.lineTo(28.2f, 86.5f),
+        IconPrim.quadTo(24.0f, 88.8f, 24.0f, 84.0f),
+        IconPrim.close(),
+    ]),
+    // Right dark tuxedo bowtie wing
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x1E, 0x29, 0x3B, 255), [
+        IconPrim.moveTo(104.0f, 44.0f),
+        IconPrim.quadTo(104.0f, 39.2f, 99.8f, 41.5f),
+        IconPrim.lineTo(72.4f, 56.5f),
+        IconPrim.quadTo(70.4f, 57.6f, 70.4f, 59.8f),
+        IconPrim.lineTo(70.4f, 68.2f),
+        IconPrim.quadTo(70.4f, 70.4f, 72.4f, 71.5f),
+        IconPrim.lineTo(99.8f, 86.5f),
+        IconPrim.quadTo(104.0f, 88.8f, 104.0f, 84.0f),
+        IconPrim.close(),
+    ]),
+    // Cobalt center knot & top sheen hairline
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x25, 0x63, 0xEB, 255), [
+        IconPrim.rect(56.0f, 53.6f, 16.0f, 20.8f, 4.8f),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 1.4f, true, ColorRgba(0x93, 0xC5, 0xFD, 150), [
+        IconPrim.line(60.0f, 56.0f, 68.0f, 56.0f),
     ]),
 ]);
 
