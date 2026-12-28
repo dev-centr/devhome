@@ -85,6 +85,8 @@ import modules.scripting.lab : ScriptingLabPanel;
 import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
 import modules.storage.ui : StorageMonitorPanel;
 import modules.storage.volume : probeVolumeUsage, storageSeverityBadge;
+import modules.infra.pkgpublish_notify : loadPkgPublishLiveStatus, pkgPublishBannerHeadline,
+    PkgPublishLiveNotification, pkgPublishTileBadge, shouldShowPkgPublishBanner, triggerPkgPublishNextDetached;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
@@ -225,6 +227,8 @@ class DevCenterApp
     size_t storageAttention;
     StorageSeverity storageWorstSeverity = StorageSeverity.ok;
     bool storageBannerDismissed;
+    PkgPublishLiveNotification pkgPublishStatus;
+    bool pkgPublishBannerDismissed;
     VolumeUsage startupVolume;
     WorkflowTemplateRef[] workflowTemplateList;
     size_t selectedWorkflow = size_t.max;
@@ -442,6 +446,7 @@ class DevCenterApp
                 found[spec.toolId] = p;
         }
         suiteExePaths = found;
+        pkgPublishStatus = loadPkgPublishLiveStatus();
     }
 
     void probeSuiteAppsAsync() @trusted
@@ -1933,6 +1938,49 @@ class DevCenterApp
             }
             main ~= hintSurface(bannerInner, isCrit ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
         }
+        if (!settingsDocked && !pkgPublishBannerDismissed && shouldShowPkgPublishBanner(pkgPublishStatus))
+        {
+            const pkMsg = pkgPublishBannerHeadline(pkgPublishStatus);
+            const bool slotOpen = pkgPublishStatus.availableSlots > 0 && (pkgPublishStatus.queuedCount + pkgPublishStatus.blockedCount) > 0;
+            const pkCalPath = pkgPublishStatus.calendarPath;
+            Widget[] pkActs;
+            pkActs ~= PrimaryBtn("Open PkgPublish", () @trusted {
+                foreach (ref spec; devCentrSuiteApps)
+                    if (spec.toolId == "devcentr-pkgpublish")
+                    {
+                        launchOrHandleSuiteApp(spec);
+                        break;
+                    }
+            });
+            if (slotOpen)
+            {
+                const pkExe = suiteExePaths.get("devcentr-pkgpublish", "");
+                pkActs ~= Btn("Trigger Next", () @trusted { triggerPkgPublishNextDetached(pkExe); });
+            }
+            if (pkCalPath.length && exists(pkCalPath))
+                pkActs ~= Btn("Calendar (.ics)", () @trusted {
+                    import modules.infra.os_open : openPath;
+                    openPath(pkCalPath);
+                });
+            pkActs ~= Btn("Dismiss", () @trusted { pkgPublishBannerDismissed = true; uiRebuild(); }, ButtonVariant.plain);
+            Widget pkInner;
+            if (vw >= 1040f)
+            {
+                pkInner = HStack(
+                    VStack(Para(pkMsg, LabelStyle.headline)).flexGrow(1).alignItems(AlignItems.Stretch),
+                    HStack(pkActs).spacing(6).alignItems(AlignItems.Center)
+                ).spacing(10).padding(10).alignItems(AlignItems.Center).width(Length.percent(100));
+            }
+            else
+            {
+                const float wrapW = vw - effectiveSidebarW - 40f;
+                pkInner = VStack(
+                    Para(pkMsg, LabelStyle.headline, wrapW > 120f ? wrapW : 120f),
+                    ButtonWrap(pkActs, null, 0f, 6f)
+                ).spacing(6).padding(10).alignItems(AlignItems.Stretch).width(Length.percent(100));
+            }
+            main ~= hintSurface(pkInner, slotOpen ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
+        }
         if (!settingsDocked)
             main ~= ScrollArea_("page", VStack(buildPage()).padding(pagePaddingPx).spacing(16)
                 .alignItems(AlignItems.Stretch).width(Length.percent(100)), true);
@@ -2513,11 +2561,13 @@ class DevCenterApp
             const bool isInst = (spec.toolId in suiteExePaths) !is null;
             if (isInst)
             {
+                const string tileBadge = spec.toolId == "devcentr-pkgpublish"
+                    ? pkgPublishTileBadge(pkgPublishStatus) : "";
                 primaryTiles ~= homeSquareTile(
                     suiteAppIcon(spec.toolId),
                     spec.title,
                     spec.subtitle,
-                    "",
+                    tileBadge,
                     "home:app:" ~ spec.toolId,
                     makeSuiteLaunchClick(spec),
                     tileH,
@@ -4103,6 +4153,8 @@ import modules.scripting.lab : ScriptingLabPanel;
 import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
 import modules.storage.ui : StorageMonitorPanel;
 import modules.storage.volume : probeVolumeUsage, storageSeverityBadge;
+import modules.infra.pkgpublish_notify : loadPkgPublishLiveStatus, pkgPublishBannerHeadline,
+    PkgPublishLiveNotification, pkgPublishTileBadge, shouldShowPkgPublishBanner, triggerPkgPublishNextDetached;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
 import modules.appearance.settings_dialog : showAppearanceSettingsDialog;
 import modules.feedback.dialog : showFeedbackModal;
