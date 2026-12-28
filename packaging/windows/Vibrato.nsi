@@ -405,7 +405,7 @@ Section "Install"
 
   CreateDirectory "$SMPROGRAMS\${PRODUCT_SHORT_NAME}"
   Delete "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_NAME}.lnk"
-  CreateShortCut "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\DevHome.exe" "" "$INSTDIR\devhome.ico" 0 SW_SHOWNORMAL "" "DevCentr — Development Orchestration Suite and ecosystem launcher"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\DevHome.exe" "" "$INSTDIR\devhome.ico" 0 SW_SHOWNORMAL "" "DevCentr - Development Orchestration Suite and ecosystem launcher"
   System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$INSTDIR\DevHome.exe", i 0)'
   System::Call 'shell32::SHChangeNotify(i 0x00002000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_SHORT_NAME}\${PRODUCT_NAME}.lnk", i 0)'
   System::Call 'shell32::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS\${PRODUCT_SHORT_NAME}", i 0)'

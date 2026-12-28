@@ -271,7 +271,7 @@ bool createStartMenuShortcut(string exe, out string err)
             ~ "$s=$sh.CreateShortcut('" ~ psQuote(lnk) ~ "');"
             ~ "$s.TargetPath='" ~ psQuote(exe) ~ "';"
             ~ "$s.WorkingDirectory='" ~ psQuote(exeDir) ~ "';"
-            ~ "$s.Description='DevCentr — Development Orchestration Suite and ecosystem launcher';"
+            ~ "$s.Description='DevCentr - Development Orchestration Suite and ecosystem launcher';"
             ~ "$s.IconLocation='" ~ psQuote(exe) ~ ",0';$s.Save();"
             ~ "foreach($a in @('DevHome.exe','DevCentr.exe')){$k='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\'+$a;New-Item -Path $k -Force | Out-Null;Set-ItemProperty -Path $k -Name '(Default)' -Value '" ~ psQuote(exe) ~ "';Set-ItemProperty -Path $k -Name 'Path' -Value '" ~ psQuote(exeDir) ~ "'};";
         auto res = execute(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",

@@ -21,6 +21,24 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.1",
+        "Fixed ASCII Start Menu shortcut description encoding and published against dui v0.7.3 / dew v0.1.27.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.1",
+        [
+            ChangelogHighlight(
+                "settings",
+                "Clean Start Menu shortcut description",
+                "Replaced the UTF-8 em dash in the NSIS installer shortcut comment with ASCII so Windows displays the DevCentr search description cleanly."
+            ),
+            ChangelogHighlight(
+                "layers",
+                "Published dependency pins",
+                "Released against published dui v0.7.3 and dew v0.1.27 on code.dlang.org."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.0",
         "Renamed to DevHome across the app while keeping DevCentr Start Menu searchability, added edgeless What's new window, UAC-gated Program Files installer option, RepoDrive suite entry, env-reload Helper with bundled reload.exe, and upgraded to DUI 0.7 / devcentr-ui v0.3.0.",
         "GitHub",
