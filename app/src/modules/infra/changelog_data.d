@@ -21,6 +21,34 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.0",
+        "Renamed to DevHome across the app while keeping DevCentr Start Menu searchability, added edgeless What's new window, UAC-gated Program Files installer option, RepoDrive suite entry, env-reload Helper with bundled reload.exe, and upgraded to DUI 0.7 / devcentr-ui v0.3.0.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.0",
+        [
+            ChangelogHighlight(
+                "grid",
+                "Renamed to DevHome",
+                "Window titles, title bar, dialogs, CLI, and Start Menu shortcut now match WinGet and devcentr.org/devhome while staying discoverable when searching DevCentr via Programs\\DevCentr\\DevHome.lnk and App Paths."
+            ),
+            ChangelogHighlight(
+                "download",
+                "Edgeless What's new & UAC Program Files install",
+                "What's new now opens in the edgeless launch window, and the Ibex installer supports both per-user and UAC-elevated Program Files installs."
+            ),
+            ChangelogHighlight(
+                "settings",
+                "RepoDrive & env-reload Helper",
+                "Registered RepoDrive in the suite launcher with icons and registered the env-reload Helper with bundled reload.exe."
+            ),
+            ChangelogHighlight(
+                "layers",
+                "DUI 0.7 & rendering upgrades",
+                "Upgraded to dui ~>0.7.0, devcentr-ui v0.3.0, and configui-binders v0.4.1 with synchronized ThemeMode, GlassRegion support, normalized Win32 raster policy, and CODE_ROOT-only hive lookup."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.8.0",
         "3-tier fallback installer (package manager → torrent → git provider download) with live availability checks, status icons and tooltips, explanation above live streaming activity, and an Open project page fallback button.",
         "GitHub",
