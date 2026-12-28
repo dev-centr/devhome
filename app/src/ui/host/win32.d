@@ -107,28 +107,12 @@ private struct MONITORINFO_
     DWORD dwFlags;
 }
 
-private struct BROWSEINFOW_
-{
-    HWND hwndOwner;
-    const(void)* pidlRoot;
-    wchar* pszDisplayName;
-    const(wchar)* lpszTitle;
-    UINT ulFlags;
-    void* lpfn;
-    LPARAM lParam;
-    int iImage;
-}
-
 private struct COPYDATASTRUCT_
 {
     ULONG_PTR dwData;
     DWORD cbData;
     PVOID lpData;
 }
-
-private enum UINT BIF_RETURNONLYFSDIRS_ = 0x0001;
-private enum UINT BIF_EDITBOX_ = 0x0010;
-private enum UINT BIF_NEWDIALOGSTYLE_ = 0x0040;
 
 pragma(lib, "user32");
 pragma(lib, "gdi32");
@@ -148,9 +132,6 @@ extern (Windows) nothrow @nogc
     HMONITOR MonitorFromWindow(HWND, DWORD);
     BOOL GetMonitorInfoW(HMONITOR, MONITORINFO_*);
     BOOL IsZoomed(HWND);
-    void* SHBrowseForFolderW(BROWSEINFOW_*);
-    BOOL SHGetPathFromIDListW(const(void)*, wchar*);
-    void CoTaskMemFree(void*);
     int AddFontResourceExW(LPCWSTR, DWORD, PVOID);
     HANDLE CreateMutexW(void*, BOOL, LPCWSTR);
     BOOL AllowSetForegroundWindow(DWORD);
@@ -1641,26 +1622,9 @@ final class Win32Host : UiHost
 
     string browseFolder(string title, string initialDir) @trusted
     {
-        import std.utf : toUTF8;
-
-        wchar[MAX_PATH] disp = 0;
-        wchar[MAX_PATH] outPath = 0;
-        BROWSEINFOW_ bi;
-        bi.hwndOwner = hwnd;
-        bi.pszDisplayName = disp.ptr;
-        bi.lpszTitle = title.toUTF16z;
-        bi.ulFlags = BIF_RETURNONLYFSDIRS_ | BIF_NEWDIALOGSTYLE_ | BIF_EDITBOX_;
-        auto pidl = SHBrowseForFolderW(&bi);
-        if (pidl is null)
-            return null;
-        scope (exit)
-            CoTaskMemFree(pidl);
-        if (!SHGetPathFromIDListW(pidl, outPath.ptr))
-            return null;
-        size_t n;
-        while (n < outPath.length && outPath[n] != 0)
-            n++;
-        return toUTF8(outPath[0 .. n]);
+        import dui.window.file_dialog : pickFolderDialog;
+        auto picked = pickFolderDialog(cast(void*) hwnd, title, initialDir);
+        return picked.length ? picked : null;
     }
 
     void minimizeWindow() @trusted nothrow
