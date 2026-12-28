@@ -21,6 +21,31 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.3",
+        "Fixed the live App Icon switcher crash (COM vtable bug in dui 0.8.2), added instant restart-free titlebar/taskbar/shortcut icon switching with progress and status feedback, persisted the selected icon across restarts, and bundled devhome-legacy.ico.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.3",
+        [
+            ChangelogHighlight(
+                "settings",
+                "Live App Icon switcher — fixed & restart-free",
+                "Swapping between Orbital Core and Classic Gable no longer freezes or crashes DevHome. It updates the rimless titlebar, live taskbar, Alt+Tab, and class icon immediately, then refreshes Start Menu, Desktop, and pinned taskbar shortcuts asynchronously with clear progress and result alerts.",
+                "appearance.icons",
+                "Open this setting"
+            ),
+            ChangelogHighlight(
+                "layers",
+                "Upgraded to dui v0.8.3 & bundled legacy icon",
+                "Fixed the COM interface crash in dui.window.icon_apply, upgraded IconBrandPicker with explicit Use This Icon / Active Icon / Applying… controls, applied the saved appIconId at startup, and shipped devhome-legacy.ico in installers."
+            ),
+            ChangelogHighlight(
+                "grid",
+                "Seamless extended native Windows title bar",
+                "Switched DevHome's Win32 windows to DWM extended-frame title bar integration with native Windows 11 Snap Layouts, native drag/resize, theme-synced DWM chrome, and native arrow hover cursors on minimize/maximize/close buttons."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.2",
         "Rebuilt against published dui v0.8.0, dew v0.1.27, devcentr-ui v0.4.0, and configui-binders v0.5.0.",
         "GitHub",

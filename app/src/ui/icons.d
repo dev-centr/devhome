@@ -160,6 +160,12 @@ const(IconGlyph)* devHomeBrandIconPtr() @trusted @nogc pure nothrow
     return &appIconDevHome;
 }
 
+/// Active DevHome brand mark matching `uiSettings.appIconId` (`"current"` or `"legacy"`).
+const(IconGlyph)* devHomeBrandIconFor(string iconId) @trusted @nogc pure nothrow
+{
+    return iconId == "legacy" ? &appIconDevHomeLegacy : &appIconDevHome;
+}
+
 /// Compact themed vector icon button for the top bar and toolbars.
 Widget themedIconButton(ChromeIcon icon, ClickHandler onClick,
     ButtonVariant variant = ButtonVariant.plain, bool disabled = false) @safe
@@ -222,5 +228,8 @@ unittest
     assert(uniConfigIconPtr() !is &iconVibratoMark);
     assert(settingsIconPtr() !is &iconVibratoMark);
     assert(devHomeBrandIconPtr() !is &iconVibratoMark);
+    assert(devHomeBrandIconFor("current") is &appIconDevHome);
+    assert(devHomeBrandIconFor("legacy") is &appIconDevHomeLegacy);
+    assert(devHomeBrandIconFor("unknown") is &appIconDevHome);
     assert(pageIcon(99) !is &iconVibratoMark);
 }

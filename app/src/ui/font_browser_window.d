@@ -241,7 +241,7 @@ class FontBrowserWindowController
                 }
             }
         }
-        return WindowTitleBar(mode, leftKids, rightKids, winActs, topBarHeightPx);
+        return buildDevHomeTitleBar(mode, leftKids, rightKids, winActs, topBarHeightPx);
     }
 }
 

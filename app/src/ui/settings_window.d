@@ -16,7 +16,7 @@ import configui.dui.form : buildConfigForm, ConfigFormOptions;
 import configui.dui.registry : CustomWidgetRegistry;
 import devcentr.ui : ThemeSelectorCard, ThemeSelectorOptions, ThemeSyncClient;
 import dui;
-import dui.controls.icon_picker : AppIconChoice, IconBrandPicker;
+import dui.controls.icon_picker : AppIconChoice, IconBrandPicker, IconBrandPickerOptions;
 import dui.engine_defaults : defaultDuiEngineDefaultsPath;
 import dui.icons_lucide;
 import dui.layout.stack : SectionHeader;
@@ -156,9 +156,9 @@ static immutable SettingsEntryMeta[] settingsCatalogMeta = [
         "Choose safe-inset proximity expand scrollbars or macOS auto-hide overlay.",
         "scrollbar scroll overlay macos proximity ui sans font"),
     SettingsEntryMeta("appearance.icons", SettingsTopic.appearance,
-        "Icon & Brand Archive",
-        "Compare the redesigned teal-green & white Home mark against archived historical icons and DevCentr org marks.",
-        "icon brand logo favicon archive history teal green indigo gable devhome vibrato"),
+        "App Icon",
+        "Switch DevHome's live icon across the titlebar, taskbar, Alt+Tab, and Windows shortcuts without restarting.",
+        "icon brand logo favicon archive history teal green indigo gable devhome vibrato live taskbar shortcut"),
     SettingsEntryMeta("settings.rendering", SettingsTopic.rendering,
         "2D & Font Rendering",
         "Configure ClearType subpixel font smoothing and linear-light vector anti-aliasing.",
@@ -311,6 +311,12 @@ struct SettingsWindowBindings
     RenderPolicy delegate() @trusted getRenderPolicy;
     StorageThresholds delegate() @trusted getStorageThresholds;
     string delegate() @trusted getAppIconId;
+    bool delegate() @trusted getAppIconApplying;
+    string delegate() @trusted getAppIconPendingId;
+    string delegate() @trusted getAppIconStatusKind;
+    string delegate() @trusted getAppIconStatusTitle;
+    string delegate() @trusted getAppIconStatusMessage;
+    string delegate() @trusted getAppIconIcoPath;
 
     void delegate(string path) @trusted onApplyCodeRoot;
     void delegate() @trusted onResetCodeRoot;
@@ -645,6 +651,13 @@ final class SettingsWindowController
         if (host.create("DevHome — Settings", 1040, 720, WindowChromeMode.rimless,
                 "DevCentrVibratoSettingsWindow", cast(HWND) ownerHwnd, false))
         {
+            if (bindings.getAppIconIcoPath !is null)
+            {
+                import dui.window.icon_apply : applyWindowIconFromIco;
+                const activeIco = bindings.getAppIconIcoPath();
+                if (activeIco.length)
+                    applyWindowIconFromIco(host.hwnd, activeIco);
+            }
             if (bindings.getIsDark !is null)
                 host.themeChanged(bindings.getIsDark());
             if (showNow)
@@ -875,7 +888,7 @@ final class SettingsWindowController
                 }
             }
         }
-        return WindowTitleBar(mode, leftKids, rightKids, winActs, topBarHeightPx);
+        return buildDevHomeTitleBar(mode, leftKids, rightKids, winActs, topBarHeightPx);
     }
 
     private ClickHandler makeTopicClick(SettingsTopic t) @trusted
@@ -1284,20 +1297,56 @@ final class SettingsWindowController
             {
                 const string activeIconId = bindings.getAppIconId !is null && bindings.getAppIconId().length
                     ? bindings.getAppIconId() : "current";
+                const bool applying = bindings.getAppIconApplying !is null && bindings.getAppIconApplying();
+                const string pendingId = bindings.getAppIconPendingId !is null ? bindings.getAppIconPendingId() : "";
+                const string statusKind = bindings.getAppIconStatusKind !is null ? bindings.getAppIconStatusKind() : "";
+                const string statusTitle = bindings.getAppIconStatusTitle !is null ? bindings.getAppIconStatusTitle() : "";
+                const string statusMessage = bindings.getAppIconStatusMessage !is null ? bindings.getAppIconStatusMessage() : "";
                 AppIconChoice[2] choices = [
-                    AppIconChoice("current", "Current (Teal & White)", "Modern DevHome brand mark.", "v0.5+", devHomeBrandIconPtr(), "assets/icons/devhome.ico"),
-                    AppIconChoice("legacy", "Archived Gable", "Original indigo/amber gable mark.", "history/", &appIconDevHomeLegacy, "assets/icons/history/devhome.ico"),
+                    AppIconChoice("current", "Orbital Core", "Teal & white DevHome mark.", "Default", devHomeBrandIconPtr(), "devhome.ico"),
+                    AppIconChoice("legacy", "Classic Gable", "Original indigo & amber gable mark.", "Classic", &appIconDevHomeLegacy, "devhome-legacy.ico"),
                 ];
-                return settingAnchor(deepLink, "appearance.icons", Card(
-                    SectionHeader("Icon & Brand Archive"),
-                    Muted("Pick which icon appears in the window titlebar, taskbar, and Start Menu shortcut. Originals are preserved under app/assets/icons/history/.", w),
+                IconBrandPickerOptions opts;
+                opts.busy = applying;
+                opts.pendingId = pendingId;
+                opts.maxWidth = w;
+                opts.activeActionLabel = "Active Icon";
+                opts.selectActionLabel = "Use This Icon";
+                opts.applyingActionLabel = "Applying…";
+
+                Widget[] cardKids = [
+                    SectionHeader("App Icon",
+                        Badge(applying ? "Applying…" : "Live · No Restart",
+                            applying ? BadgeVariant.secondary : BadgeVariant.accent)),
+                    Muted("Switch DevHome's icon immediately across the titlebar, live taskbar button, Alt+Tab, and Windows shortcuts without restarting the app.", w),
                     IconBrandPicker(choices[], activeIconId, (string nextId) @trusted {
                         if (bindings.onSelectAppIcon !is null)
                             bindings.onSelectAppIcon(nextId);
                         requestRebuild();
-                    }, w),
-                    Label("Archived org brand files: app/assets/icons/history/devcentr-org/logo.svg & favicon.svg", LabelStyle.caption)
-                ));
+                    }, opts),
+                ];
+                if (applying)
+                {
+                    cardKids ~= IndeterminateBar(4f);
+                    cardKids ~= Alert(
+                        statusTitle.length ? statusTitle : "Applying icon…",
+                        statusMessage.length ? statusMessage : "Updating live window icon and Windows shortcuts…",
+                        AlertVariant.info);
+                }
+                else if (statusKind == "success")
+                {
+                    cardKids ~= Alert(statusTitle, statusMessage, AlertVariant.success);
+                }
+                else if (statusKind == "warning")
+                {
+                    cardKids ~= Alert(statusTitle, statusMessage, AlertVariant.warning);
+                }
+                else if (statusKind == "error")
+                {
+                    cardKids ~= Alert(statusTitle, statusMessage, AlertVariant.destructive);
+                }
+                cardKids ~= Label("Archived originals preserved under app/assets/icons/history/", LabelStyle.caption);
+                return settingAnchor(deepLink, "appearance.icons", Card(cardKids));
             }
 
         case "appearance.fonts":

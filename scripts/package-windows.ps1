@@ -204,6 +204,7 @@ Require-File $updateConfigOut "update-config.kdl"
 # Keep in sync with installFiles in app/src/modules/infra/self_update.d and Vibrato.nsi.
 $assetCopies = @(
     @{ Src = "app\assets\icons\devhome.ico"; Dest = "devhome.ico" },
+    @{ Src = "app\assets\icons\history\devhome.ico"; Dest = "devhome-legacy.ico" },
     @{ Src = "app\assets\icons\vibrato.ico"; Dest = "vibrato.ico" },
     @{ Src = "app\src\modules\cli_tools\fallback-tools.json"; Dest = "fallback-tools.json" },
     @{ Src = "app\src\modules\toolchain_advisor\fallback-advisor.kdl"; Dest = "fallback-advisor.kdl" },

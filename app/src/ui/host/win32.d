@@ -15,6 +15,8 @@ import std.path : buildPath, dirName;
 import std.utf : toUTF16, toUTF16z;
 
 import dui;
+import dui.window.frame_chrome : applyExtendedTitleBarFrame, handleExtendedTitleBarNcCalcSize,
+    hitTestExtendedTitleBar, syncNativeWindowFrame;
 import dui.window.frame_pacer : Win32FramePacer, WM_APP_FRAME_TICK;
 import dew.cache : ResampledImageCache;
 import dew.raster;
@@ -35,7 +37,11 @@ private enum WPARAM ICON_BIG_ = 1;
 
 private enum UINT WM_NCCALCSIZE_ = 0x0083;
 private enum UINT WM_NCHITTEST_ = 0x0084;
-private enum UINT WM_NCACTIVATE_ = 0x0086;
+private enum UINT WM_NCMOUSEMOVE_ = 0x00A0;
+private enum UINT WM_NCLBUTTONDOWN_ = 0x00A1;
+private enum UINT WM_NCLBUTTONUP_ = 0x00A2;
+private enum UINT WM_NCMOUSELEAVE_ = 0x02A2;
+private enum DWORD TME_NONCLIENT_ = 0x00000010;
 private enum UINT WM_KILLFOCUS_ = 0x0008;
 private enum UINT WM_RBUTTONDOWN_ = 0x0204;
 private enum UINT WM_MBUTTONDOWN_ = 0x0207;
@@ -58,6 +64,9 @@ private enum UINT_PTR TIMER_TICK = 2;
 
 private enum LRESULT HTCLIENT_ = 1;
 private enum LRESULT HTCAPTION_ = 2;
+private enum LRESULT HTMINBUTTON_ = 8;
+private enum LRESULT HTMAXBUTTON_ = 9;
+private enum LRESULT HTCLOSE_ = 20;
 private enum LRESULT HTLEFT_ = 10;
 private enum LRESULT HTRIGHT_ = 11;
 private enum LRESULT HTTOP_ = 12;
@@ -1239,7 +1248,13 @@ final class Win32Host : UiHost
     RenderBackend activeBackend;
     bool usingGpuBackend;
     WindowChromeMode chromeMode = WindowChromeMode.rimless;
+    float titleBarHeightPx = topBarHeightPx;
     KitState kitState;
+
+    bool useSeamlessTitleBar() const @safe @nogc pure nothrow
+    {
+        return chromeMode == WindowChromeMode.rimless;
+    }
     bool postQuitOnDestroy = true;
     int minLogicalWidth = 720;
     int minLogicalHeight = 480;
@@ -1378,11 +1393,11 @@ final class Win32Host : UiHost
             SendMessageW(hwnd, WM_SETICON_, ICON_BIG_, cast(LPARAM) appIcon);
             SendMessageW(hwnd, WM_SETICON_, ICON_SMALL_, cast(LPARAM) appIcon);
         }
-        if (chromeMode == WindowChromeMode.rimless)
+        if (useSeamlessTitleBar())
         {
-            enableRimlessDwmShadowAndCorners(hwnd);
-            SetWindowPos(hwnd, null, 0, 0, 0, 0,
-                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            applyExtendedTitleBarFrame(cast(void*) hwnd);
+            if (app !is null)
+                syncNativeWindowFrame(cast(void*) hwnd, app.theme);
         }
         scale = dpiScaleFor(hwnd);
         syncMonitorResolution();
@@ -1472,7 +1487,10 @@ final class Win32Host : UiHost
             bgBrush = null;
         }
         bgBrush = CreateSolidBrush(RGB(col.r, col.g, col.b));
-        setBackdropColorAttr(hwnd, col);
+        if (hwnd !is null && app !is null)
+            syncNativeWindowFrame(cast(void*) hwnd, app.theme);
+        else
+            setBackdropColorAttr(hwnd, col);
     }
 
     void show() @trusted
@@ -1758,7 +1776,11 @@ final class Win32Host : UiHost
     void themeChanged(bool dark) @trusted nothrow
     {
         if (app !is null)
+        {
             syncWindowBackground(app.theme.current.colors.windowBackground);
+            if (hwnd !is null)
+                syncNativeWindowFrame(cast(void*) hwnd, app.theme);
+        }
         else if (hwnd !is null)
             setDarkTitleBar(hwnd, dark);
         startAnimTimer();
@@ -2146,47 +2168,51 @@ final class Win32Host : UiHost
         return true;
     }
 
-    private LRESULT rimlessHitTest(LPARAM lp) @trusted
+    private static bool hitTestTitleBarInteractive(ref NodeStore store, NodeId id, float px, float py) @safe
     {
-        POINT pt = POINT(cast(short) LOWORD(lp), cast(short) HIWORD(lp));
-        RECT wr;
-        GetWindowRect(hwnd, &wr);
-
-        if (!IsZoomed(hwnd))
+        if (!id.valid || id.index >= store.length)
+            return false;
+        ref Node n = store[id];
+        float lx = px, ly = py;
+        n.transform.inversePoint(lx, ly, n.x, n.y, n.w, n.h);
+        if (lx < n.x || lx >= n.x + n.w || ly < n.y || ly >= n.y + n.h)
+            return false;
+        if (n.hitRole == HitTestRole.minimizeButton || n.hitRole == HitTestRole.maximizeButton
+            || n.hitRole == HitTestRole.closeButton)
+            return false;
+        for (auto ch = n.firstChild; ch.valid; ch = store[ch].nextSibling)
         {
-            const border = max(5, cast(int)(6 * scale));
-            const left = pt.x < wr.left + border;
-            const right = pt.x >= wr.right - border;
-            const top = pt.y < wr.top + border;
-            const bottom = pt.y >= wr.bottom - border;
-            if (top && left)
-                return HTTOPLEFT_;
-            if (top && right)
-                return HTTOPRIGHT_;
-            if (bottom && left)
-                return HTBOTTOMLEFT_;
-            if (bottom && right)
-                return HTBOTTOMRIGHT_;
-            if (left)
-                return HTLEFT_;
-            if (right)
-                return HTRIGHT_;
-            if (top)
-                return HTTOP_;
-            if (bottom)
-                return HTBOTTOM_;
+            if (hitTestTitleBarInteractive(store, ch, lx, ly))
+                return true;
         }
+        return n.hitRole == HitTestRole.client
+            && (n.focusable || n.onClick !is null || n.kind == NodeKind.Button
+                || n.kind == NodeKind.TextField || n.kind == NodeKind.CheckBox);
+    }
 
-        POINT cpt = pt;
-        ScreenToClient(hwnd, &cpt);
-        layoutForInput();
+    private LRESULT seamlessHitTest(LPARAM lp) @trusted
+    {
+        const int sx = cast(short) LOWORD(lp);
+        const int sy = cast(short) HIWORD(lp);
         const eff = effectiveScale();
-        const lx = cpt.x / eff;
-        const ly = cpt.y / eff;
-        const role = hitTestWindowRole(app.dew.ui.store, app.dew.root, lx, ly);
-        if (role == HitTestRole.caption)
-            return HTCAPTION_;
-        return HTCLIENT_;
+        bool overControl = false;
+        if (app !is null)
+        {
+            POINT cpt = POINT(sx, sy);
+            ScreenToClient(hwnd, &cpt);
+            layoutForInput();
+            const lx = cpt.x / eff;
+            const ly = cpt.y / eff;
+            if (ly >= 0f && ly < titleBarHeightPx)
+            {
+                const role = hitTestWindowRole(app.dew.ui.store, app.dew.root, lx, ly);
+                if (role == HitTestRole.client
+                    && hitTestTitleBarInteractive(app.dew.ui.store, app.dew.root, lx, ly))
+                    overControl = true;
+            }
+        }
+        return hitTestExtendedTitleBar(hwnd, sx, sy, eff, titleBarHeightPx, overControl,
+            46f, titleBarHeightPx, 6f);
     }
 
     package LRESULT handle(UINT msg, WPARAM wp, LPARAM lp) @trusted
@@ -2194,27 +2220,62 @@ final class Win32Host : UiHost
         switch (msg)
         {
         case WM_NCCALCSIZE_:
-            if (chromeMode == WindowChromeMode.rimless && wp != 0)
+            if (useSeamlessTitleBar())
+                return handleExtendedTitleBarNcCalcSize(hwnd, wp, lp);
+            break;
+        case WM_NCHITTEST_:
+            if (useSeamlessTitleBar() && app !is null)
+                return seamlessHitTest(lp);
+            break;
+        case WM_NCLBUTTONDOWN_:
+            if (useSeamlessTitleBar() && (wp == HTMINBUTTON_ || wp == HTMAXBUTTON_ || wp == HTCLOSE_))
+                return 0;
+            break;
+        case WM_NCLBUTTONUP_:
+            if (useSeamlessTitleBar())
             {
-                if (IsZoomed(hwnd))
+                if (wp == HTMINBUTTON_)
                 {
-                    auto p = cast(NCCALCSIZE_PARAMS*) lp;
-                    auto mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST_);
-                    MONITORINFO_ mi;
-                    mi.cbSize = MONITORINFO_.sizeof;
-                    if (mon !is null && GetMonitorInfoW(mon, &mi))
-                        p.rgrc[0] = mi.rcWork;
+                    minimizeWindow();
+                    return 0;
                 }
+                if (wp == HTMAXBUTTON_)
+                {
+                    toggleMaximizeWindow();
+                    if (app !is null)
+                        app.requestRebuild();
+                    return 0;
+                }
+                if (wp == HTCLOSE_)
+                {
+                    closeWindow();
+                    return 0;
+                }
+            }
+            break;
+        case WM_NCMOUSEMOVE_:
+            if (useSeamlessTitleBar() && (wp == HTMINBUTTON_ || wp == HTMAXBUTTON_ || wp == HTCLOSE_))
+            {
+                TRACKMOUSEEVENT tme;
+                tme.cbSize = TRACKMOUSEEVENT.sizeof;
+                tme.dwFlags = TME_LEAVE | TME_NONCLIENT_;
+                tme.hwndTrack = hwnd;
+                TrackMouseEvent(&tme);
+                POINT pt = POINT(cast(short) LOWORD(lp), cast(short) HIWORD(lp));
+                ScreenToClient(hwnd, &pt);
+                const eff = effectiveScale();
+                onPointer(mouseMove(pt.x / eff, pt.y / eff, false));
                 return 0;
             }
             break;
-        case WM_NCACTIVATE_:
-            if (chromeMode == WindowChromeMode.rimless)
-                return TRUE;
-            break;
-        case WM_NCHITTEST_:
-            if (chromeMode == WindowChromeMode.rimless)
-                return rimlessHitTest(lp);
+        case WM_NCMOUSELEAVE_:
+            if (useSeamlessTitleBar() && app !is null)
+            {
+                app.hoveredNode = NodeId.init;
+                lastX = lastY = -1;
+                invalidate();
+                return 0;
+            }
             break;
         case WM_PAINT:
             paint();
@@ -2231,6 +2292,8 @@ final class Win32Host : UiHost
             if (app !is null && wp != SIZE_MINIMIZED)
             {
                 syncSize();
+                if (wp == SIZE_MAXIMIZED || wp == SIZE_RESTORED)
+                    app.requestRebuild();
                 RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
             }
             return 0;
@@ -2576,19 +2639,6 @@ final class Win32Host : UiHost
                 auto mmi = cast(MINMAXINFO*) lp;
                 mmi.ptMinTrackSize.x = cast(int)(minLogicalWidth * scale);
                 mmi.ptMinTrackSize.y = cast(int)(minLogicalHeight * scale);
-                if (chromeMode == WindowChromeMode.rimless)
-                {
-                    auto mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST_);
-                    MONITORINFO_ mi;
-                    mi.cbSize = MONITORINFO_.sizeof;
-                    if (mon !is null && GetMonitorInfoW(mon, &mi))
-                    {
-                        mmi.ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left;
-                        mmi.ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top;
-                        mmi.ptMaxSize.x = mi.rcWork.right - mi.rcWork.left;
-                        mmi.ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top;
-                    }
-                }
             }
             return 0;
         case WM_CLOSE:

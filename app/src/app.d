@@ -183,6 +183,11 @@ class DevCenterApp
     string settingsExplorerStatus = "Status: checking…";
     bool settingsFontInstalling;
     string settingsFeedback;
+    bool appIconApplying;
+    string appIconPendingId;
+    string appIconStatusKind;    /// "" | "working" | "success" | "warning" | "error"
+    string appIconStatusTitle;
+    string appIconStatusMessage;
     FontPreviewPanel fontPreviewPanel;
     ScriptingLabPanel scriptingLab;
     string _cachedCliContextId = "windows";
@@ -784,41 +789,149 @@ class DevCenterApp
         uiRebuild();
     }
 
-    void applySelectedAppIcon(string iconId) @trusted
+    string resolveAppIconIcoPath(string iconId) @trusted
     {
-        import dui.window.icon_apply : applyWindowIconFromIco, updateStartMenuShortcutIcons;
-        uiSettings.appIconId = iconId == "legacy" ? "legacy" : "current";
-        saveAppearanceSettings(dataRootPath, uiSettings);
-        const rel = uiSettings.appIconId == "legacy"
+        const bool isLegacy = iconId == "legacy";
+        const flatName = isLegacy ? "devhome-legacy.ico" : "devhome.ico";
+        const rel = isLegacy
             ? buildPath("assets", "icons", "history", "devhome.ico")
             : buildPath("assets", "icons", "devhome.ico");
-        string icoPath;
-        const exeDir = dirName(thisExePath());
-        foreach (cand; [
-            buildPath(exeDir, rel),
-            buildPath(exeDir, uiSettings.appIconId == "legacy" ? "devhome-legacy.ico" : "devhome.ico"),
-            buildPath(getcwd(), rel),
-            buildPath(getcwd(), "app", rel),
-        ])
+        string exeDir;
+        try
+            exeDir = dirName(thisExePath());
+        catch (Exception)
+            exeDir = "";
+        string cwd;
+        try
+            cwd = getcwd();
+        catch (Exception)
+            cwd = "";
+        string[] cands;
+        if (exeDir.length)
+        {
+            cands ~= buildPath(exeDir, flatName);
+            cands ~= buildPath(exeDir, rel);
+        }
+        if (cwd.length)
+        {
+            cands ~= buildPath(cwd, rel);
+            cands ~= buildPath(cwd, "app", rel);
+        }
+        foreach (cand; cands)
         {
             if (exists(cand))
-            {
-                icoPath = cand;
-                break;
-            }
+                return cand;
         }
-        if (icoPath.length)
+        return "";
+    }
+
+    bool applyWindowIconsNow(string iconId, out string resolvedIco) @trusted
+    {
+        import dui.window.icon_apply : applyWindowIconFromIco;
+        resolvedIco = resolveAppIconIcoPath(iconId);
+        if (!resolvedIco.length)
+            return false;
+        version (Windows)
         {
-            version (Windows)
-            {
-                if (host !is null && host.hwnd !is null)
-                    applyWindowIconFromIco(host.hwnd, icoPath);
-                if (settingsWin !is null && settingsWin.host !is null && settingsWin.host.hwnd !is null)
-                    applyWindowIconFromIco(settingsWin.host.hwnd, icoPath);
-                updateStartMenuShortcutIcons(["DevHome.lnk", "DevCentr.lnk", "DevCentr Home.lnk"], icoPath);
-            }
+            bool anyOk = false;
+            if (host !is null && host.hwnd !is null)
+                anyOk = applyWindowIconFromIco(host.hwnd, resolvedIco) || anyOk;
+            if (settingsWin !is null && settingsWin.host !is null && settingsWin.host.hwnd !is null)
+                anyOk = applyWindowIconFromIco(settingsWin.host.hwnd, resolvedIco) || anyOk;
+            if (fontBrowserWin !is null && fontBrowserWin.host !is null && fontBrowserWin.host.hwnd !is null)
+                anyOk = applyWindowIconFromIco(fontBrowserWin.host.hwnd, resolvedIco) || anyOk;
+            return anyOk;
         }
+        else
+            return true;
+    }
+
+    void applySelectedAppIcon(string iconId) @trusted
+    {
+        import dui.window.icon_apply : ShortcutIconUpdateResult, updateAppShortcutIcons;
+
+        if (appIconApplying)
+            return;
+        const string targetId = iconId == "legacy" ? "legacy" : "current";
+        const string expectedFile = targetId == "legacy" ? "devhome-legacy.ico" : "devhome.ico";
+        const string icoPath = resolveAppIconIcoPath(targetId);
+        if (!icoPath.length)
+        {
+            appIconStatusKind = "error";
+            appIconStatusTitle = "Icon file missing";
+            appIconStatusMessage = "Could not find " ~ expectedFile ~ " next to DevHome.exe. Reinstall DevHome to restore bundled icon assets.";
+            logWarning("App icon switch aborted: missing " ~ expectedFile);
+            rebuildAllWindows();
+            return;
+        }
+
+        uiSettings.appIconId = targetId;
+        saveAppearanceSettings(dataRootPath, uiSettings);
+
+        string appliedPath;
+        const bool windowOk = applyWindowIconsNow(targetId, appliedPath);
+        logInfo(format("Applied live window icon '%s' from %s (ok=%s)", targetId, icoPath, windowOk));
+
+        appIconApplying = true;
+        appIconPendingId = targetId;
+        appIconStatusKind = "working";
+        appIconStatusTitle = "Applying icon & refreshing Windows shortcuts…";
+        appIconStatusMessage = "Titlebar and live taskbar icon updated immediately. Updating Start Menu, Desktop, and pinned shortcuts…";
         rebuildAllWindows();
+
+        version (Windows)
+        {
+            ShortcutIconUpdateResult res;
+            runAsync("apply-app-icon", () @trusted {
+                res = updateAppShortcutIcons(
+                    ["DevHome.lnk", "DevCentr.lnk", "DevCentr Home.lnk"],
+                    icoPath, 0, "DevHome");
+            }, (string err) @trusted {
+                appIconApplying = false;
+                appIconPendingId = null;
+                if (err.length || res.error.length || !windowOk)
+                {
+                    appIconStatusKind = "warning";
+                    appIconStatusTitle = windowOk
+                        ? "Window icon updated with shortcut warning"
+                        : "Icon update completed with warnings";
+                    string detail = err.length ? err : (res.error.length ? res.error : "Live window icon call returned false.");
+                    appIconStatusMessage = detail;
+                    logWarning("App icon shortcut refresh warning: " ~ detail);
+                }
+                else
+                {
+                    import std.array : join;
+                    string[] parts;
+                    parts ~= "live titlebar, taskbar, and Alt+Tab icon";
+                    if (res.startMenuUpdated > 0)
+                        parts ~= format("%d Start Menu shortcut(s)", res.startMenuUpdated);
+                    if (res.desktopUpdated > 0)
+                        parts ~= format("%d Desktop shortcut(s)", res.desktopUpdated);
+                    if (res.taskbarPinnedUpdated > 0)
+                        parts ~= format("%d pinned taskbar shortcut(s)", res.taskbarPinnedUpdated);
+                    if (res.uninstallIconUpdated)
+                        parts ~= "Apps & Features icon";
+                    appIconStatusKind = "success";
+                    appIconStatusTitle = "App icon updated — no restart required";
+                    string msg = "Updated " ~ parts.join(", ") ~ ".";
+                    if (res.taskbarPinnedUpdated > 0)
+                        msg ~= " Windows 11 may briefly cache pinned taskbar tiles until Explorer refreshes.";
+                    appIconStatusMessage = msg;
+                    logInfo("App icon update complete: " ~ msg);
+                }
+                rebuildAllWindows();
+            });
+        }
+        else
+        {
+            appIconApplying = false;
+            appIconPendingId = null;
+            appIconStatusKind = "success";
+            appIconStatusTitle = "App icon updated";
+            appIconStatusMessage = "Saved preference '" ~ targetId ~ "'.";
+            rebuildAllWindows();
+        }
     }
 
     void ensureFontBrowserController() @trusted
@@ -1128,6 +1241,12 @@ class DevCenterApp
         };
         b.getStorageThresholds = () @trusted => currentStorageThresholds();
         b.getAppIconId = () @trusted => uiSettings.appIconId.length ? uiSettings.appIconId : "current";
+        b.getAppIconApplying = () @trusted => appIconApplying;
+        b.getAppIconPendingId = () @trusted => appIconPendingId;
+        b.getAppIconStatusKind = () @trusted => appIconStatusKind;
+        b.getAppIconStatusTitle = () @trusted => appIconStatusTitle;
+        b.getAppIconStatusMessage = () @trusted => appIconStatusMessage;
+        b.getAppIconIcoPath = () @trusted => resolveAppIconIcoPath(uiSettings.appIconId.length ? uiSettings.appIconId : "current");
         b.onSelectAppIcon = (string id) @trusted { applySelectedAppIcon(id); };
         b.onDockRequested = () @trusted {
             if (!settingsDocked)
@@ -1856,7 +1975,7 @@ class DevCenterApp
                 uiRebuild();
             }, sidebarCollapsed ? ButtonVariant.bordered : ButtonVariant.plain, false, 28, 16)
                 .focusKey("top:sidebar-toggle"),
-            VectorIcon(devHomeBrandIconPtr(), 20),
+            VectorIcon(devHomeBrandIconFor(uiSettings.appIconId), 20),
             Label("DevHome", LabelStyle.title3),
         ];
         Widget[] rightKids;
@@ -1878,7 +1997,7 @@ class DevCenterApp
         WindowChromeMode mode;
         WindowControlActions winActs;
         chromeState(mode, winActs);
-        return WindowTitleBar(mode, leftKids, rightKids, winActs, topBarHeightPx);
+        return buildDevHomeTitleBar(mode, leftKids, rightKids, winActs, topBarHeightPx);
     }
 
     private void chromeState(out WindowChromeMode mode, out WindowControlActions winActs)
@@ -2089,7 +2208,7 @@ class DevCenterApp
         WindowChromeMode mode;
         WindowControlActions winActs;
         chromeState(mode, winActs);
-        auto header = WindowTitleBar(mode, leftBar, rightBar, winActs, topBarHeightPx);
+        auto header = buildDevHomeTitleBar(mode, leftBar, rightBar, winActs, topBarHeightPx);
         return VStack(header, Separator(),
             ScrollArea_("modal:" ~ m.title, VStack(m.build()).padding(pagePaddingPx).spacing(12)
                 .alignItems(AlignItems.Stretch).width(Length.percent(100)), true))
@@ -3373,6 +3492,10 @@ private int runApp(string[] args)
             return 1;
         }
         dc.host.themeChanged(dc.isDark);
+        {
+            string startupIco;
+            dc.applyWindowIconsNow(dc.uiSettings.appIconId.length ? dc.uiSettings.appIconId : "current", startupIco);
+        }
         if (specialized)
         {
             if (la.path.length == 0)
@@ -4350,6 +4473,55 @@ private void runInteractionRegressionChecks() @trusted
         foreach (ref x; swIss)
             msg ~= format("  [%s] %s text=\"%s\"\n", x.kind, x.detail, x.text);
         assert(false, msg);
+    }
+
+    // 7. App Icon path resolution + Settings › Appearance layout audit (idle, working, success).
+    {
+        const curIco = dc.resolveAppIconIcoPath("current");
+        const legIco = dc.resolveAppIconIcoPath("legacy");
+        assert(curIco.length && exists(curIco), "Expected current devhome.ico to resolve");
+        assert(legIco.length && exists(legIco), "Expected legacy devhome.ico to resolve");
+        assert(devHomeBrandIconFor("current") is &appIconDevHome);
+        assert(devHomeBrandIconFor("legacy") is &appIconDevHomeLegacy);
+
+        void assertSettingsAppearanceClean(string phase)
+        {
+            swCheck.selectTopic(SettingsTopic.appearance);
+            swCheck.app.rebuild();
+            fixIntrinsicSizes(swCheck.app.dew.ui.store, swCheck.app.dew.root);
+            layoutTree(swCheck.app.dew.ui.store, swCheck.app.dew.root, 1040f, 720f);
+            clampScrollAreas(swCheck.app.dew.ui.store);
+            layoutTree(swCheck.app.dew.ui.store, swCheck.app.dew.root, 1040f, 720f);
+            swCheck.app.frame(0);
+            auto iss = auditLayout(swCheck.app.dew.ui.store, swCheck.app.dew.root, swCheck.app.dew.list);
+            if (iss.length)
+            {
+                string msg = format("auditLayout reported %s issue(s) on Settings › Appearance (%s):\n", iss.length, phase);
+                foreach (ref x; iss)
+                    msg ~= format("  [%s] %s text=\"%s\"\n", x.kind, x.detail, x.text);
+                assert(false, msg);
+            }
+        }
+
+        dc.appIconApplying = false;
+        dc.appIconStatusKind = "";
+        assertSettingsAppearanceClean("idle");
+
+        dc.appIconApplying = true;
+        dc.appIconPendingId = "legacy";
+        dc.appIconStatusKind = "working";
+        dc.appIconStatusTitle = "Applying icon & refreshing Windows shortcuts…";
+        dc.appIconStatusMessage = "Titlebar and live taskbar icon updated immediately. Updating Start Menu, Desktop, and pinned shortcuts…";
+        assertSettingsAppearanceClean("working");
+
+        dc.appIconApplying = false;
+        dc.appIconPendingId = null;
+        dc.appIconStatusKind = "success";
+        dc.appIconStatusTitle = "App icon updated — no restart required";
+        dc.appIconStatusMessage = "Updated live titlebar, taskbar, and Alt+Tab icon, 1 Start Menu shortcut(s).";
+        assertSettingsAppearanceClean("success");
+
+        dc.appIconStatusKind = "";
     }
 
     runProbeRegressionChecks();

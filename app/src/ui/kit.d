@@ -657,3 +657,85 @@ Widget Actions(Act[] acts...) @trusted
     }
     return ButtonWrap(bs, ls, 0f);
 }
+
+/// DevHome top title bar retaining the existing look while aligning native-metric
+/// `WindowCaptionButtons` (`46 x barHeight`) flush to the right edge for seamless
+/// extended native Windows title bars (Win11 Snap Layouts, native drag/resize,
+/// and default arrow hover cursor).
+Widget buildDevHomeTitleBar(WindowChromeMode chromeMode, Widget[] leftKids, Widget[] rightKids,
+    WindowControlActions winActs = WindowControlActions.init,
+    float barHeight = topBarHeightPx) @trusted
+{
+    if (chromeMode != WindowChromeMode.rimless)
+        return WindowTitleBar(chromeMode, leftKids, rightKids, winActs, barHeight);
+
+    Widget[] row;
+    row ~= Container().width(10).height(1);
+    foreach (k; leftKids)
+        row ~= k;
+    row ~= Spacer().windowDragRegion(true);
+    foreach (k; rightKids)
+        row ~= k;
+    row ~= Container().width(4).height(1);
+    row ~= WindowCaptionButtons(winActs.isMaximized,
+        winActs.onMinimize, winActs.onMaximizeRestore, winActs.onClose,
+        46f, barHeight);
+    foreach (ref rw; row)
+        rw.margin(0);
+    return hintSurface(
+        HStack(row)
+            .spacing(6)
+            .paddingXY(0, 0)
+            .width(Length.percent(100))
+            .height(barHeight)
+            .alignItems(AlignItems.Center)
+            .windowDragRegion(true),
+        SurfaceRole.titleBar, false);
+}
+
+unittest
+{
+    DuiApp app;
+    app.init((ref UiBuilder ui) @trusted {
+        WindowControlActions wa;
+        wa.onMinimize = () @safe {};
+        wa.onMaximizeRestore = () @safe {};
+        wa.onClose = () @safe {};
+        return buildDevHomeTitleBar(
+            WindowChromeMode.rimless,
+            [Label("DevHome", LabelStyle.title3)],
+            [StyledButton("Help", ButtonVariant.plain, () @safe {})],
+            wa,
+            topBarHeightPx
+        );
+    }, new SoftwareBackend(900, 80));
+    app.dew.resize(900, 80);
+    app.frame();
+
+    const bar = app.dew.ui.store[app.dew.root];
+    assert(bar.h == topBarHeightPx);
+    // Last child is the flush-right WindowCaptionButtons HStack (3 * 46 = 138px wide).
+    NodeId lastChild;
+    for (NodeId c = bar.firstChild; c.valid; c = app.dew.ui.store[c].nextSibling)
+        lastChild = c;
+    assert(lastChild.valid);
+    const capCluster = app.dew.ui.store[lastChild];
+    assert(capCluster.x + capCluster.w == 900f);
+    assert(capCluster.w == 138f);
+    assert(capCluster.h == topBarHeightPx);
+
+    static immutable HitTestRole[3] expectedRoles = [
+        HitTestRole.minimizeButton,
+        HitTestRole.maximizeButton,
+        HitTestRole.closeButton,
+    ];
+    size_t idx = 0;
+    for (NodeId b = capCluster.firstChild; b.valid; b = app.dew.ui.store[b].nextSibling)
+    {
+        const bn = app.dew.ui.store[b];
+        assert(bn.w == 46f && bn.h == topBarHeightPx);
+        assert(bn.hitRole == expectedRoles[idx++]);
+        assert(app.hoveredCursor(bn.x + bn.w * 0.5f, bn.y + bn.h * 0.5f) == CursorShape.Default);
+    }
+    assert(idx == 3);
+}

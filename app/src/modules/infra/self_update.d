@@ -168,6 +168,7 @@ immutable string[2][] installFiles = [
     ["reload.exe", "reload.exe"],
     ["update-config.kdl", "../dist/payload/update-config.kdl"],
     ["devhome.ico", "assets/icons/devhome.ico"],
+    ["devhome-legacy.ico", "assets/icons/history/devhome.ico"],
     ["vibrato.ico", "assets/icons/vibrato.ico"],
     ["LICENSE", "../LICENSE"],
     ["fallback-tools.json", "src/modules/cli_tools/fallback-tools.json"],
