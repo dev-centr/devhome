@@ -21,6 +21,31 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.4",
+        "Fixed crisp DPI-matched ICON_BIG taskbar/Alt+Tab icon rendering via dui v0.8.7 (dropped invalid WM_SETICON(ICON_SMALL2) call), surfaced the live PkgPublish WinGet PR queue banner, migrated folder picking to native COM dialogs, and wired the staggered cross-stack theme transition queue.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.4",
+        [
+            ChangelogHighlight(
+                "settings",
+                "Crisp DPI-matched taskbar & Alt+Tab icon",
+                "Upgraded to dui v0.8.7 to stop WM_SETICON(ICON_SMALL2) from overwriting the 32x32/48x48 ICON_BIG handle with the 16x16 small icon when applying the live app icon.",
+                "appearance.icons",
+                "Open this setting"
+            ),
+            ChangelogHighlight(
+                "grid",
+                "PkgPublish WinGet PR queue banner",
+                "Home now surfaces live PkgPublish WinGet PR queue status with a banner and tile badge."
+            ),
+            ChangelogHighlight(
+                "layers",
+                "Native COM folder picker & staggered theme queue",
+                "Migrated folder picking to dui.window.file_dialog (supporting shell dialog interceptors) and wired the cross-stack staggered theme transition queue."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.3",
         "Fixed the live App Icon switcher crash (COM vtable bug in dui 0.8.2), added instant restart-free titlebar/taskbar/shortcut icon switching with progress and status feedback, persisted the selected icon across restarts, and bundled devhome-legacy.ico.",
         "GitHub",
