@@ -316,15 +316,17 @@ class DevCenterApp
         themeSync = new ThemeSyncClient("devhome", defOv,
             (ThemeTokens nextTokens, bool dark, long) @trusted {
                 isDark = dark;
-                app.theme.setTokens(nextTokens, dark ? ThemeMode.dark : ThemeMode.light, 0f);
-                app.dew.windowBackground = nextTokens.colors.windowBackground;
+                const float lerpMs = app.anims.reducedMotion ? 0f : themeSync.lerpDurationMs;
+                app.theme.setTokens(nextTokens, dark ? ThemeMode.dark : ThemeMode.light, lerpMs);
+                app.dew.windowBackground = app.theme.current.colors.windowBackground;
                 themePref = themeSync.store.global.mode == ThemeSyncMode.system ? "system"
                     : (themeSync.store.global.mode == ThemeSyncMode.dark ? "dark" : "light");
                 version (Windows)
                     if (host !is null)
                     {
                         host.themeChanged(dark);
-                        host.syncWindowBackground(nextTokens.colors.windowBackground);
+                        host.syncWindowBackground(app.theme.current.colors.windowBackground);
+                        host.startAnimTimer();
                         host.invalidate();
                     }
                 if (settingsWin !is null)
@@ -3468,8 +3470,12 @@ private int runApp(string[] args)
         dc.app.dew.windowBackground = initToks.colors.windowBackground;
         dc.host.syncWindowBackground(initToks.colors.windowBackground);
         dc.host.onTick = () { dc.tick(); };
-        dc.host.onCustomMessage = (uint msg) @trusted {
-            return dc.themeSync !is null && dc.themeSync.handleWin32Message(msg);
+        dc.host.onCustomMessage = (uint msg, size_t wp, ptrdiff_t lp) @trusted {
+            return dc.themeSync !is null && dc.themeSync.handleWin32Message(msg, wp, lp);
+        };
+        dc.host.onThemeAnimationState = (bool anim) @trusted {
+            if (dc.themeSync !is null)
+                dc.themeSync.updateAnimationState(anim);
         };
         dc.host.onSystemTheme = (bool dark) {
             if (dc.themePref != "system")
@@ -3541,6 +3547,8 @@ private int runApp(string[] args)
             reportFatal("DevHome could not create its window", "See the log for the Win32 error.");
             return 1;
         }
+        if (dc.themeSync !is null)
+            dc.themeSync.attachWindow(cast(void*) dc.host.hwnd);
         dc.host.themeChanged(dc.isDark);
         {
             string startupIco;

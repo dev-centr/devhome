@@ -1253,7 +1253,8 @@ final class Win32Host : UiHost
     bool delegate(KeyEvent) onKeyPre;
     /// Called when Windows switches between light and dark app mode.
     void delegate(bool dark) onSystemTheme;
-    bool delegate(uint msg) onCustomMessage;
+    bool delegate(uint msg, size_t wp, ptrdiff_t lp) onCustomMessage;
+    void delegate(bool stillAnimating) onThemeAnimationState;
     /// Called after Ctrl++ / Ctrl+- / Ctrl+0 changes `app.dew.userZoom`.
     void delegate(float zoom) onZoomChanged;
     /// Optional extra animation predicate (e.g. deep-link highlight pulse) sharing `TIMER_ANIM`.
@@ -2181,6 +2182,8 @@ final class Win32Host : UiHost
 
     package LRESULT handle(UINT msg, WPARAM wp, LPARAM lp) @trusted
     {
+        if (onCustomMessage !is null && onCustomMessage(msg, cast(size_t) wp, cast(ptrdiff_t) lp))
+            return 0;
         switch (msg)
         {
         case WM_NCCALCSIZE_:
@@ -2242,7 +2245,11 @@ final class Win32Host : UiHost
             }
             break;
         case WM_PAINT:
+            if (app !is null && app.theme.animating && backend !is null)
+                backend.clearColor = app.theme.current.colors.windowBackground;
             paint();
+            if (onThemeAnimationState !is null && app !is null)
+                onThemeAnimationState(app.theme.animating);
             return 0;
         case WM_ERASEBKGND:
             if (!hasPaintedOnce && wp != 0)
@@ -2519,6 +2526,12 @@ final class Win32Host : UiHost
             {
                 const bool moreApp = app.tickAnimations();
                 const bool moreExtra = onAnimTick !is null && onAnimTick(16f);
+                if (app.theme.animating)
+                {
+                    app.dew.windowBackground = app.theme.current.colors.windowBackground;
+                    if (backend !is null)
+                        backend.clearColor = app.theme.current.colors.windowBackground;
+                }
                 if (moreApp || app.hasActiveAnimations() || moreExtra)
                 {
                     RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
@@ -2530,6 +2543,8 @@ final class Win32Host : UiHost
                     if (framePacer !is null)
                         framePacer.setActive(false);
                 }
+                if (onThemeAnimationState !is null)
+                    onThemeAnimationState(app.theme.animating);
             }
             return 0;
         case WM_TIMER:
@@ -2581,8 +2596,6 @@ final class Win32Host : UiHost
             }
             break;
         case WM_SETTINGCHANGE:
-            if (onCustomMessage !is null && onCustomMessage(msg))
-                return 0;
             if (gFontSmoothingMode == FontSmoothingMode.osDefault)
             {
                 setGdiFontSmoothing(FontSmoothingMode.osDefault);
@@ -2644,8 +2657,6 @@ final class Win32Host : UiHost
                 PostQuitMessage(0);
             return 0;
         default:
-            if (onCustomMessage !is null && onCustomMessage(msg))
-                return 0;
             break;
         }
         return DefWindowProcW(hwnd, msg, wp, lp);
