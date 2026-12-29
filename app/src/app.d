@@ -1923,19 +1923,20 @@ class DevCenterApp
                 Btn("Dismiss", () @trusted { storageBannerDismissed = true; uiRebuild(); }, ButtonVariant.plain),
             ];
             Widget bannerInner;
+            const float rawBannerW = vw - (sidebarCollapsed ? 0f : effectiveSidebarW) - 40f;
+            const float bannerAvailW = rawBannerW > 120f ? rawBannerW : 120f;
             if (vw >= 1040f)
             {
                 bannerInner = HStack(
-                    VStack(Para(bannerMsg, LabelStyle.headline)).flexGrow(1).alignItems(AlignItems.Stretch),
+                    VStack(Para(bannerMsg, LabelStyle.headline)).flexGrow(1).minWidth(0).alignItems(AlignItems.Stretch),
                     HStack(bActs).spacing(6).alignItems(AlignItems.Center)
                 ).spacing(10).padding(10).alignItems(AlignItems.Center).width(Length.percent(100));
             }
             else
             {
-                const float wrapW = vw - effectiveSidebarW - 40f;
                 bannerInner = VStack(
-                    Para(bannerMsg, LabelStyle.headline, wrapW > 120f ? wrapW : 120f),
-                    ButtonWrap(bActs, ["Inspect & Clean…", "Thresholds…", "Dismiss"], wrapW > 120f ? wrapW : 120f)
+                    Para(bannerMsg, LabelStyle.headline, bannerAvailW),
+                    ButtonWrap(bActs, ["Inspect & Clean…", "Thresholds…", "Dismiss"], bannerAvailW)
                 ).spacing(6).padding(10).alignItems(AlignItems.Stretch).width(Length.percent(100));
             }
             main ~= hintSurface(bannerInner, isCrit ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
@@ -1946,6 +1947,7 @@ class DevCenterApp
             const bool slotOpen = pkgPublishStatus.availableSlots > 0 && (pkgPublishStatus.queuedCount + pkgPublishStatus.blockedCount) > 0;
             const pkCalPath = pkgPublishStatus.calendarPath;
             Widget[] pkActs;
+            const(char)[][] pkLabels;
             pkActs ~= PrimaryBtn("Open PkgPublish", () @trusted {
                 foreach (ref spec; devCentrSuiteApps)
                     if (spec.toolId == "devcentr-pkgpublish")
@@ -1954,33 +1956,29 @@ class DevCenterApp
                         break;
                     }
             });
+            pkLabels ~= "Open PkgPublish";
             if (slotOpen)
             {
                 const pkExe = suiteExePaths.get("devcentr-pkgpublish", "");
                 pkActs ~= Btn("Trigger Next", () @trusted { triggerPkgPublishNextDetached(pkExe); });
+                pkLabels ~= "Trigger Next";
             }
             if (pkCalPath.length && exists(pkCalPath))
+            {
                 pkActs ~= Btn("Calendar (.ics)", () @trusted {
                     import modules.infra.os_open : openPath;
                     openPath(pkCalPath);
                 });
+                pkLabels ~= "Calendar (.ics)";
+            }
             pkActs ~= Btn("Dismiss", () @trusted { pkgPublishBannerDismissed = true; uiRebuild(); }, ButtonVariant.plain);
-            Widget pkInner;
-            if (vw >= 1040f)
-            {
-                pkInner = HStack(
-                    VStack(Para(pkMsg, LabelStyle.headline)).flexGrow(1).alignItems(AlignItems.Stretch),
-                    HStack(pkActs).spacing(6).alignItems(AlignItems.Center)
-                ).spacing(10).padding(10).alignItems(AlignItems.Center).width(Length.percent(100));
-            }
-            else
-            {
-                const float wrapW = vw - effectiveSidebarW - 40f;
-                pkInner = VStack(
-                    Para(pkMsg, LabelStyle.headline, wrapW > 120f ? wrapW : 120f),
-                    ButtonWrap(pkActs, null, 0f, 6f)
-                ).spacing(6).padding(10).alignItems(AlignItems.Stretch).width(Length.percent(100));
-            }
+            pkLabels ~= "Dismiss";
+            const float rawBannerW = vw - (sidebarCollapsed ? 0f : effectiveSidebarW) - 40f;
+            const float bannerAvailW = rawBannerW > 120f ? rawBannerW : 120f;
+            Widget pkInner = VStack(
+                Para(pkMsg, LabelStyle.headline, bannerAvailW),
+                ButtonWrap(pkActs, pkLabels, bannerAvailW)
+            ).spacing(6).padding(10).alignItems(AlignItems.Stretch).width(Length.percent(100));
             main ~= hintSurface(pkInner, slotOpen ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
         }
         if (!settingsDocked)
@@ -1990,6 +1988,7 @@ class DevCenterApp
         auto content = VStack(main)
             .spacing(0)
             .flexGrow(1)
+            .minWidth(0)
             .height(Length.percent(100))
             .clipContent(true)
             .alignItems(AlignItems.Stretch);
@@ -2134,7 +2133,8 @@ class DevCenterApp
 
         float linkW(string s) @trusted
         {
-            return measureText(s, 11f, false) + 20f;
+            import std.math : ceil;
+            return ceil(max(measureText(s, 11f, false), measureText(s, 11f, true))) + 20f;
         }
 
         const float availW = max(120f, uiViewportWidth() - 20f);
@@ -4359,7 +4359,19 @@ private void runInteractionRegressionChecks() @trusted
         {
             string msg = format("auditLayout reported %s issue(s) at %.0fx%.0f:\n", issues.length, w, h);
             foreach (ref iss; issues)
-                msg ~= format("  [%s] %s text=\"%s\"\n", iss.kind, iss.detail, iss.text);
+            {
+                const pId = iss.node.valid ? dc.app.dew.ui.store[iss.node].parent : NodeId.init;
+                string pInfo = pId.valid
+                    ? format("parent=%s(%.1f,%.1f,%.1fx%.1f,anchor=%s)", pId.index,
+                        dc.app.dew.ui.store[pId].x, dc.app.dew.ui.store[pId].y,
+                        dc.app.dew.ui.store[pId].w, dc.app.dew.ui.store[pId].h,
+                        dc.app.dew.ui.store[pId].anchorId)
+                    : "parent=none";
+                msg ~= format("  [%s] node=%s(%s,%.1f,%.1f,%.1fx%.1f,anchor=%s) %s %s text=\"%s\"\n",
+                    iss.kind, iss.node.index, iss.nodeKind, iss.x, iss.y, iss.w, iss.h,
+                    iss.node.valid ? dc.app.dew.ui.store[iss.node].anchorId : "",
+                    pInfo, iss.detail, iss.text);
+            }
             assert(false, msg);
         }
 
