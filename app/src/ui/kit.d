@@ -743,4 +743,66 @@ unittest
         assert(app.hoveredCursor(bn.x + bn.w * 0.5f, bn.y + bn.h * 0.5f) == CursorShape.Default);
     }
     assert(idx == 3);
+
+    // Hovering rimless Minimize & Maximize buttons paints hoverBackground distinct from toolbarBackground.
+    {
+        import std.math : abs;
+        foreach (mode; [ThemeMode.light, ThemeMode.dark])
+        {
+            DuiApp hApp;
+            hApp.theme.reset(mode);
+            hApp.init((ref UiBuilder ui) @trusted {
+                WindowControlActions wa;
+                wa.onMinimize = () @safe {};
+                wa.onMaximizeRestore = () @safe {};
+                wa.onClose = () @safe {};
+                return buildDevHomeTitleBar(
+                    WindowChromeMode.rimless,
+                    [Label("DevHome", LabelStyle.title3)],
+                    [StyledButton("Help", ButtonVariant.plain, () @safe {})],
+                    wa,
+                    topBarHeightPx
+                );
+            }, new SoftwareBackend(900, 80));
+            hApp.dew.resize(900, 80);
+            hApp.frame();
+            const cols = hApp.theme.current.colors;
+            const int dr = cast(int) abs(cast(int) cols.hoverBackground.r - cast(int) cols.toolbarBackground.r);
+            const int dg = cast(int) abs(cast(int) cols.hoverBackground.g - cast(int) cols.toolbarBackground.g);
+            const int db = cast(int) abs(cast(int) cols.hoverBackground.b - cast(int) cols.toolbarBackground.b);
+            assert((dr >= 10 || dg >= 10 || db >= 10));
+
+            const hBar = hApp.dew.ui.store[hApp.dew.root];
+            NodeId hLast;
+            for (NodeId c = hBar.firstChild; c.valid; c = hApp.dew.ui.store[c].nextSibling)
+                hLast = c;
+            const hCluster = hApp.dew.ui.store[hLast];
+            size_t checked = 0;
+            for (NodeId b = hCluster.firstChild; b.valid; b = hApp.dew.ui.store[b].nextSibling)
+            {
+                const bn = hApp.dew.ui.store[b];
+                if (bn.hitRole != HitTestRole.minimizeButton && bn.hitRole != HitTestRole.maximizeButton)
+                    continue;
+                hApp.pointer(mouseMove(bn.x + bn.w * 0.5f, bn.y + bn.h * 0.5f));
+                hApp.frame();
+                assert(hApp.hoveredNode == b);
+                bool sawHover = false;
+                foreach (ref cmd; hApp.dew.list.cmds)
+                    if (cmd.op == DrawOp.FillRoundedRect && cmd.color == cols.hoverBackground
+                        && abs(cmd.x - bn.x) < 1f && abs(cmd.y - bn.y) < 1f)
+                        sawHover = true;
+                assert(sawHover);
+                hApp.clearHover();
+                hApp.frame();
+                bool sawAfterClear = false;
+                foreach (ref cmd; hApp.dew.list.cmds)
+                    if (cmd.op == DrawOp.FillRoundedRect && cmd.color == cols.hoverBackground
+                        && abs(cmd.x - bn.x) < 1f && abs(cmd.y - bn.y) < 1f)
+                        sawAfterClear = true;
+                assert(!sawAfterClear);
+                checked++;
+            }
+            assert(checked == 2);
+        }
+    }
 }

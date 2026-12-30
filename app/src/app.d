@@ -4487,6 +4487,46 @@ private void runInteractionRegressionChecks() @trusted
         const footer = dc.app.dew.ui.store[footerId];
         assert(settingsNode.y + settingsNode.h <= footer.y + 0.5f);
         assert(footer.y + footer.h <= 820.5f);
+
+        // Hovering unselected sidebar items paints hoverBackground distinct from sidebarBackground.
+        {
+            foreach (mode; [ThemeMode.light, ThemeMode.dark])
+            {
+                dc.app.theme.reset(mode);
+                layoutAt(1280f, 820f);
+                const cols = dc.app.theme.current.colors;
+                const int dr = cast(int) abs(cast(int) cols.hoverBackground.r - cast(int) cols.sidebarBackground.r);
+                const int dg = cast(int) abs(cast(int) cols.hoverBackground.g - cast(int) cols.sidebarBackground.g);
+                const int db = cast(int) abs(cast(int) cols.hoverBackground.b - cast(int) cols.sidebarBackground.b);
+                assert(dr >= 10 || dg >= 10 || db >= 10);
+
+                foreach (key; ["nav:tools", "nav:settings"])
+                {
+                    const rowId = findNodeByKeyOrAnchor(key);
+                    assert(rowId.valid, "Missing " ~ key);
+                    const rn = dc.app.dew.ui.store[rowId];
+                    dc.app.pointer(mouseMove(rn.x + rn.w * 0.5f, rn.y + rn.h * 0.5f));
+                    dc.app.frame(0);
+                    assert(dc.app.hoveredNode == rowId, "Expected hover on " ~ key);
+                    bool sawHover = false;
+                    foreach (ref cmd; dc.app.dew.list.cmds)
+                        if (cmd.op == DrawOp.FillRoundedRect && cmd.color == cols.hoverBackground
+                            && abs(cmd.x - rn.x) < 1f && abs(cmd.y - rn.y) < 1f)
+                            sawHover = true;
+                    assert(sawHover, "Expected hoverBackground fill on " ~ key);
+                    dc.app.clearHover();
+                    dc.app.frame(0);
+                    bool sawAfterClear = false;
+                    foreach (ref cmd; dc.app.dew.list.cmds)
+                        if (cmd.op == DrawOp.FillRoundedRect && cmd.color == cols.hoverBackground
+                            && abs(cmd.x - rn.x) < 1f && abs(cmd.y - rn.y) < 1f)
+                            sawAfterClear = true;
+                    assert(!sawAfterClear, "Expected hover cleared on " ~ key);
+                }
+            }
+            dc.app.theme.reset(ThemeMode.light);
+            layoutAt(1280f, 820f);
+        }
         // Verify Home launcher cards are square / near-square (aspect ratio between 0.65 and 1.55).
         const tileId = findNodeByKeyOrAnchor("home:card:tools");
         assert(tileId.valid, "Missing home:card:tools");

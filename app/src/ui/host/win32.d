@@ -2238,18 +2238,28 @@ final class Win32Host : UiHost
             break;
         case WM_NCLBUTTONDOWN_:
             if (useSeamlessTitleBar() && (wp == HTMINBUTTON_ || wp == HTMAXBUTTON_ || wp == HTCLOSE_))
+            {
+                POINT pt = POINT(cast(short) LOWORD(lp), cast(short) HIWORD(lp));
+                ScreenToClient(hwnd, &pt);
+                const eff = effectiveScale();
+                onPointer(mouseDown(pt.x / eff, pt.y / eff));
                 return 0;
+            }
             break;
         case WM_NCLBUTTONUP_:
             if (useSeamlessTitleBar())
             {
                 if (wp == HTMINBUTTON_)
                 {
+                    if (app !is null)
+                        app.clearHover();
                     minimizeWindow();
                     return 0;
                 }
                 if (wp == HTMAXBUTTON_)
                 {
+                    if (app !is null)
+                        app.clearHover();
                     toggleMaximizeWindow();
                     if (app !is null)
                         app.requestRebuild();
@@ -2257,30 +2267,41 @@ final class Win32Host : UiHost
                 }
                 if (wp == HTCLOSE_)
                 {
+                    if (app !is null)
+                        app.clearHover();
                     closeWindow();
                     return 0;
                 }
             }
             break;
         case WM_NCMOUSEMOVE_:
-            if (useSeamlessTitleBar() && (wp == HTMINBUTTON_ || wp == HTMAXBUTTON_ || wp == HTCLOSE_))
+            if (useSeamlessTitleBar())
             {
-                TRACKMOUSEEVENT tme;
-                tme.cbSize = TRACKMOUSEEVENT.sizeof;
-                tme.dwFlags = TME_LEAVE | TME_NONCLIENT_;
-                tme.hwndTrack = hwnd;
-                TrackMouseEvent(&tme);
-                POINT pt = POINT(cast(short) LOWORD(lp), cast(short) HIWORD(lp));
-                ScreenToClient(hwnd, &pt);
-                const eff = effectiveScale();
-                onPointer(mouseMove(pt.x / eff, pt.y / eff, false));
-                return 0;
+                if (wp == HTMINBUTTON_ || wp == HTMAXBUTTON_ || wp == HTCLOSE_)
+                {
+                    TRACKMOUSEEVENT tme;
+                    tme.cbSize = TRACKMOUSEEVENT.sizeof;
+                    tme.dwFlags = TME_LEAVE | TME_NONCLIENT_;
+                    tme.hwndTrack = hwnd;
+                    TrackMouseEvent(&tme);
+                    POINT pt = POINT(cast(short) LOWORD(lp), cast(short) HIWORD(lp));
+                    ScreenToClient(hwnd, &pt);
+                    const eff = effectiveScale();
+                    onPointer(mouseMove(pt.x / eff, pt.y / eff, false));
+                    return 0;
+                }
+                if (app !is null && (app.hoveredNode.valid || app.pressedNode.valid))
+                {
+                    app.clearHover();
+                    lastX = lastY = -1;
+                    invalidate();
+                }
             }
             break;
         case WM_NCMOUSELEAVE_:
             if (useSeamlessTitleBar() && app !is null)
             {
-                app.hoveredNode = NodeId.init;
+                app.clearHover();
                 lastX = lastY = -1;
                 invalidate();
                 return 0;
@@ -2348,7 +2369,8 @@ final class Win32Host : UiHost
             }
             return 0;
         case WM_MOUSELEAVE:
-            app.hoveredNode = NodeId.init;
+            if (app !is null)
+                app.clearHover();
             lastX = lastY = -1;
             invalidate();
             return 0;

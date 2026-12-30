@@ -906,7 +906,7 @@ final class SettingsWindowController
         if (showCount)
             kids ~= Badge(to!string(count), selected ? BadgeVariant.accent : BadgeVariant.outline);
         auto row = HStack(kids).spacing(8).paddingXY(10, 7).alignItems(AlignItems.Center)
-            .width(Length.percent(100)).focusable().focusKey(focusKeyStr).onClick(onClick);
+            .width(Length.percent(100)).focusable().focusKey(focusKeyStr).cursor(CursorShape.Pointer).onClick(onClick);
         return hintSurface(row, selected ? SurfaceRole.listRowSelected : SurfaceRole.listRow, false, 6);
     }
 
@@ -1875,4 +1875,53 @@ unittest
         }
     }
     assert(clicked && checked);
+
+    // Verify hovering unselected left-panel topic row paints hoverBackground distinct from sidebarBackground
+    {
+        import std.math : abs;
+        foreach (mode; [ThemeMode.light, ThemeMode.dark])
+        {
+            ctrl.app.theme.reset(mode);
+            ctrl.selectTopic(SettingsTopic.workspace);
+            ctrl.app.rebuild();
+            fixIntrinsicSizes(ctrl.app.dew.ui.store, ctrl.app.dew.root);
+            layoutTree(ctrl.app.dew.ui.store, ctrl.app.dew.root, 1040, 720);
+            ctrl.app.frame(0);
+            const cols = ctrl.app.theme.current.colors;
+            const int dr = cast(int) abs(cast(int) cols.hoverBackground.r - cast(int) cols.sidebarBackground.r);
+            const int dg = cast(int) abs(cast(int) cols.hoverBackground.g - cast(int) cols.sidebarBackground.g);
+            const int db = cast(int) abs(cast(int) cols.hoverBackground.b - cast(int) cols.sidebarBackground.b);
+            assert(dr >= 10 || dg >= 10 || db >= 10);
+
+            NodeId topicId;
+            foreach (i, ref n; ctrl.app.dew.ui.store.nodes)
+            {
+                if (n.focusKey == "settings:topic:1")
+                {
+                    topicId = NodeId(cast(uint) i);
+                    break;
+                }
+            }
+            assert(topicId.valid, "Missing settings:topic:1");
+            const tn = ctrl.app.dew.ui.store[topicId];
+            assert(tn.cursor == CursorShape.Pointer);
+            ctrl.app.pointer(mouseMove(tn.x + tn.w * 0.5f, tn.y + tn.h * 0.5f));
+            ctrl.app.frame(0);
+            assert(ctrl.app.hoveredNode == topicId);
+            bool sawHover = false;
+            foreach (ref cmd; ctrl.app.dew.list.cmds)
+                if (cmd.op == DrawOp.FillRoundedRect && cmd.color == cols.hoverBackground
+                    && abs(cmd.x - tn.x) < 1f && abs(cmd.y - tn.y) < 1f)
+                    sawHover = true;
+            assert(sawHover);
+            ctrl.app.clearHover();
+            ctrl.app.frame(0);
+            bool sawAfterClear = false;
+            foreach (ref cmd; ctrl.app.dew.list.cmds)
+                if (cmd.op == DrawOp.FillRoundedRect && cmd.color == cols.hoverBackground
+                    && abs(cmd.x - tn.x) < 1f && abs(cmd.y - tn.y) < 1f)
+                    sawAfterClear = true;
+            assert(!sawAfterClear);
+        }
+    }
 }
