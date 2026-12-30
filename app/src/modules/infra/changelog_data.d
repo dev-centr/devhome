@@ -21,6 +21,24 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.7",
+        "Restored visible hover and press color feedback on rimless Minimize/Maximize caption buttons and left-panel sidebar and Settings list items across light, dark, and DevCentr theme presets (dui 0.8.9 + devcentr-ui 0.4.2).",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.7",
+        [
+            ChangelogHighlight(
+                "grid",
+                "Visible hover & press feedback on rimless caption buttons",
+                "Upgraded to dui ~>0.8.9 and forwarded non-client mouse press/leave/move transitions in Win32Host so Minimize and Maximize buttons highlight cleanly across their full cell and clear hover immediately when leaving."
+            ),
+            ChangelogHighlight(
+                "layers",
+                "Distinct left-panel hover colors across all themes",
+                "Painted hoverBackground/pressedBackground directly on list rows and inactive tabs in dui 0.8.9, boosted light-mode hover contrast, added Pointer cursor on Settings topic rows, and upgraded devcentr-ui to 0.4.2 so every theme preset has distinct sidebar hover contrast."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.6",
         "Clipped alert left accent bars cleanly inside rounded corners via dew 0.1.28 and dui 0.8.8 (plus Win32 host rounded-clip, blur, and radial support), inset top notification banners with a compact single-row desktop layout, and aligned button/panel sizing across all pages.",
         "GitHub",
