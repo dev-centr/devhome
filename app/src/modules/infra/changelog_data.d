@@ -21,6 +21,24 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.6",
+        "Clipped alert left accent bars cleanly inside rounded corners via dew 0.1.28 and dui 0.8.8 (plus Win32 host rounded-clip, blur, and radial support), inset top notification banners with a compact single-row desktop layout, and aligned button/panel sizing across all pages.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.6",
+        [
+            ChangelogHighlight(
+                "shield",
+                "Rounded-clip alert accent bars (dew 0.1.28 / dui 0.8.8)",
+                "Upgraded to dew ~>0.1.28 and dui ~>0.8.8 and wired DrawOp.ClipPush cornerRadius, blurred rounded rects, and radial fills in the Win32 host backend so alert accent bars stay clipped inside rounded corners."
+            ),
+            ChangelogHighlight(
+                "grid",
+                "Compact inset top banners & layout polish",
+                "Wrapped top banners (including WinGet Queue) inside a pagePaddingPx inset strip, stripped extra vertical button margins, restored a compact single-row HStack on desktop widths, and aligned fixNode bold-width button measurement across InfoCardWrapped, ToolchainAdvisorPanel, and ToolCard / WindowsPathHealthBanner."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.5",
         "Fixed PkgPublish banner and narrow-viewport status bar overflow (bold-width link measurement matching Hyperlink), added minWidth(0) containment on the main content pane, and updated Antora docs for the Vibrato split.",
         "GitHub",
