@@ -676,6 +676,8 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
     private struct Clip
     {
         int x0, y0, x1, y1;
+        bool hasRoundedRect;
+        float rx = 0, ry = 0, rw = 0, rh = 0, rRadius = 0;
     }
 
     private Clip[64] clips;
@@ -798,7 +800,8 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
         RasterClip curClip() @safe @nogc nothrow
         {
             const cl = clips[clipDepth - 1];
-            return RasterClip(cl.x0, cl.y0, cl.x1, cl.y1);
+            return RasterClip(cl.x0, cl.y0, cl.x1, cl.y1,
+                cl.hasRoundedRect, cl.rx, cl.ry, cl.rw, cl.rh, cl.rRadius);
         }
 
         foreach (ref cmd; list.cmds)
@@ -818,15 +821,35 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
                 rrX = float.nan;
                 break;
             case DrawOp.FillRoundedRect:
-                flushGdiIfOverlaps(cmd.x, cmd.y, cmd.w, cmd.h);
-                fillRoundedRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.param,
-                    cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a,
-                    cmd.hasGradient, cmd.color2.r, cmd.color2.g, cmd.color2.b, cmd.color2.a, cmd.gradAngleDeg);
-                rrX = cmd.x;
-                rrY = cmd.y;
-                rrW = cmd.w;
-                rrH = cmd.h;
-                rrR = cmd.param;
+                if (cmd.blurStdDev > 0.0f)
+                {
+                    const pad = cmd.blurStdDev * 3.0f + 2.0f;
+                    flushGdiIfOverlaps(cmd.x - pad, cmd.y - pad, cmd.w + pad * 2.0f, cmd.h + pad * 2.0f);
+                    fillBlurredRoundedRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.param,
+                        cmd.blurStdDev, cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a);
+                    rrX = float.nan;
+                }
+                else if (cmd.isRadial)
+                {
+                    flushGdiIfOverlaps(cmd.x, cmd.y, cmd.w, cmd.h);
+                    fillRadialRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.param,
+                        cmd.radialCenterX, cmd.radialCenterY, cmd.radialRadius, cmd.radialScaleY,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a,
+                        cmd.color2.r, cmd.color2.g, cmd.color2.b, cmd.color2.a);
+                    rrX = float.nan;
+                }
+                else
+                {
+                    flushGdiIfOverlaps(cmd.x, cmd.y, cmd.w, cmd.h);
+                    fillRoundedRectRaster(surf, cmd.x, cmd.y, cmd.w, cmd.h, cmd.param,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a,
+                        cmd.hasGradient, cmd.color2.r, cmd.color2.g, cmd.color2.b, cmd.color2.a, cmd.gradAngleDeg);
+                    rrX = cmd.x;
+                    rrY = cmd.y;
+                    rrW = cmd.w;
+                    rrH = cmd.h;
+                    rrR = cmd.param;
+                }
                 break;
             case DrawOp.StrokeRect:
                 {
@@ -843,8 +866,14 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
             case DrawOp.FillCircle:
                 flushGdiIfOverlaps(cmd.x - cmd.param - 2, cmd.y - cmd.param - 2,
                     cmd.param * 2 + 4, cmd.param * 2 + 4);
-                fillCircleRaster(surf, cmd.x, cmd.y, cmd.param,
-                    cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a);
+                if (cmd.isRadial)
+                    fillRadialCircleRaster(surf, cmd.x, cmd.y, cmd.param,
+                        cmd.radialCenterX, cmd.radialCenterY, cmd.radialRadius, cmd.radialScaleY,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a,
+                        cmd.color2.r, cmd.color2.g, cmd.color2.b, cmd.color2.a);
+                else
+                    fillCircleRaster(surf, cmd.x, cmd.y, cmd.param,
+                        cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a);
                 break;
             case DrawOp.StrokeCircle:
                 {
@@ -871,7 +900,8 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
                 break;
             case DrawOp.ClipPush:
                 pushClip(cast(int)(cmd.x), cast(int)(cmd.y), cast(int)(cmd.x + cmd.w + 0.999f),
-                    cast(int)(cmd.y + cmd.h + 0.999f));
+                    cast(int)(cmd.y + cmd.h + 0.999f),
+                    cmd.cornerRadius, cmd.x, cmd.y, cmd.w, cmd.h);
                 break;
             case DrawOp.ClipPop:
                 popClip();
@@ -970,12 +1000,24 @@ final class GdiBackend : RenderBackend, ScreenshotBackend
             flushGdi();
     }
 
-    private void pushClip(int x0, int y0, int x1, int y1) @trusted @nogc nothrow
+    private void pushClip(int x0, int y0, int x1, int y1,
+        float cornerRadius = 0, float rx = 0, float ry = 0, float rw = 0, float rh = 0) @trusted @nogc nothrow
     {
         if (clipDepth >= clips.length)
             return;
         auto p = clips[clipDepth - 1];
-        clips[clipDepth++] = Clip(max(p.x0, x0), max(p.y0, y0), min(p.x1, x1), min(p.y1, y1));
+        auto next = Clip(max(p.x0, x0), max(p.y0, y0), min(p.x1, x1), min(p.y1, y1),
+            p.hasRoundedRect, p.rx, p.ry, p.rw, p.rh, p.rRadius);
+        if (cornerRadius > 0.5f && rw > 0 && rh > 0)
+        {
+            next.hasRoundedRect = true;
+            next.rx = rx;
+            next.ry = ry;
+            next.rw = rw;
+            next.rh = rh;
+            next.rRadius = cornerRadius;
+        }
+        clips[clipDepth++] = next;
         clipGen++;
     }
 

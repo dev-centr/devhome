@@ -55,10 +55,10 @@ Widget ToolCard(ToolStatus tool) @trusted
         Muted("Location: " ~ (tool.isInstalled ? tool.installLocation : "Not installed"), contentWidth() - 140),
     ];
     if (tool.onPath && tool.pathVariables.length > 0)
-        info ~= Label("Recorded in: " ~ tool.pathVariables.join(", "), LabelStyle.tertiary);
+        info ~= Label("Recorded in: " ~ tool.pathVariables.join(", "), LabelStyle.tertiary).wrap(true);
     if (tool.techStacks.length > 1)
-        info ~= Label("Stacks: " ~ tool.techStacks.join(" \u2022 "), LabelStyle.tertiary);
-    return Card(HStack(icon, VStack(info).spacing(4).flexGrow(1).alignItems(AlignItems.Stretch))
+        info ~= Label("Stacks: " ~ tool.techStacks.join(" \u2022 "), LabelStyle.tertiary).wrap(true);
+    return Card(HStack(icon, VStack(info).spacing(4).flexGrow(1).minWidth(0).alignItems(AlignItems.Stretch))
         .spacing(12).alignItems(AlignItems.Start).width(Length.percent(100)));
 }
 
@@ -187,7 +187,7 @@ class WindowsPathHealthBanner
             string msg = "Explorer PATH Fix is installed, but its hook is not active in the current Explorer session.";
             if (status.alternativeShellTray)
                 msg ~= " " ~ status.firstTrayProcess ~ " owns the first taskbar window; Explorer's own session was checked.";
-            kids ~= HStack(StatusIcon(UiStatus.warning, 16), Para(msg, LabelStyle.body, contentWidth() - 70))
+            kids ~= HStack(StatusIcon(UiStatus.warning, 16), VStack(Para(msg, LabelStyle.body, contentWidth() - 70)).flexGrow(1).minWidth(0).alignItems(AlignItems.Stretch))
                 .spacing(8).alignItems(AlignItems.Start).width(Length.percent(100));
         }
 

@@ -131,7 +131,7 @@ class ToolchainAdvisorPanel
         // Narrower list, with a large preview to its right.
         const listW = wide ? 300f : cw;
         const previewW = wide ? 380f : cw;
-        const stepW = wide ? listW + previewW + 12 + 28 : cw;
+        const stepW = wide ? listW + previewW + 12 + 28 + 4 : cw;
         Widget[] steps;
         foreach (i, step; _catalog.steps)
         {

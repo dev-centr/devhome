@@ -23,7 +23,7 @@
             "repository": "git+https://github.com/dlang-supplemental/pluralize.git",
             "version": "a4bddd785b729a7bafa80d3bfce67faff087fdc8"
         },
-        "dew": "~>0.1.27",
+        "dew": "~>0.1.28",
         "uniconfig-core": {
             "repository": "git+https://github.com/dev-centr/uniconfig-core.git",
             "version": "3c3641c26f08372ad6602314bf6309a79696ef55"

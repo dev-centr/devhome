@@ -1898,48 +1898,67 @@ class DevCenterApp
                 main ~= Separator();
             }
         }
+        import std.algorithm : max;
+        Widget[] topBanners;
+        const float contentPaneW = vw - (sidebarCollapsed ? 0f : effectiveSidebarW) - (sidebarCollapsed ? 0f : 1f);
+        const float bannerCardW = max(160f, contentPaneW - 2f * pagePaddingPx);
+        const float bannerInnerW = max(120f, bannerCardW - 28f); // 14px left + 14px right
+        float calcBannerActsW(const(char)[][] labels) @trusted
+        {
+            import std.algorithm : max;
+            import std.math : ceil;
+            float total = 0f;
+            foreach (i, lbl; labels)
+            {
+                if (i > 0)
+                    total += 6f;
+                total += ceil(max(measureText(lbl, 13, false), measureText(lbl, 13, true))) + 40f;
+            }
+            return total;
+        }
         if (!settingsDocked && startupError.length)
-            main ~= Alert("Startup problem", startupError, AlertVariant.destructive);
+            topBanners ~= Alert("Startup problem", startupError, AlertVariant.destructive);
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
         const bool hasUpdate = snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally";
         if (!settingsDocked && hasUpdate)
-            main ~= hintSurface(HStack(
+            topBanners ~= hintSurface(HStack(
                 Label("DevHome v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
                 Spacer(),
-                PrimaryBtn("Update…", () @trusted { promptAndApplyUpdate(); }),
+                PrimaryBtn("Update…", () @trusted { promptAndApplyUpdate(); }).margin(0),
                 Btn("Release notes", () @trusted {
                     openUrlInBrowser(snap.releaseNotesUrl.length ? snap.releaseNotesUrl : releasesPageUrl);
-                })
-            ).spacing(8).padding(10).alignItems(AlignItems.Center).width(Length.percent(100)),
+                }).margin(0)
+            ).spacing(8).paddingXY(14, 8).alignItems(AlignItems.Center).width(Length.percent(100)),
                 SurfaceRole.alertInfo, true);
         if (!settingsDocked && uiSettings.storageWarningsEnabled && !storageBannerDismissed
             && (storageWorstSeverity != StorageSeverity.ok || storageAttention > 0))
         {
             const bannerMsg = storageBannerSummary();
             const isCrit = storageWorstSeverity == StorageSeverity.critical;
+            const(char)[][] bLabels = ["Inspect & Clean…", "Thresholds…", "Dismiss"];
             Widget[] bActs = [
-                PrimaryBtn("Inspect & Clean…", () @trusted { showPage(Page.storage); }),
-                Btn("Thresholds…", () @trusted { openSettingsWindow("workspace.storage"); }),
-                Btn("Dismiss", () @trusted { storageBannerDismissed = true; uiRebuild(); }, ButtonVariant.plain),
+                PrimaryBtn("Inspect & Clean…", () @trusted { showPage(Page.storage); }).margin(0),
+                Btn("Thresholds…", () @trusted { openSettingsWindow("workspace.storage"); }).margin(0),
+                Btn("Dismiss", () @trusted { storageBannerDismissed = true; uiRebuild(); }, ButtonVariant.plain).margin(0),
             ];
+            const float actsW = calcBannerActsW(bLabels);
+            const float textW = bannerInnerW - actsW - 12f;
             Widget bannerInner;
-            const float rawBannerW = vw - (sidebarCollapsed ? 0f : effectiveSidebarW) - 40f;
-            const float bannerAvailW = rawBannerW > 120f ? rawBannerW : 120f;
-            if (vw >= 1040f)
+            if (textW >= 280f)
             {
                 bannerInner = HStack(
-                    VStack(Para(bannerMsg, LabelStyle.headline)).flexGrow(1).minWidth(0).alignItems(AlignItems.Stretch),
+                    VStack(Para(bannerMsg, LabelStyle.headline, textW)).flexGrow(1).minWidth(0).alignItems(AlignItems.Stretch),
                     HStack(bActs).spacing(6).alignItems(AlignItems.Center)
-                ).spacing(10).padding(10).alignItems(AlignItems.Center).width(Length.percent(100));
+                ).spacing(12).paddingXY(14, 8).alignItems(AlignItems.Center).width(Length.percent(100));
             }
             else
             {
                 bannerInner = VStack(
-                    Para(bannerMsg, LabelStyle.headline, bannerAvailW),
-                    ButtonWrap(bActs, ["Inspect & Clean…", "Thresholds…", "Dismiss"], bannerAvailW)
-                ).spacing(6).padding(10).alignItems(AlignItems.Stretch).width(Length.percent(100));
+                    Para(bannerMsg, LabelStyle.headline, bannerInnerW),
+                    ButtonWrap(bActs, bLabels, bannerInnerW, 6f).margin(0)
+                ).spacing(6).paddingXY(14, 8).alignItems(AlignItems.Stretch).width(Length.percent(100));
             }
-            main ~= hintSurface(bannerInner, isCrit ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
+            topBanners ~= hintSurface(bannerInner, isCrit ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
         }
         if (!settingsDocked && !pkgPublishBannerDismissed && shouldShowPkgPublishBanner(pkgPublishStatus))
         {
@@ -1955,12 +1974,12 @@ class DevCenterApp
                         launchOrHandleSuiteApp(spec);
                         break;
                     }
-            });
+            }).margin(0);
             pkLabels ~= "Open PkgPublish";
             if (slotOpen)
             {
                 const pkExe = suiteExePaths.get("devcentr-pkgpublish", "");
-                pkActs ~= Btn("Trigger Next", () @trusted { triggerPkgPublishNextDetached(pkExe); });
+                pkActs ~= Btn("Trigger Next", () @trusted { triggerPkgPublishNextDetached(pkExe); }).margin(0);
                 pkLabels ~= "Trigger Next";
             }
             if (pkCalPath.length && exists(pkCalPath))
@@ -1968,19 +1987,36 @@ class DevCenterApp
                 pkActs ~= Btn("Calendar (.ics)", () @trusted {
                     import modules.infra.os_open : openPath;
                     openPath(pkCalPath);
-                });
+                }).margin(0);
                 pkLabels ~= "Calendar (.ics)";
             }
-            pkActs ~= Btn("Dismiss", () @trusted { pkgPublishBannerDismissed = true; uiRebuild(); }, ButtonVariant.plain);
+            pkActs ~= Btn("Dismiss", () @trusted { pkgPublishBannerDismissed = true; uiRebuild(); }, ButtonVariant.plain).margin(0);
             pkLabels ~= "Dismiss";
-            const float rawBannerW = vw - (sidebarCollapsed ? 0f : effectiveSidebarW) - 40f;
-            const float bannerAvailW = rawBannerW > 120f ? rawBannerW : 120f;
-            Widget pkInner = VStack(
-                Para(pkMsg, LabelStyle.headline, bannerAvailW),
-                ButtonWrap(pkActs, pkLabels, bannerAvailW)
-            ).spacing(6).padding(10).alignItems(AlignItems.Stretch).width(Length.percent(100));
-            main ~= hintSurface(pkInner, slotOpen ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
+            const float actsW = calcBannerActsW(pkLabels);
+            const float textW = bannerInnerW - actsW - 12f;
+            Widget pkInner;
+            if (textW >= 280f)
+            {
+                pkInner = HStack(
+                    VStack(Para(pkMsg, LabelStyle.headline, textW)).flexGrow(1).minWidth(0).alignItems(AlignItems.Stretch),
+                    HStack(pkActs).spacing(6).alignItems(AlignItems.Center)
+                ).spacing(12).paddingXY(14, 8).alignItems(AlignItems.Center).width(Length.percent(100));
+            }
+            else
+            {
+                pkInner = VStack(
+                    Para(pkMsg, LabelStyle.headline, bannerInnerW),
+                    ButtonWrap(pkActs, pkLabels, bannerInnerW, 6f).margin(0)
+                ).spacing(6).paddingXY(14, 8).alignItems(AlignItems.Stretch).width(Length.percent(100));
+            }
+            topBanners ~= hintSurface(pkInner, slotOpen ? SurfaceRole.alertWarning : SurfaceRole.alertInfo, true);
         }
+        if (topBanners.length)
+            main ~= VStack(topBanners)
+                .spacing(8)
+                .paddingXY(pagePaddingPx, 10)
+                .alignItems(AlignItems.Stretch)
+                .width(Length.percent(100));
         if (!settingsDocked)
             main ~= ScrollArea_("page", VStack(buildPage()).padding(pagePaddingPx).spacing(16)
                 .alignItems(AlignItems.Stretch).width(Length.percent(100)), true);
@@ -4012,7 +4048,19 @@ private int selfTest(DevCenterApp dc)
             layoutIssueCount += cast(int) issues.length;
             writeln("LAYOUT ISSUE (", issues.length, ") on ", what);
             foreach (ref iss; issues)
-                writeln("      ", iss.kind, ": ", iss.detail, " text=\"", iss.text, "\"");
+            {
+                const pId = iss.node.valid ? dc.app.dew.ui.store[iss.node].parent : NodeId.init;
+                string pInfo = pId.valid
+                    ? format("parent=%s(%s,%.1f,%.1f,%.1fx%.1f,anchor=%s)", pId.index,
+                        dc.app.dew.ui.store[pId].kind,
+                        dc.app.dew.ui.store[pId].x, dc.app.dew.ui.store[pId].y,
+                        dc.app.dew.ui.store[pId].w, dc.app.dew.ui.store[pId].h,
+                        dc.app.dew.ui.store[pId].anchorId)
+                    : "parent=none";
+                writeln("      ", iss.kind, " node=", iss.node.index, "(", iss.nodeKind, ",",
+                    iss.x, ",", iss.y, ",", iss.w, "x", iss.h, ") ", pInfo, ": ", iss.detail,
+                    " text=\"", iss.text, "\"");
+            }
         }
         else
             writeln("ok    ", what, " (", nodes, " nodes)");

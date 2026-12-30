@@ -232,7 +232,12 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
     case NodeKind.CheckBox:
         {
             auto label = n.text.length ? n.text : n.placeholder;
-            r.w = measureText(label, n.fontSize, n.bold, n.fontFamily) + n.padX * 2;
+            const reserve = n.kind == NodeKind.Button || (n.reserveBoldWidth && !n.wrap);
+            const tw = reserve
+                ? max(measureText(label, n.fontSize, false, n.fontFamily),
+                    measureText(label, n.fontSize, true, n.fontFamily))
+                : measureText(label, n.fontSize, n.bold, n.fontFamily);
+            r.w = tw + n.padX * 2;
             if (n.kind == NodeKind.Button || n.kind == NodeKind.TextField)
                 r.w += 16;
             if (n.kind == NodeKind.CheckBox)
@@ -248,7 +253,7 @@ private Sz fixNode(ref NodeStore s, NodeId id, NodeKind parentKind, bool parentS
                 r.h = lines * n.fontSize * 1.35f + n.padY * 2;
             }
             else
-                r.h = n.fontSize * (n.bold ? 1.4f : 1.25f) + n.padY * 2;
+                r.h = n.fontSize * ((n.bold || (n.reserveBoldWidth && !n.wrap)) ? 1.4f : 1.25f) + n.padY * 2;
         }
         break;
     case NodeKind.Icon:
@@ -414,7 +419,7 @@ Widget InfoCardWrapped(const(char)[] title, const(char)[] body, float wrapW, Wid
         kids ~= Muted(body, w);
     }
     if (actions.length)
-        kids ~= ButtonWrap(actions, null, wrapW > 0 ? wrapW : contentWidth() - 48f);
+        kids ~= ButtonWrap(actions, null, 0f);
     return Card(kids);
 }
 
