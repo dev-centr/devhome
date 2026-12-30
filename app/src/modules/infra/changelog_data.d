@@ -21,6 +21,24 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.5",
+        "Fixed PkgPublish banner and narrow-viewport status bar overflow (bold-width link measurement matching Hyperlink), added minWidth(0) containment on the main content pane, and updated Antora docs for the Vibrato split.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.5",
+        [
+            ChangelogHighlight(
+                "grid",
+                "PkgPublish banner & status bar layout fixes",
+                "Switched the PkgPublish queue banner to explicit labels in a clamped wrapped layout, added minWidth(0) on the main content VStack and storage banner, and matched buildStatusBar linkW() to Hyperlink's bold-width reservation so 720x480 and 1280x820 render without overflow."
+            ),
+            ChangelogHighlight(
+                "layers",
+                "Antora docs updates",
+                "Updated DevHome Antora source-id, overview, and Platforms index for the Vibrato split."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.4",
         "Fixed crisp DPI-matched ICON_BIG taskbar/Alt+Tab icon rendering via dui v0.8.7 (dropped invalid WM_SETICON(ICON_SMALL2) call), surfaced the live PkgPublish WinGet PR queue banner, migrated folder picking to native COM dialogs, and wired the staggered cross-stack theme transition queue.",
         "GitHub",
