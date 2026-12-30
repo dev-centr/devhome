@@ -1,4 +1,4 @@
-.DevCentr Vibrato
+.DevHome
 * xref:index.adoc[Overview]
 * xref:changelog.adoc[Changelog]
 * xref:docs-organization.adoc[Doc Organization]

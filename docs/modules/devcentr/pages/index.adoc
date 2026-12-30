@@ -1,12 +1,12 @@
-= DevCentr Vibrato
+= DevHome
 
-Welcome to the DevCentr Vibrato documentation.
+Welcome to the DevHome documentation.
 
 == Overview
 
-This site documents **DevCentr Vibrato** (short: **Vibrato**), the desktop app for developer tooling, workflows, and project management, alongside the **Dev Center Knowledge Base** (practices and reference material) and related **publishing** and **contribution** guides. Use the links below to jump to a section or start with the Knowledge Base for onboarding and how-tos.
+This site documents **DevHome** (DevCentr Home), the desktop app for developer tooling, workflows, and project management, alongside the **Dev Center Knowledge Base** (practices and reference material) and related **publishing** and **contribution** guides. AI and vibe-coding tools (Rules Editor, Chat Search, Agent Tasks, AI Config, Extensions) live in the standalone xref:vibrato:index.adoc[Vibrato] workspace (link:https://github.com/dev-centr/vibrato[dev-centr/vibrato]). Use the links below to jump to a section or start with the Knowledge Base for onboarding and how-tos.
 
-DevCentr Vibrato is a developer tooling application that provides:
+DevHome is a developer tooling application that provides:
 
 * Developer tool setup
 * Environment management

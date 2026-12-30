@@ -11,8 +11,11 @@ This component is the **Platforms** documentation hub. Each product below is its
 |===
 | Platform | What it is
 
-| xref:devcentr:index.adoc[DevCentr]
+| xref:devcentr:index.adoc[DevHome]
 | Developer tooling application (Development Orchestration Suite) — toolchain lifecycle, specifications, secrets manager, publishing, and upstream contributions.
+
+| xref:vibrato:index.adoc[Vibrato]
+| Standalone AI and vibe-coding workspace — Rules Editor, Chat Search, Agent Tasks, Extensions Catalog, AI Config, and Context7.
 
 | xref:devcentr-org:index.adoc[devcentr.org]
 | Organization landing site — SolidStart marketing shell, news and changelog pipelines, Stack Advisor, and public tools.
@@ -20,8 +23,10 @@ This component is the **Platforms** documentation hub. Each product below is its
 
 == Start here
 
-* xref:devcentr:project-vision.adoc[DevCentr project vision]
-* xref:devcentr:changelog.adoc[DevCentr changelog]
+* xref:devcentr:project-vision.adoc[DevHome project vision]
+* xref:devcentr:changelog.adoc[DevHome changelog]
+* xref:vibrato:index.adoc[Vibrato overview]
+* xref:vibrato:changelog.adoc[Vibrato changelog]
 * xref:devcentr-org:explanation/site-architecture.adoc[devcentr.org site architecture]
 * xref:devcentr-org:changelog.adoc[devcentr.org changelog]
 * xref:home::activity-log.adoc[Org-wide activity log] (Home)
