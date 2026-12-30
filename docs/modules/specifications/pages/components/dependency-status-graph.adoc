@@ -4,7 +4,7 @@
 :page-usage-context: Component specification for the DevCentr desktop app — cross-repo dependency health, transitive impact detection, notifications, and Activity Log integration
 :page-orig-author: Ryan Johnson
 :page-last-author: name=Ryan Johnson; harness=Antigravity; model=Gemini 4 Neon
-:page-last-edited: 2026-11-23
+:page-last-edited: 2026-12-30
 :page-created: 2026-11-23
 :page-published: 2026-11-23
 :page-diataxis: reference
@@ -116,9 +116,9 @@ DevCentr's Dependency Status Graph aims to bring monorepo-grade affected-graph c
 
 == Implementation status
 
-* [ ] Cross-repo graph aggregation on top of Dependency Modeler outputs (manifests, git pins, lockfiles, Antora playbooks)
-* [ ] Dependency calculator (staleness, transitive ripple closure, breakage detection)
-* [ ] Dependency Status Graph canvas UI with status badges, impact highlighting, and node inspector
-* [ ] Top menu button in the Dependency Status Graph view to open the Activity Log
-* [ ] DevCentr notification emitter with deep links back to the focused node in the Dependency Status Graph
-* [ ] Optional per-edge / per-pack automation policies (e.g., opt-in compose-pack bump workflows audited in the Activity Log)
+* [x] Cross-repo graph aggregation on top of Dependency Modeler outputs (manifests, git pins, lockfiles, Antora playbooks) — implemented in `app/src/modules/dependency_graph/modeler.d` with disk cache serialization and `.deprecations.kdl` / `.devcentr.kdl` upstream deprecation ledger (`deprecations.d`).
+* [x] Dependency calculator (staleness, transitive ripple closure, breakage detection) — implemented in `app/src/modules/dependency_graph/calculator.d` (SemVer compatibility/breaking checks, conflict detection, cycle-safe transitive propagation, controlled ripple closure, direct-only default and depth filtering `1`/`2`/`3`/`All`).
+* [x] Dependency Status Graph canvas UI with status badges, impact highlighting, and node inspector — implemented in `app/src/modules/dependency_graph/view.d` and wired as `Page.dependencies` (`Dependencies`) with direct-only default, toggleable transitive depth selector, shape-coded `StatusIcon` + text labels, tier topology bar, deprecation badges, and safe inspector actions.
+* [x] Top menu button in the Dependency Status Graph view to open the Activity Log — implemented in `view.d` (`Activity Log` header button preserving node filter context, event-kind filters, and "Return to node").
+* [x] DevCentr notification emitter with deep links back to the focused node in the Dependency Status Graph — implemented in `calculator.d` (`emitDependencyNotifications`, `formatDependencyDeepLink`, `parseDependencyDeepLink`) and wired into `app.d` (`devcentr://dependencies?...` / `vibrato://dependencies?...`).
+* [ ] Optional per-edge / per-pack automation policies (e.g., opt-in compose-pack bump workflows audited in the Activity Log) — deferred; current implementation queues bumps for human review in the Activity Log with no blind recursive auto-bumps.

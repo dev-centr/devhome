@@ -85,6 +85,7 @@ import modules.scripting.lab : ScriptingLabPanel;
 import modules.storage.model : formatBytes, StorageFinding, StorageSeverity, StorageThresholds, VolumeUsage;
 import modules.storage.ui : StorageMonitorPanel;
 import modules.storage.volume : probeVolumeUsage, storageSeverityBadge;
+import modules.dependency_graph.view : DependencyStatusPanel;
 import modules.infra.pkgpublish_notify : loadPkgPublishLiveStatus, pkgPublishBannerHeadline,
     PkgPublishLiveNotification, pkgPublishTileBadge, shouldShowPkgPublishBanner, triggerPkgPublishNextDetached;
 import modules.cli.agent_cli : isVibratoCliCommand, runVibratoCli;
@@ -110,7 +111,7 @@ import std.string : toLower, strip;
 version (Windows)
     import ui.host.win32;
 
-/// Nested top-level sidebar sections (calm 5-area model).
+/// Nested top-level sidebar sections (calm 6-area model).
 enum Page : size_t
 {
     home,
@@ -118,10 +119,11 @@ enum Page : size_t
     tools,
     environments,
     storage,
+    dependencies,
 }
 
 immutable string[] pageLabels = [
-    "Home", "Project Browser", "Tools", "Environments", "Storage",
+    "Home", "Project Browser", "Tools", "Environments", "Storage", "Dependencies",
 ];
 
 /// Background job state for a lazily loaded page section.
@@ -227,6 +229,9 @@ class DevCenterApp
     size_t storageAttention;
     StorageSeverity storageWorstSeverity = StorageSeverity.ok;
     bool storageBannerDismissed;
+    DependencyStatusPanel depsPanel;
+    size_t depsAttention;
+    string pendingDepsDeepLink;
     PkgPublishLiveNotification pkgPublishStatus;
     bool pkgPublishBannerDismissed;
     VolumeUsage startupVolume;
@@ -418,6 +423,13 @@ class DevCenterApp
             showPage(Page.tools);
             if (pendingHelperId.length)
                 helpersPanel.focusHelper(pendingHelperId);
+        }
+        else if (pendingDepsDeepLink.length)
+        {
+            ensureDepsPanel();
+            depsPanel.handleDeepLink(pendingDepsDeepLink);
+            pendingDepsDeepLink = "";
+            showPage(Page.dependencies);
         }
         else if (pendingOpenPath.length)
         {
@@ -1457,6 +1469,21 @@ class DevCenterApp
         return t;
     }
 
+    void ensureDepsPanel() @trusted
+    {
+        if (depsPanel is null)
+        {
+            depsPanel = new DependencyStatusPanel(
+                dataRootPath,
+                () @trusted => codeRoot,
+                (size_t n) @trusted {
+                    depsAttention = n;
+                    uiRebuild();
+                }
+            );
+        }
+    }
+
     void ensureStoragePanel() @trusted
     {
         if (storagePanel is null)
@@ -1634,6 +1661,9 @@ class DevCenterApp
         case Page.storage:
             ensureStoragePanel();
             storagePanel.refreshQuick();
+            break;
+        case Page.dependencies:
+            ensureDepsPanel();
             break;
         }
         resetScroll("page");
@@ -2136,6 +2166,8 @@ class DevCenterApp
                 text = "Storage (" ~ to!string(storageAttention) ~ ")";
             else if (i == Page.storage && startupVolume.valid && startupVolume.severity != StorageSeverity.ok)
                 text = "Storage (!)";
+            else if (i == Page.dependencies && depsAttention > 0)
+                text = "Dependencies (" ~ to!string(depsAttention) ~ ")";
             navItems ~= sidebarNavRow(i, text, page == i, makeSidebarClickHandler(i), false);
         }
         auto navList = VStack(navItems)
@@ -2355,6 +2387,9 @@ class DevCenterApp
         case Page.storage:
             ensureStoragePanel();
             return storagePanel.build();
+        case Page.dependencies:
+            ensureDepsPanel();
+            return depsPanel.build();
         }
     }
 
@@ -2591,6 +2626,9 @@ class DevCenterApp
                 "", "home:card:environments", () @trusted { showPage(Page.environments); }, tileH),
             homeSquareTile(pageFeatureIcon(Page.storage), "Storage", "Drives & caches",
                 "", "home:card:storage", () @trusted { showPage(Page.storage); }, tileH),
+            homeSquareTile(pageFeatureIcon(Page.dependencies), "Dependencies", "Graph & deprecations",
+                depsAttention > 0 ? to!string(depsAttention) ~ " alerts" : "",
+                "home:card:dependencies", () @trusted { showPage(Page.dependencies); }, tileH),
         ];
 
         Widget[] availableTiles;
@@ -3411,6 +3449,11 @@ private int runApp(string[] args)
             dc.pendingOpenHelpers = true;
             dc.pendingHelperId = a[19 .. $];
         }
+        else if ((a.length >= 23 && a[0 .. 23] == "devcentr://dependencies")
+            || (a.length >= 22 && a[0 .. 22] == "vibrato://dependencies"))
+        {
+            dc.pendingDepsDeepLink = a;
+        }
     }
 
     if (args.canFind("--version") || args.canFind("-V"))
@@ -3453,6 +3496,8 @@ private int runApp(string[] args)
             string launchPayload;
             if (dc.pendingOpenHelpers)
                 launchPayload = dc.pendingHelperId.length ? ("helper:" ~ dc.pendingHelperId) : "helpers";
+            else if (dc.pendingDepsDeepLink.length)
+                launchPayload = "deps:" ~ dc.pendingDepsDeepLink;
             else if (dc.pendingOpenPath.length)
                 launchPayload = "open:" ~ dc.pendingOpenPath;
 
@@ -3484,6 +3529,12 @@ private int runApp(string[] args)
             {
                 dc.toolsTab = 3;
                 dc.showPage(Page.tools);
+            }
+            else if (payload.length > 5 && payload[0 .. 5] == "deps:")
+            {
+                dc.ensureDepsPanel();
+                dc.depsPanel.handleDeepLink(payload[5 .. $]);
+                dc.showPage(Page.dependencies);
             }
             dc.app.requestRebuild();
             dc.host.invalidate();

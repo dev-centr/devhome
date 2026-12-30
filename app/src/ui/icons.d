@@ -77,6 +77,19 @@ static immutable IconGlyph iconStorage = IconGlyph("storage", 24f, [
     ]),
 ]);
 
+static immutable IconGlyph iconDependencies = IconGlyph("dependencies", 24f, [
+    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
+        IconPrim.circle(6f, 6.5f, 2.5f),
+        IconPrim.circle(18f, 6.5f, 2.5f),
+        IconPrim.circle(12f, 17.5f, 2.5f),
+    ]),
+    IconLayer(IconColorSlot.accent, false, 1.6f, true, ColorRgba.init, [
+        IconPrim.line(8.2f, 7.6f, 10.6f, 15.2f),
+        IconPrim.line(15.8f, 7.6f, 13.4f, 15.2f),
+        IconPrim.line(8.5f, 6.5f, 15.5f, 6.5f),
+    ]),
+]);
+
 /// Legacy Vibrato mark kept strictly for referencing Vibrato itself — never used on DevHome, UniConfig, or Settings.
 static immutable IconGlyph iconVibratoMark = IconGlyph("vibrato-mark", 24f, [
     IconLayer(IconColorSlot.accent, false, 2.1f, true, ColorRgba.init, [
@@ -115,8 +128,8 @@ const(IconGlyph)* chromeGlyphPtr(ChromeIcon icon) @trusted
     }
 }
 
-/// Vector icon for the 5 nested top-level DevHome pages (`Page` in app.d):
-/// 0=home, 1=browse, 2=tools, 3=environments, 4=storage.
+/// Vector icon for the 6 top-level DevHome pages (`Page` in app.d):
+/// 0=home, 1=browse, 2=tools, 3=environments, 4=storage, 5=dependencies.
 const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
 {
     switch (pageIndex)
@@ -126,6 +139,7 @@ const(IconGlyph)* pageIcon(size_t pageIndex) @trusted
     case 2: return &iconTools;
     case 3: return &iconEnvironments;
     case 4: return &iconStorage;
+    case 5: return &iconDependencies;
     default: return &appIconDevHome;
     }
 }
@@ -140,6 +154,7 @@ const(IconGlyph)* pageFeatureIcon(size_t pageIndex) @trusted
     case 2: return &appIconTools;
     case 3: return &appIconEnvironments;
     case 4: return &appIconStorage;
+    case 5: return &iconDependencies;
     default: return &appIconDevHome;
     }
 }
@@ -175,12 +190,13 @@ Widget themedIconButton(ChromeIcon icon, ClickHandler onClick,
 
 string sidebarFocusKey(size_t pageIndex) @safe @nogc pure nothrow
 {
-    static immutable string[5] keys = [
+    static immutable string[6] keys = [
         "nav:home",
         "nav:browse",
         "nav:tools",
         "nav:environments",
         "nav:storage",
+        "nav:dependencies",
     ];
     return pageIndex < keys.length ? keys[pageIndex] : "nav:unknown";
 }
@@ -210,7 +226,7 @@ Widget sidebarNavRow(size_t pageIndex, const(char)[] label, bool selected, Click
 unittest
 {
     bool[string] seen;
-    foreach (idx; 0 .. 5)
+    foreach (idx; 0 .. 6)
     {
         const k = sidebarFocusKey(idx);
         assert(k.length > 4 && k[0 .. 4] == "nav:");
@@ -222,6 +238,7 @@ unittest
     assert(sidebarFocusKey(2) == "nav:tools");
     assert(sidebarFocusKey(3) == "nav:environments");
     assert(sidebarFocusKey(4) == "nav:storage");
+    assert(sidebarFocusKey(5) == "nav:dependencies");
     assert(sidebarFocusKey(99) == "nav:unknown");
 
     // Guarantee UniConfig, Settings, and DevHome NEVER fall back to the Vibrato wave mark.
