@@ -612,6 +612,16 @@ final class SettingsWindowController
         }
     }
 
+    /// Advance transient extra animations (deep-link pulse) without rebuilding while idle.
+    bool tickExtraAnimations(float dtMs) @trusted
+    {
+        const wasDl = deepLink.animating();
+        const keep = wasDl && deepLink.tick(dtMs);
+        if (wasDl && !keep)
+            app.requestRebuild();
+        return keep;
+    }
+
     version (Windows)
     private void ensureNativeHost(void* ownerHwnd, bool showNow, string deepLinkId) @trusted
     {
@@ -625,10 +635,7 @@ final class SettingsWindowController
             warmState = WarmWindowState.cold;
         };
         host.onAnimTick = (float dtMs) @trusted {
-            const keep = deepLink.tick(dtMs);
-            if (!keep)
-                app.requestRebuild();
-            return keep;
+            return tickExtraAnimations(dtMs);
         };
         host.onPostLayout = () @trusted {
             if (!deepLink.pendingScroll)
@@ -1947,5 +1954,47 @@ unittest
                     sawAfterClear = true;
             assert(!sawAfterClear);
         }
+    }
+
+    // Verify smooth wheel scroll on Settings -> Workspace is not cancelled by idle tickExtraAnimations,
+    // while an active deep-link highlight DOES trigger a rebuild when it expires.
+    {
+        import std.math : fabs;
+
+        ctrl.selectTopic(SettingsTopic.workspace);
+        h.width = 1040;
+        h.height = 560;
+        ctrl.app.dew.resize(1040, 560);
+        ctrl.app.rebuild();
+        fixIntrinsicSizes(ctrl.app.dew.ui.store, ctrl.app.dew.root);
+        layoutTree(ctrl.app.dew.ui.store, ctrl.app.dew.root, 1040, 560);
+        clampScrollAreas(ctrl.app.dew.ui.store);
+        ctrl.app.markLayoutValid();
+        ctrl.app.frame(0);
+
+        const wsSvId = scrollAreaNodeId("settings-content");
+        assert(wsSvId.valid);
+        const wsMax = maxScrollYFor(ctrl.app.dew.ui.store, wsSvId);
+        assert(wsMax > 40f);
+        const expected = wsMax < 108f ? wsMax : 108f;
+        ctrl.app.scrollbars.smoothWheelEnabled = true;
+        ctrl.app.scrollbars.wheelStepPx = 108f;
+        ctrl.app.scrollbars.smoothWheelDurationMs = 100f;
+        const wsSv = ctrl.app.dew.ui.store[wsSvId];
+        assert(ctrl.app.wheel(wheelEvent(wsSv.x + wsSv.w * 0.5f, wsSv.y + wsSv.h * 0.5f, 0f, -1.0f)));
+        foreach (_; 0 .. 10)
+        {
+            ctrl.app.scrollbars.tickSmoothScroll(ctrl.app.dew.ui.store, 16f);
+            assert(!ctrl.tickExtraAnimations(16f));
+            assert(!ctrl.app.needsRebuild);
+        }
+        assert(fabs(ctrl.app.dew.ui.store[wsSvId].scrollY - expected) <= 1.0f);
+
+        // Active deep-link expires and triggers exactly one rebuild transition
+        ctrl.deepLink.jumpTo("workspace.code_root", null, 50f);
+        assert(ctrl.tickExtraAnimations(20f));
+        assert(!ctrl.app.needsRebuild);
+        assert(!ctrl.tickExtraAnimations(40f));
+        assert(ctrl.app.needsRebuild);
     }
 }

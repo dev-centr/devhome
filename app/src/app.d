@@ -1812,6 +1812,17 @@ class DevCenterApp
         }
     }
 
+    bool tickExtraAnimations(float dtMs) @trusted
+    {
+        const wasDl = deepLink.animating();
+        const wasOv = launchOverlay.active;
+        const keepDl = wasDl && deepLink.tick(dtMs);
+        const keepOv = wasOv && launchOverlay.poll();
+        if ((wasDl && !keepDl) || (wasOv && !keepOv))
+            app.requestRebuild();
+        return keepDl || keepOv;
+    }
+
     void tick()
     {
         if (terminal !is null && page == Page.browse)
@@ -3684,11 +3695,7 @@ private int runApp(string[] args)
             saveAppearanceSettings(dc.dataRootPath, dc.uiSettings);
         };
         dc.host.onAnimTick = (float dtMs) {
-            const keepDl = dc.deepLink.tick(dtMs);
-            const keepOv = dc.launchOverlay.poll();
-            if (!keepDl || !keepOv)
-                dc.app.requestRebuild();
-            return keepDl || keepOv;
+            return dc.tickExtraAnimations(dtMs);
         };
         dc.host.onPostLayout = () {
             if (!dc.deepLink.pendingScroll)
@@ -4529,6 +4536,86 @@ private void runInteractionRegressionChecks() @trusted
     const bool cancelDown = dc.app.pointer(mouseDown(sv.x + 200, sv.y + 220, PointerButton.Left));
     assert(cancelDown, "Left click should cancel autoscroll");
     assert(!dc.app.scrollbars.isAutoScrolling(), "Autoscroll should stop after left click");
+
+    // 3b. Smooth wheel scroll on docked Settings -> Workspace completes full ~108px tick
+    //     without idle onAnimTick triggering rebuilds, and Home > Settings chevron is symmetric.
+    {
+        import std.math : fabs;
+        import dew.layout : measureText;
+        import std.math : ceil;
+
+        dc.ensureSettingsController();
+        dc.settingsDocked = true;
+        dc.nav.selectBranch(DevHomeNavNode(NavNodeKind.settings, Page.home), "Settings");
+        dc.settingsWin.selectTopic(SettingsTopic.workspace);
+        host.width = 1040;
+        host.height = 620;
+        dc.app.dew.resize(1040, 620);
+        dc.app.rebuild();
+        fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1040, 620);
+        clampScrollAreas(dc.app.dew.ui.store);
+        dc.app.markLayoutValid();
+        dc.app.frame(0);
+
+        // Verify Home > Settings breadcrumb chevron symmetry
+        NodeId bcHomeId, bcChevId, bcSettingsId;
+        foreach (i, ref n; dc.app.dew.ui.store.nodes)
+        {
+            if (n.kind == NodeKind.Button && n.text == "Home")
+                bcHomeId = NodeId(cast(uint) i);
+            else if (n.kind == NodeKind.Icon && n.icon is &iconChevronRight)
+                bcChevId = NodeId(cast(uint) i);
+            else if (n.kind == NodeKind.Text && n.text == "Settings" && n.y < 100f)
+                bcSettingsId = NodeId(cast(uint) i);
+        }
+        assert(bcHomeId.valid && bcChevId.valid && bcSettingsId.valid,
+            "Docked Settings breadcrumb must contain Home, chevron-right, and Settings");
+        const bcHome = dc.app.dew.ui.store[bcHomeId];
+        const bcChev = dc.app.dew.ui.store[bcChevId];
+        const bcSettings = dc.app.dew.ui.store[bcSettingsId];
+        const float homeTextW = measureText("Home", 13, false);
+        assert(bcHome.w <= ceil(homeTextW) + 16f,
+            format("Breadcrumb Home button too wide: %.1f vs text %.1f", bcHome.w, homeTextW));
+        const float bcHomeTextRight = bcHome.x + (bcHome.w + homeTextW) * 0.5f;
+        const float bcSettingsTextLeft = bcSettings.x + bcSettings.padX;
+        const float bcChevCenter = bcChev.x + bcChev.w * 0.5f;
+        assert(fabs((bcChevCenter - bcHomeTextRight) - (bcSettingsTextLeft - bcChevCenter)) <= 2.0f,
+            format("Breadcrumb chevron asymmetric: left=%.1f right=%.1f",
+                bcChevCenter - bcHomeTextRight, bcSettingsTextLeft - bcChevCenter));
+
+        // Verify smooth wheel scroll advances full step without idle rebuild cancellation
+        const wsSvId = scrollAreaNodeId("settings-content");
+        assert(wsSvId.valid, "settings-content ScrollView must be registered on docked Settings Workspace");
+        const float wsMaxScroll = maxScrollYFor(dc.app.dew.ui.store, wsSvId);
+        assert(wsMaxScroll > 40f,
+            format("Expected Workspace settings-content to overflow at 1040x620, maxScroll=%.1f", wsMaxScroll));
+        const float startScrollY = dc.app.dew.ui.store[wsSvId].scrollY;
+        const float expectedDelta = wsMaxScroll < 108f ? wsMaxScroll : 108f;
+
+        dc.app.scrollbars.smoothWheelEnabled = true;
+        dc.app.scrollbars.wheelStepPx = 108f;
+        dc.app.scrollbars.smoothWheelDurationMs = 100f;
+        const wsSv = dc.app.dew.ui.store[wsSvId];
+        const bool wsScrolled = dc.app.wheel(wheelEvent(wsSv.x + wsSv.w * 0.5f, wsSv.y + wsSv.h * 0.5f, 0f, -1.0f));
+        assert(wsScrolled, "Mouse wheel over docked Settings Workspace must be consumed");
+
+        foreach (tickIdx; 0 .. 10)
+        {
+            dc.app.scrollbars.tickSmoothScroll(dc.app.dew.ui.store, 16f);
+            const bool extraKeep = dc.tickExtraAnimations(16f);
+            assert(!extraKeep, "Idle tickExtraAnimations must return false");
+            assert(!dc.app.needsRebuild,
+                format("Idle tickExtraAnimations must not requestRebuild on tick %d (would cancel smooth scroll)", tickIdx));
+        }
+        const float finalScrollY = dc.app.dew.ui.store[wsSvId].scrollY;
+        assert(fabs((finalScrollY - startScrollY) - expectedDelta) <= 1.0f,
+            format("Smooth wheel scroll delta too small/wrong: got %.2f, expected %.2f (max=%.2f)",
+                finalScrollY - startScrollY, expectedDelta, wsMaxScroll));
+
+        dc.settingsDocked = false;
+        dc.nav.selectBranch(DevHomeNavNode(NavNodeKind.page, Page.home), "Home");
+    }
 
     // 4. Small-window layout: scrollable sidebar, pinned Settings, on-screen footer, clipped hit-testing
     NodeId findNodeByKeyOrAnchor(string key)
