@@ -11,7 +11,7 @@
         ".."
     ],
     "dependencies": {
-        "app-essentials": "~>0.2.0",
+        "app-essentials": "~>0.3.1",
         "dui": "~>0.8.11",
         "devcentr-ui": {
             "repository": "git+https://github.com/dev-centr/devcentr-ui.git",
@@ -28,7 +28,7 @@
         },
         "configui-binders:configui-dui": {
             "repository": "git+https://github.com/dev-centr/configui-binders.git",
-            "version": "3a700d0784b07f7531f7b11d7b1a2a867c2e6a2a"
+            "version": "146fa52dc6383c4a50391e687c301088663e0091"
         },
         "script-runtime-d": {
             "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",
