@@ -26,6 +26,10 @@ app/*.exe
 app/*.pdb
 app/*.dll
 app/dub.selections.json
+# DUB copyFiles output from dui (packaging source lives in app/assets/fonts/)
+app/GoogleSans.ttf
+app/GoogleSans-Italic.ttf
+app/OFL.txt
 
 # Dev Center cache and temporary files
 **/.dev-center/

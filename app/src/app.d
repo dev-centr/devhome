@@ -203,6 +203,7 @@ class DevCenterApp
     string toolsError, advisorError, reposError, workflowsError, infraError;
     bool installed;
     AppEssentials essentials;
+    bool updateBannerDismissed;
 
     // Browse projects
     RepoNode[] allRepos;
@@ -656,6 +657,9 @@ class DevCenterApp
             essentials.checkForUpdates();
         }, (string err) @trusted {
             auto s = essentials.snapshot();
+            if (s.updateStatus == "update_available" || s.updateStatus == "managed_externally"
+                || s.updateStatus == "error")
+                updateBannerDismissed = false;
             if (manual)
             {
                 if (s.updateStatus == "error")
@@ -1722,6 +1726,8 @@ class DevCenterApp
     {
         if (terminal !is null && page == Page.browse)
             terminal.tick();
+        if (uiSettings.autoCheckUpdates && essentials !is null && essentials.isCheckDue(30))
+            checkForUpdatesAsync(false);
         if (auto m = topModal())
             if (m.tick())
                 uiRebuild();
@@ -1949,17 +1955,32 @@ class DevCenterApp
         if (!settingsDocked && startupError.length)
             topBanners ~= Alert("Startup problem", startupError, AlertVariant.destructive);
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
-        const bool hasUpdate = snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally";
-        if (!settingsDocked && hasUpdate)
-            topBanners ~= hintSurface(HStack(
-                Label("DevHome v" ~ snap.latestVersion ~ " is available (you have v" ~ snap.currentVersion ~ ").", LabelStyle.headline),
-                Spacer(),
-                PrimaryBtn("Update…", () @trusted { promptAndApplyUpdate(); }).margin(0),
-                Btn("Release notes", () @trusted {
-                    openUrlInBrowser(snap.releaseNotesUrl.length ? snap.releaseNotesUrl : releasesPageUrl);
-                }).margin(0)
-            ).spacing(8).paddingXY(14, 8).alignItems(AlignItems.Center).width(Length.percent(100)),
-                SurfaceRole.alertInfo, true);
+        if (!settingsDocked && !updateBannerDismissed)
+        {
+            auto updModel = currentUpdateBannerModel(snap);
+            auto updBanner = UpdateNotificationBanner(
+                updModel,
+                () @trusted {
+                    if (snap.updateStatus == "error")
+                        checkForUpdatesAsync(true);
+                    else
+                        promptAndApplyUpdate();
+                },
+                () @trusted {
+                    openUrlInBrowser(
+                        snap.releaseNotesUrl.length
+                            ? snap.releaseNotesUrl
+                            : (snap.lastKnownGoodRepoUrl.length ? snap.lastKnownGoodRepoUrl : releasesPageUrl)
+                    );
+                },
+                () @trusted {
+                    updateBannerDismissed = true;
+                    uiRebuild();
+                }
+            );
+            if (updBanner.id.valid)
+                topBanners ~= updBanner;
+        }
         if (!settingsDocked && uiSettings.storageWarningsEnabled && !storageBannerDismissed
             && (storageWorstSeverity != StorageSeverity.ok || storageAttention > 0))
         {
@@ -2081,6 +2102,22 @@ class DevCenterApp
             .width(Length.percent(100)).height(Length.percent(100)).alignItems(AlignItems.Stretch);
     }
 
+    private UpdatesDiagnosticsModel currentUpdateBannerModel(in UpdatesDiagnosticsSnapshot snap) const @safe
+    {
+        UpdatesDiagnosticsModel m;
+        m.appName = snap.appName.length ? snap.appName : "DevHome";
+        m.currentVersion = snap.currentVersion.length ? snap.currentVersion : vibratoVersion;
+        m.latestVersion = snap.latestVersion;
+        m.updateStatus = snap.updateStatus;
+        m.statusMessage = snap.statusMessage;
+        m.releaseNotesUrl = snap.releaseNotesUrl;
+        m.lastKnownGoodRepoUrl = snap.lastKnownGoodRepoUrl.length ? snap.lastKnownGoodRepoUrl : releasesPageUrl;
+        m.cascadeTrace = snap.cascadeTrace.dup;
+        m.canApply = snap.canApply;
+        m.busy = snap.busy;
+        return m;
+    }
+
     private Widget buildTopBar()
     {
         const vw = uiViewportWidth();
@@ -2095,8 +2132,18 @@ class DevCenterApp
         ];
         Widget[] rightKids;
         auto snap = essentials !is null ? essentials.snapshot() : UpdatesDiagnosticsSnapshot.init;
-        if (snap.updateStatus == "update_available" || snap.updateStatus == "managed_externally")
-            rightKids ~= Badge("Update v" ~ snap.latestVersion, BadgeVariant.accent);
+        auto updBtn = UpdateStatusButton(
+            currentUpdateBannerModel(snap),
+            () @trusted {
+                if (snap.updateStatus == "error")
+                    openSettingsWindow("settings.updates");
+                else
+                    promptAndApplyUpdate();
+            },
+            vw < 820f
+        );
+        if (updBtn.id.valid)
+            rightKids ~= updBtn;
         version (Windows)
         {
             if (!installed)
@@ -3490,7 +3537,7 @@ private int runApp(string[] args)
 
     version (Windows)
     {
-        SingleInstanceGuard singleGuard;
+        ui.host.win32.SingleInstanceGuard singleGuard;
         if (!specialized)
         {
             string launchPayload;

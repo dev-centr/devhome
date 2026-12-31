@@ -1544,6 +1544,8 @@ final class SettingsWindowController
         m.latestVersion = snap.latestVersion;
         m.managedCommand = snap.managedCommand;
         m.releaseNotesUrl = snap.releaseNotesUrl;
+        m.lastKnownGoodRepoUrl = snap.lastKnownGoodRepoUrl;
+        m.cascadeTrace = snap.cascadeTrace;
         m.canApply = snap.canApply;
         m.busy = snap.busy;
         m.osVersion = snap.osVersion;
@@ -1593,6 +1595,20 @@ final class SettingsWindowController
             if (m.managedCommand.length)
                 kids ~= Label("Upgrade command: " ~ m.managedCommand, LabelStyle.caption);
 
+            if (m.cascadeTrace.length)
+            {
+                string joined;
+                foreach (i, step; m.cascadeTrace)
+                    joined ~= (i ? " -> " : "") ~ step;
+                kids ~= Label("Sources: " ~ joined, LabelStyle.caption).wrap(true).width(Length.percent(100));
+            }
+            if (m.updateStatus == "error" && m.lastKnownGoodRepoUrl.length)
+            {
+                kids ~= Alert("Autoupdate failed",
+                    "Could not update automatically. Download manually from: " ~ m.lastKnownGoodRepoUrl,
+                    AlertVariant.warning);
+            }
+
             Widget[] btns = [
                 StyledButton(m.busy ? "Checking…" : "Check for updates", ButtonVariant.accent, () @trusted {
                     if (bindings.onCheckForUpdates !is null) bindings.onCheckForUpdates();
@@ -1614,6 +1630,14 @@ final class SettingsWindowController
                     bindings.onOpenReleaseNotes();
                 });
                 btnLabels ~= "View release";
+            }
+            else if (m.updateStatus == "error" && m.lastKnownGoodRepoUrl.length && bindings.onOpenUrl !is null)
+            {
+                auto repoUrl = m.lastKnownGoodRepoUrl;
+                btns ~= StyledButton("Open repository", ButtonVariant.bordered, () @trusted {
+                    bindings.onOpenUrl(repoUrl);
+                });
+                btnLabels ~= "Open repository";
             }
             kids ~= ButtonWrap(btns, btnLabels, 0f);
             kids ~= SwitchControl(autoCheckState, "Check automatically on startup");
