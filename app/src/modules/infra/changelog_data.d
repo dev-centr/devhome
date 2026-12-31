@@ -21,6 +21,29 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.8",
+        "Switched DevHome navigation and breadcrumbs to DUI's hierarchical TreeNavigator (Up/parent traversal, sidebar switches without lateral history, repo drill-down with re-descent, unified docked Settings bar), wired UpdateStatusButton/UpdateNotificationBanner with periodic 30-min checks and cascade fallback reporting, and added singleton foreground raise with pulse glow.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.8",
+        [
+            ChangelogHighlight(
+                "layers",
+                "Hierarchical TreeNavigator & controller-bound BreadcrumbBar",
+                "Upgraded to dui ~>0.8.10 and replaced the flat temporal history tape with TreeNavigator so Back/Up ascends the parent path (e.g. repo -> Browse -> Home), sidebar clicks switch branches cleanly without piling lateral history, and docked Settings shares the same BreadcrumbBar."
+            ),
+            ChangelogHighlight(
+                "download",
+                "Live update status button, banner & cascade fallback",
+                "Replaced the static top-bar badge and hand-rolled update banner with DUI's UpdateStatusButton and UpdateNotificationBanner, added 30-minute periodic update checks, and surfaced cascade trace and fallback repo URL in Settings via updated app-essentials."
+            ),
+            ChangelogHighlight(
+                "shield",
+                "Singleton foreground raise & aligned Vibrato icon",
+                "Re-launching DevHome now raises the existing window to the foreground with a pulse glow and aligns the bundled Vibrato icon assets."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.7",
         "Restored visible hover and press color feedback on rimless Minimize/Maximize caption buttons and left-panel sidebar and Settings list items across light, dark, and DevCentr theme presets (dui 0.8.9 + devcentr-ui 0.4.2).",
         "GitHub",
