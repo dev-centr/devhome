@@ -88,22 +88,118 @@ static immutable IconGlyph appIconProjects = IconGlyph("projects-app", 128f, [
     ]),
 ]);
 
-/// Vibrato: slate tile with canonical 1.25-period trough-centered symmetric sine wave.
+/// Vibrato (#11): slate tile with exact 1.00-period (360°) trough-centered RGB Prism wave.
 static immutable IconGlyph appIconVibrato = IconGlyph("vibrato-app", 128f, [
     IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x16, 0x20, 0x32, 255), [
-        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
+        IconPrim.rect(0f, 0f, 128f, 128f, 28.0f),
     ]),
     IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x2A, 0x39, 0x52, 255), [
-        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
+        IconPrim.rect(1f, 1f, 126f, 126f, 27.0f),
     ]),
-    IconLayer(IconColorSlot.custom, false, 11.96f, true, ColorRgba(0xE8, 0xEE, 0xF7, 255), [
-        IconPrim.moveTo(15.38f, 29.78f),
-        IconPrim.cubicTo(18.62f, 20.82f, 21.86f, 15.61f, 25.10f, 15.61f),
-        IconPrim.cubicTo(32.21f, 15.61f, 38.38f, 39.90f, 44.55f, 64.00f),
-        IconPrim.cubicTo(50.72f, 88.10f, 56.89f, 112.39f, 64.00f, 112.39f),
-        IconPrim.cubicTo(71.11f, 112.39f, 77.28f, 88.10f, 83.45f, 64.00f),
-        IconPrim.cubicTo(89.62f, 39.90f, 95.79f, 15.61f, 102.90f, 15.61f),
-        IconPrim.cubicTo(106.14f, 15.61f, 109.38f, 20.82f, 112.62f, 29.78f),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0x2E, 0x3B, 255), [
+        IconPrim.moveTo(9.00f, 41.44f),
+        IconPrim.cubicTo(19.05f, 41.44f, 27.78f, 52.76f, 36.50f, 64.00f),
+        IconPrim.cubicTo(27.78f, 54.44f, 19.05f, 44.80f, 9.00f, 44.80f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0x2E, 0x3B, 255), [
+        IconPrim.moveTo(36.50f, 64.00f),
+        IconPrim.cubicTo(45.22f, 75.24f, 53.95f, 86.56f, 64.00f, 86.56f),
+        IconPrim.cubicTo(74.05f, 86.56f, 82.78f, 75.24f, 91.50f, 64.00f),
+        IconPrim.cubicTo(82.78f, 73.56f, 74.05f, 83.20f, 64.00f, 83.20f),
+        IconPrim.cubicTo(53.95f, 83.20f, 45.22f, 73.56f, 36.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0x2E, 0x3B, 255), [
+        IconPrim.moveTo(91.50f, 64.00f),
+        IconPrim.cubicTo(100.22f, 52.76f, 108.95f, 41.44f, 119.00f, 41.44f),
+        IconPrim.lineTo(119.00f, 44.80f),
+        IconPrim.cubicTo(108.95f, 44.80f, 100.22f, 54.44f, 91.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0xE4, 0x5E, 255), [
+        IconPrim.moveTo(9.00f, 38.08f),
+        IconPrim.cubicTo(19.05f, 38.08f, 27.78f, 51.09f, 36.50f, 64.00f),
+        IconPrim.cubicTo(27.78f, 52.76f, 19.05f, 41.44f, 9.00f, 41.44f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0xE4, 0x5E, 255), [
+        IconPrim.moveTo(36.50f, 64.00f),
+        IconPrim.cubicTo(45.22f, 76.91f, 53.95f, 89.92f, 64.00f, 89.92f),
+        IconPrim.cubicTo(74.05f, 89.92f, 82.78f, 76.91f, 91.50f, 64.00f),
+        IconPrim.cubicTo(82.78f, 75.24f, 74.05f, 86.56f, 64.00f, 86.56f),
+        IconPrim.cubicTo(53.95f, 86.56f, 45.22f, 75.24f, 36.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0xE4, 0x5E, 255), [
+        IconPrim.moveTo(91.50f, 64.00f),
+        IconPrim.cubicTo(100.22f, 51.09f, 108.95f, 38.08f, 119.00f, 38.08f),
+        IconPrim.lineTo(119.00f, 41.44f),
+        IconPrim.cubicTo(108.95f, 41.44f, 100.22f, 52.76f, 91.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0xFF, 0xFF, 255), [
+        IconPrim.moveTo(9.00f, 22.72f),
+        IconPrim.cubicTo(19.05f, 22.72f, 27.78f, 43.44f, 36.50f, 64.00f),
+        IconPrim.cubicTo(27.78f, 51.09f, 19.05f, 38.08f, 9.00f, 38.08f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0xFF, 0xFF, 255), [
+        IconPrim.moveTo(36.50f, 64.00f),
+        IconPrim.cubicTo(45.22f, 84.56f, 53.95f, 105.28f, 64.00f, 105.28f),
+        IconPrim.cubicTo(74.05f, 105.28f, 82.78f, 84.56f, 91.50f, 64.00f),
+        IconPrim.cubicTo(82.78f, 76.91f, 74.05f, 89.92f, 64.00f, 89.92f),
+        IconPrim.cubicTo(53.95f, 89.92f, 45.22f, 76.91f, 36.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0xFF, 0xFF, 0xFF, 255), [
+        IconPrim.moveTo(91.50f, 64.00f),
+        IconPrim.cubicTo(100.22f, 43.44f, 108.95f, 22.72f, 119.00f, 22.72f),
+        IconPrim.lineTo(119.00f, 38.08f),
+        IconPrim.cubicTo(108.95f, 38.08f, 100.22f, 51.09f, 91.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x22, 0xEE, 0xFF, 255), [
+        IconPrim.moveTo(9.00f, 19.36f),
+        IconPrim.cubicTo(19.05f, 19.36f, 27.78f, 41.76f, 36.50f, 64.00f),
+        IconPrim.cubicTo(27.78f, 43.44f, 19.05f, 22.72f, 9.00f, 22.72f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x22, 0xEE, 0xFF, 255), [
+        IconPrim.moveTo(36.50f, 64.00f),
+        IconPrim.cubicTo(45.22f, 86.24f, 53.95f, 108.64f, 64.00f, 108.64f),
+        IconPrim.cubicTo(74.05f, 108.64f, 82.78f, 86.24f, 91.50f, 64.00f),
+        IconPrim.cubicTo(82.78f, 84.56f, 74.05f, 105.28f, 64.00f, 105.28f),
+        IconPrim.cubicTo(53.95f, 105.28f, 45.22f, 84.56f, 36.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x22, 0xEE, 0xFF, 255), [
+        IconPrim.moveTo(91.50f, 64.00f),
+        IconPrim.cubicTo(100.22f, 41.76f, 108.95f, 19.36f, 119.00f, 19.36f),
+        IconPrim.lineTo(119.00f, 22.72f),
+        IconPrim.cubicTo(108.95f, 22.72f, 100.22f, 43.44f, 91.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0x7B, 0xFF, 255), [
+        IconPrim.moveTo(9.00f, 16.00f),
+        IconPrim.cubicTo(19.05f, 16.00f, 27.78f, 40.09f, 36.50f, 64.00f),
+        IconPrim.cubicTo(27.78f, 41.76f, 19.05f, 19.36f, 9.00f, 19.36f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0x7B, 0xFF, 255), [
+        IconPrim.moveTo(36.50f, 64.00f),
+        IconPrim.cubicTo(45.22f, 87.91f, 53.95f, 112.00f, 64.00f, 112.00f),
+        IconPrim.cubicTo(74.05f, 112.00f, 82.78f, 87.91f, 91.50f, 64.00f),
+        IconPrim.cubicTo(82.78f, 86.24f, 74.05f, 108.64f, 64.00f, 108.64f),
+        IconPrim.cubicTo(53.95f, 108.64f, 45.22f, 86.24f, 36.50f, 64.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0x7B, 0xFF, 255), [
+        IconPrim.moveTo(91.50f, 64.00f),
+        IconPrim.cubicTo(100.22f, 40.09f, 108.95f, 16.00f, 119.00f, 16.00f),
+        IconPrim.lineTo(119.00f, 19.36f),
+        IconPrim.cubicTo(108.95f, 19.36f, 100.22f, 41.76f, 91.50f, 64.00f),
+        IconPrim.close(),
     ]),
 ]);
 

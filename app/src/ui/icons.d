@@ -90,16 +90,28 @@ static immutable IconGlyph iconDependencies = IconGlyph("dependencies", 24f, [
     ]),
 ]);
 
-/// Vibrato mark (canonical 1.25-period trough-centered symmetric sine) — strictly for referencing Vibrato itself, never DevHome/UniConfig/Settings.
+/// Vibrato mark (#11, exact 1.00p cosine silhouette) — strictly for referencing Vibrato itself, never DevHome/UniConfig/Settings.
 static immutable IconGlyph iconVibratoMark = IconGlyph("vibrato-mark", 24f, [
-    IconLayer(IconColorSlot.accent, false, 2.6f, true, ColorRgba.init, [
-        IconPrim.moveTo(1.43f, 4.56f),
-        IconPrim.cubicTo(2.13f, 2.61f, 2.84f, 1.48f, 3.54f, 1.48f),
-        IconPrim.cubicTo(5.09f, 1.48f, 6.43f, 6.76f, 7.77f, 12.00f),
-        IconPrim.cubicTo(9.11f, 17.24f, 10.46f, 22.52f, 12.00f, 22.52f),
-        IconPrim.cubicTo(13.54f, 22.52f, 14.89f, 17.24f, 16.23f, 12.00f),
-        IconPrim.cubicTo(17.57f, 6.76f, 18.91f, 1.48f, 20.46f, 1.48f),
-        IconPrim.cubicTo(21.16f, 1.48f, 21.87f, 2.61f, 22.57f, 4.56f),
+    IconLayer(IconColorSlot.accent, true, 0f, true, ColorRgba.init, [
+        IconPrim.moveTo(1.69f, 3.00f),
+        IconPrim.cubicTo(3.57f, 3.00f, 5.21f, 7.52f, 6.84f, 12.00f),
+        IconPrim.cubicTo(5.21f, 10.21f, 3.57f, 8.40f, 1.69f, 8.40f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.accent, true, 0f, true, ColorRgba.init, [
+        IconPrim.moveTo(6.84f, 12.00f),
+        IconPrim.cubicTo(8.48f, 16.48f, 10.12f, 21.00f, 12.00f, 21.00f),
+        IconPrim.cubicTo(13.88f, 21.00f, 15.52f, 16.48f, 17.15f, 12.00f),
+        IconPrim.cubicTo(15.52f, 13.79f, 13.88f, 15.60f, 12.00f, 15.60f),
+        IconPrim.cubicTo(10.12f, 15.60f, 8.48f, 13.79f, 6.84f, 12.00f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.accent, true, 0f, true, ColorRgba.init, [
+        IconPrim.moveTo(17.15f, 12.00f),
+        IconPrim.cubicTo(18.79f, 7.52f, 20.43f, 3.00f, 22.31f, 3.00f),
+        IconPrim.lineTo(22.31f, 8.40f),
+        IconPrim.cubicTo(20.43f, 8.40f, 18.79f, 10.21f, 17.15f, 12.00f),
+        IconPrim.close(),
     ]),
 ]);
 
