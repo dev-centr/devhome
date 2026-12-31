@@ -48,6 +48,8 @@ private enum UINT WM_MBUTTONDOWN_ = 0x0207;
 private enum UINT WM_MBUTTONUP_ = 0x0208;
 private enum UINT WM_XBUTTONDOWN_ = 0x020B;
 private enum UINT WM_XBUTTONUP_ = 0x020C;
+private enum UINT WM_CAPTURECHANGED_ = 0x0215;
+private enum UINT WM_ENTERSIZEMOVE_ = 0x0231;
 private enum UINT WM_EXITSIZEMOVE_ = 0x0232;
 private enum UINT WM_DISPLAYCHANGE_ = 0x007E;
 private enum UINT WM_DPICHANGED_ = 0x02E0;
@@ -1603,6 +1605,8 @@ final class Win32Host : UiHost
     private void delegate()[] queue;
     private ulong lastFrameTick;
     private bool animTimerActive;
+    private uint animTimerMs;
+    private bool inSizeMove;
     private bool inZoomScroll;
     private float _lastSyncedZoom = -1.0f;
     private float _lastSyncedScale = -1.0f;
@@ -2049,45 +2053,75 @@ final class Win32Host : UiHost
 
     void startAnimTimer() @trusted nothrow
     {
-        if (framePacer !is null)
-            framePacer.setActive(true);
-        if (hwnd !is null && !animTimerActive)
-        {
-            lastFrameTick = GetTickCount64();
-            SetTimer(hwnd, TIMER_ANIM, 16, null);
-            animTimerActive = true;
-        }
+        syncAnimTimer();
     }
 
-    private void syncAnimTimer() @trusted
+    private void syncAnimTimer() @trusted nothrow
     {
         if (hwnd is null || app is null)
             return;
-        bool need = false;
-        // DUI 0.1.24 (agent/wish-components) dropped nothrow from hasActiveAnimations.
+        bool needAny = false;
+        bool needVBlank = false;
         try
-            need = app.hasActiveAnimations();
+        {
+            needAny = app.hasActiveAnimations();
+            static if (__traits(hasMember, DuiApp, "needsVBlankPacer"))
+                needVBlank = app.needsVBlankPacer();
+            else
+                needVBlank = needAny;
+        }
         catch (Exception) { }
-        if (!need && onAnimTick !is null)
+        if (!needVBlank && onAnimTick !is null)
         {
             try
-                need = onAnimTick(0f);
+            {
+                if (onAnimTick(0f))
+                {
+                    needAny = true;
+                    needVBlank = true;
+                }
+            }
             catch (Exception)
             {
             }
         }
+        const bool usePacer = framePacer !is null && needVBlank && !inSizeMove;
         if (framePacer !is null)
-            framePacer.setActive(need);
-        if (need && !animTimerActive)
+            framePacer.setActive(usePacer);
+        const bool wantTimer = needAny && !usePacer;
+        const uint desiredMs = needVBlank ? 16u : 60u;
+        if (wantTimer && (!animTimerActive || animTimerMs != desiredMs))
         {
             lastFrameTick = GetTickCount64();
-            SetTimer(hwnd, TIMER_ANIM, 16, null);
+            SetTimer(hwnd, TIMER_ANIM, desiredMs, null);
             animTimerActive = true;
+            animTimerMs = desiredMs;
         }
-        else if (!need && animTimerActive)
+        else if (!wantTimer && animTimerActive)
         {
             KillTimer(hwnd, TIMER_ANIM);
             animTimerActive = false;
+            animTimerMs = 0;
+        }
+    }
+
+    private void cancelPointerCapture() @trusted
+    {
+        if (!buttonHeld && !middleHeld)
+            return;
+        buttonHeld = false;
+        middleHeld = false;
+        if (app !is null)
+        {
+            PointerEvent ev;
+            ev.kind = PointerKind.Mouse;
+            ev.phase = PointerPhase.Cancel;
+            ev.x = lastX;
+            ev.y = lastY;
+            dispatchDepth++;
+            scope (exit)
+                dispatchDepth--;
+            app.pointer(ev);
         }
     }
 
@@ -2652,9 +2686,16 @@ final class Win32Host : UiHost
                 RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
             }
             return 0;
+        case WM_ENTERSIZEMOVE_:
+            inSizeMove = true;
+            if (framePacer !is null)
+                framePacer.setActive(false);
+            return 0;
         case WM_EXITSIZEMOVE_:
+            inSizeMove = false;
             if (usingGpuBackend && velloBackend !is null)
                 velloBackend.trimResizeBuffers();
+            syncAnimTimer();
             return 0;
         case WM_DISPLAYCHANGE_:
             syncMonitorResolution();
@@ -2738,9 +2779,12 @@ final class Win32Host : UiHost
                 return 0;
             }
             break;
+        case WM_CAPTURECHANGED_:
+            if (cast(HWND) lp != hwnd)
+                cancelPointerCapture();
+            break;
         case WM_KILLFOCUS_:
-            buttonHeld = false;
-            middleHeld = false;
+            cancelPointerCapture();
             if (app !is null && app.scrollbars.isAutoScrolling())
             {
                 app.scrollbars.cancelAutoScroll();
@@ -2827,7 +2871,16 @@ final class Win32Host : UiHost
             return 0;
         case WM_SETCURSOR:
             if (LOWORD(lp) == HTCLIENT_)
+            {
+                POINT pt;
+                if (GetCursorPos(&pt) && ScreenToClient(hwnd, &pt))
+                {
+                    const eff = effectiveScale();
+                    lastX = pt.x / eff;
+                    lastY = pt.y / eff;
+                }
                 return setCursorForHover() ? 1 : 0;
+            }
             break;
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN:
@@ -2905,47 +2958,42 @@ final class Win32Host : UiHost
             }
             return 0;
         case WM_APP_FRAME_TICK:
-            if (framePacer !is null)
-                framePacer.acknowledgeTick();
-            if (app !is null)
             {
-                const bool moreApp = app.tickAnimations();
-                const bool moreExtra = onAnimTick !is null && onAnimTick(16f);
-                if (app.theme.animating)
-                {
-                    app.dew.windowBackground = app.theme.current.colors.windowBackground;
-                    if (backend !is null)
-                        backend.clearColor = app.theme.current.colors.windowBackground;
-                }
-                if (moreApp || app.hasActiveAnimations() || moreExtra)
-                {
-                    RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
-                }
-                else
-                {
-                    if (app.needsRebuild)
-                        invalidate();
+                scope (exit)
                     if (framePacer !is null)
-                        framePacer.setActive(false);
+                        framePacer.acknowledgeTick();
+                if (app !is null)
+                {
+                    const bool moreApp = app.tickAnimations();
+                    const bool moreExtra = onAnimTick !is null && onAnimTick(16f);
+                    if (app.theme.animating)
+                    {
+                        app.dew.windowBackground = app.theme.current.colors.windowBackground;
+                        if (backend !is null)
+                            backend.clearColor = app.theme.current.colors.windowBackground;
+                    }
+                    if (moreApp || moreExtra || app.needsRebuild)
+                    {
+                        RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
+                    }
+                    else
+                    {
+                        syncAnimTimer();
+                    }
+                    if (onThemeAnimationState !is null)
+                        onThemeAnimationState(app.theme.animating);
                 }
-                if (onThemeAnimationState !is null)
-                    onThemeAnimationState(app.theme.animating);
             }
             return 0;
         case WM_TIMER:
             if (wp == TIMER_ANIM)
             {
                 const bool moreApp = app.tickAnimations();
-                const bool moreExtra = onAnimTick !is null && onAnimTick(16f);
-                if (moreApp || app.hasActiveAnimations() || moreExtra)
+                const bool moreExtra = onAnimTick !is null && onAnimTick(cast(float)(animTimerMs ? animTimerMs : 16u));
+                if (moreApp || moreExtra || app.needsRebuild)
                     invalidate();
-                else
-                {
-                    if (app.needsRebuild)
-                        invalidate();
-                    KillTimer(hwnd, TIMER_ANIM);
-                    animTimerActive = false;
-                }
+                if (!app.hasActiveAnimations() && !moreExtra)
+                    syncAnimTimer();
             }
             else if (wp == TIMER_TICK)
             {

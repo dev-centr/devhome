@@ -3719,7 +3719,7 @@ private int runApp(string[] args)
                 closeModal();
                 return true;
             }
-            if (dc.settingsDocked && dc.settingsWin !is null && dc.settingsWin.handleKey(ev, false))
+            if (dc.settingsDocked && dc.settingsWin !is null && dc.settingsWin.handleKey(ev, false, &dc.app))
                 return true;
             if (ev.key == "F5")
             {
@@ -4612,6 +4612,59 @@ private void runInteractionRegressionChecks() @trusted
         assert(fabs((finalScrollY - startScrollY) - expectedDelta) <= 1.0f,
             format("Smooth wheel scroll delta too small/wrong: got %.2f, expected %.2f (max=%.2f)",
                 finalScrollY - startScrollY, expectedDelta, wsMaxScroll));
+
+        // Verify Ctrl+F and Ctrl+Shift+F target the docked host DuiApp (dc.app)
+        KeyEvent evGlobal;
+        evGlobal.key = "F";
+        evGlobal.phase = KeyPhase.Down;
+        evGlobal.ctrl = true;
+        assert(dc.settingsWin.handleKey(evGlobal, false, &dc.app), "Docked Ctrl+F must be handled");
+        assert(dc.app.dew.focused.valid
+            && dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "settings:global-search",
+            "Docked Ctrl+F must focus settings:global-search on dc.app");
+        dc.app.rebuild();
+        fixIntrinsicSizes(dc.app.dew.ui.store, dc.app.dew.root);
+        layoutTree(dc.app.dew.ui.store, dc.app.dew.root, 1040, 620);
+        dc.app.markLayoutValid();
+        dc.app.frame(0);
+        assert(dc.app.dew.focused.valid
+            && dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "settings:global-search",
+            "Docked Ctrl+F focus must survive rebuild + restoreFocus");
+
+        KeyEvent evSub;
+        evSub.key = "F";
+        evSub.phase = KeyPhase.Down;
+        evSub.ctrl = true;
+        evSub.shift = true;
+        assert(dc.settingsWin.handleKey(evSub, false, &dc.app), "Docked Ctrl+Shift+F must be handled");
+        assert(dc.app.dew.focused.valid
+            && dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "settings:subpage-search",
+            "Docked Ctrl+Shift+F must focus settings:subpage-search on dc.app");
+
+        // Verify clicking global search box focuses it (not subpage) and uses low-frequency blink (no VBlank pacer)
+        NodeId gSearchId;
+        foreach (i, ref n; dc.app.dew.ui.store.nodes)
+            if (n.focusKey == "settings:global-search")
+                gSearchId = NodeId(cast(uint) i);
+        assert(gSearchId.valid, "Missing settings:global-search node");
+        const gRect = dc.app.dew.ui.store[gSearchId];
+        dc.app.pointer(mouseDown(gRect.x + gRect.w * 0.5f, gRect.y + gRect.h * 0.5f));
+        dc.app.pointer(mouseUp(gRect.x + gRect.w * 0.5f, gRect.y + gRect.h * 0.5f));
+        assert(dc.app.dew.focused.valid
+            && dc.app.dew.ui.store[dc.app.dew.focused].focusKey == "settings:global-search",
+            "Clicking Find all settings box must focus settings:global-search");
+        dc.app.frame(0);
+        // Settle transient click ink/hover/scroll animations so we verify the steady-state blinking caret alone.
+        dc.app.snapAnimations();
+        static if (__traits(hasMember, DuiApp, "needsVBlankPacer"))
+        {
+            assert(!dc.app.needsVBlankPacer(),
+                format("Plain blinking caret must not enable VBlank frame pacer (theme=%s anims=%s ink=%s sb=%s auto=%s pending=%s live=%s)",
+                    dc.app.theme.animating, dc.app.anims.hasActive(), dc.app.ink.hasActive(),
+                    dc.app.scrollbars.hasActiveAnimations(), dc.app.scrollbars.isAutoScrolling(),
+                    dc.app.scrollbars.hasPendingScrollTo(), dc.app.paintHints.hasLiveAnimations));
+            assert(!dc.app.tickAnimations(), "Plain blinking caret must not force repaint immediately after frame()");
+        }
 
         dc.settingsDocked = false;
         dc.nav.selectBranch(DevHomeNavNode(NavNodeKind.page, Page.home), "Home");

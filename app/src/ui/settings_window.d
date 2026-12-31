@@ -688,7 +688,7 @@ final class SettingsWindowController
     }
 
     /// Handle Settings hotkeys (`Ctrl+F` global search, `Ctrl+Shift+F` in-page search, `Escape`).
-    bool handleKey(KeyEvent ev, bool closeOnEscape = false) @trusted
+    bool handleKey(KeyEvent ev, bool closeOnEscape = false, DuiApp* targetApp = null) @trusted
     {
         if (ev.phase != KeyPhase.Down)
             return false;
@@ -716,20 +716,33 @@ final class SettingsWindowController
         }
         if (ev.ctrl && !ev.alt && (ev.key == "F" || ev.key == "f"))
         {
-            focusByKey(ev.shift ? "settings:subpage-search" : "settings:global-search");
+            focusByKey(ev.shift ? "settings:subpage-search" : "settings:global-search", targetApp);
             return true;
         }
         return false;
     }
 
-    private void focusByKey(string key) @trusted
+    private void focusByKey(string key, DuiApp* targetApp = null) @trusted
     {
-        foreach (i, ref n; app.dew.ui.store.nodes)
+        import dui.text_edit : TextEditState;
+
+        DuiApp* dst = targetApp !is null ? targetApp : &app;
+        foreach (i, ref n; dst.dew.ui.store.nodes)
         {
             if (n.focusKey == key)
             {
-                app.dew.focus(NodeId(cast(uint) i), true);
-                requestRebuild();
+                const id = NodeId(cast(uint) i);
+                dst.dew.focus(id, true);
+                const h = dst.paintHints.lookup(id);
+                if (h.editStatePtr != 0)
+                {
+                    if (auto es = cast(TextEditState) cast(void*) h.editStatePtr)
+                        es.touchBlink();
+                }
+                if (dst is &app)
+                    requestRebuild();
+                else
+                    dst.requestRebuild();
                 return;
             }
         }
@@ -1996,5 +2009,27 @@ unittest
         assert(!ctrl.app.needsRebuild);
         assert(!ctrl.tickExtraAnimations(40f));
         assert(ctrl.app.needsRebuild);
+
+        // Ctrl+F and Ctrl+Shift+F focus global and subpage search fields respectively
+        ctrl.app.rebuild();
+        fixIntrinsicSizes(ctrl.app.dew.ui.store, ctrl.app.dew.root);
+        layoutTree(ctrl.app.dew.ui.store, ctrl.app.dew.root, 1040, 560);
+        ctrl.app.frame(0);
+        KeyEvent evGlobal;
+        evGlobal.key = "F";
+        evGlobal.phase = KeyPhase.Down;
+        evGlobal.ctrl = true;
+        assert(ctrl.handleKey(evGlobal, false));
+        assert(ctrl.app.dew.focused.valid
+            && ctrl.app.dew.ui.store[ctrl.app.dew.focused].focusKey == "settings:global-search");
+
+        KeyEvent evSub;
+        evSub.key = "F";
+        evSub.phase = KeyPhase.Down;
+        evSub.ctrl = true;
+        evSub.shift = true;
+        assert(ctrl.handleKey(evSub, false));
+        assert(ctrl.app.dew.focused.valid
+            && ctrl.app.dew.ui.store[ctrl.app.dew.focused].focusKey == "settings:subpage-search");
     }
 }
