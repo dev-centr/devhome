@@ -28,6 +28,14 @@ Asking an AI agent to blindly cascade recursive bumps is risky, while relying on
 
 The **Dependency Status Graph** is a dependency calculator and interactive UI in DevCentr that models dependencies across repositories, evaluates freshness and breakage continuously, issues actionable notifications, and lets developers inspect both the live status graph and its event history from one surface.
 
+== In Plain English
+
+When you maintain several connected projects, updating one shared library can quietly leave downstream apps outdated or broken.
+
+The Dependency Status Graph acts like a **live health map** across all your repositories. It highlights which projects are up to date, which ones fell behind, and which ones broke—and sends alerts that open straight to the affected project so you can fix ripple effects deliberately instead of guessing.
+
+== How It Works (Technical)
+
 [mermaid]
 ----
 flowchart LR

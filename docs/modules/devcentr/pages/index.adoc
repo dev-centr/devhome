@@ -11,6 +11,7 @@ DevHome is a developer tooling application that provides:
 * Developer tool setup
 * Environment management
 * Project modeling and visualization
+* Cross-repository dependency tracking (xref:specifications:components/dependency-status-graph.adoc[Dependency Status Graph] with ripple analysis, notifications, and Activity Log)
 * Repository management and connections
 * CI/CD and traditional DevOps workflows (one facet of the suite—not the whole product)
 * Central secrets registry (xref:secrets-manager:index.adoc[Secrets Manager]) for .env-aware key storage and optional injection
@@ -51,6 +52,7 @@ So: **everything in the docs is documentation; not everything is in the knowledg
 Features:
 
 * xref:specifications:index.adoc[Component Specifications] — Technical specs for components and features
+* xref:specifications:components/dependency-status-graph.adoc[Dependency Status Graph] — Cross-repo freshness, breakage, ripple analysis, and Activity Log view
 * xref:publishing:index.adoc[Software Publishing] — Release workflow, automation, and package registries
 
 Related Products:

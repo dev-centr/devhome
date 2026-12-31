@@ -1,6 +1,6 @@
 {
 	"name": "devcentr-devhome",
-	"description": "DevHome monorepo root - builds the app under app/",
+	"description": "DevHome — desktop launcher and orchestration suite for developer tools, environments, storage, and cross-repo dependency health",
 	"targetType": "none",
 	"dependencies": {
 		"devhome": { "path": "app" }

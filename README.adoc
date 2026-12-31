@@ -12,17 +12,22 @@ link:https://docs.devcentr.org[Explore the docs] ·
 link:https://github.com/dev-centr/devhome/issues[Report Bug] ·
 link:https://github.com/dev-centr/devhome/issues[Request Feature]
 
-== Architecture
+== In Plain English
 
-DevHome (`devhome`) organizes the workspace into a nested 5-area model:
+DevHome is your starting screen for setting up developer machines and keeping projects healthy. Open it to install missing tools, browse local repositories, check disk space before builds run out of room, and see a **Dependency Status Graph** that flags when updating one library leaves downstream projects outdated or broken.
+
+== How It Works (Technical)
+
+DevHome (`devhome`) organizes the workspace into a nested 5-area model plus cross-repo dependency health tracking:
 
 * **Home:** Square full-color launcher cards with noun titles for core views and installed standalone apps, plus a quieter section to install missing DevCentr tools via `equivalence-rules-cli`.
 * **Project Browser:** Repositories, automatic Project Analysis, Terminal, Workflows, and Infrastructure in one workspace (or launch standalone `DevCentr Projects`).
 * **Tools:** Unbundled DevCentr Suite installer/launcher, Installed CLI dashboard, full `equivalence-rules-cli` Catalog, and Helpers diagnostics.
 * **Environments:** Stack Advisor, WSL, Ecosystems (Flutter), and Labs.
 * **Storage:** Drive pressure warnings and stale build/cache cleanup.
+* **Dependency Status Graph (`app/src/modules/dependency_graph/`):** Cross-repo manifest modeling, transitive freshness/breakage calculation, deprecation lookups, notification deep links, and Activity Log integration.
 
-AI / vibe-coding tools (Rules Editor, Chat Search, Agent Task List, AI Config, Extensions) live in the standalone link:https://github.com/dev-centr/vibrato[Vibrato] app.
+AI / vibe-coding tools (Rules Editor, Chat Search, Trace Search, Agent Task List, AI Config, Extensions) live in the standalone link:https://github.com/dev-centr/vibrato[Vibrato] app.
 
 == Getting Started
 
