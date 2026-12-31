@@ -34,6 +34,7 @@ static immutable SuiteAppSpec[] devCentrSuiteApps = [
     SuiteAppSpec("devcentr-pkgpublish", "PkgPublish", "Package publisher", "pkgpublish.exe", "PkgPublish", "pkgpublish/pkgpublish.exe", null),
     SuiteAppSpec("devcentr-gent-mail", "Gent Mail", "Agent inbox", "gent-mail.exe", "DevCentr\\GentMail", "gent-mail/gent-mail.exe", null),
     SuiteAppSpec("devcentr-repodrive", "RepoDrive", "Virtual repo drive", "repodrive-gui.exe", "RepoDrive", "repo-drive/repodrive-gui.exe", null),
+    SuiteAppSpec("devcentr-keyward", "Keyward", "SSH agent & keys", "keyward.exe", "DevCentr\\Keyward", "keyward/keyward.exe", null),
 ];
 
 /// Return the best existing executable path for a suite app, or "" if not installed.
