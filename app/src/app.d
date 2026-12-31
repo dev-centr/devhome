@@ -135,6 +135,20 @@ enum Load : ubyte
     failed,
 }
 
+enum NavNodeKind : ubyte
+{
+    page,
+    repo,
+    settings,
+}
+
+struct DevHomeNavNode
+{
+    NavNodeKind kind = NavNodeKind.page;
+    Page page = Page.home;
+    string payload; /// Full repository path when `kind == NavNodeKind.repo`.
+}
+
 class DevCenterApp
 {
     DuiApp app;
@@ -164,7 +178,7 @@ class DevCenterApp
     size_t envTab;
     string[string] suiteExePaths;
     bool suiteProbedAsync;
-    PageNavigator!Page nav;
+    TreeNavigator!DevHomeNavNode nav;
     DeepLinkController deepLink;
     bool darkOverride;      /// user toggled away from the OS theme
     bool isDark;
@@ -178,7 +192,6 @@ class DevCenterApp
     // Settings window state (same-process docked-under-breadcrumb or detached top-level window)
     SettingsWindowController settingsWin;
     bool settingsDocked = false;
-    Page preSettingsPage = Page.home;
     FontBrowserWindowController fontBrowserWin;
     bool settingsFontsChecked;
     bool[string] settingsFontInstalled;
@@ -765,10 +778,84 @@ class DevCenterApp
 
     void initNavigation()
     {
-        nav.initRoot(Page.home, "Home");
-        nav.attach(app, (Page target) @trusted {
-            openPageInternal(target, false);
-        });
+        nav.initRoot(DevHomeNavNode(NavNodeKind.page, Page.home), "Home");
+        nav.attachPath(app, &applyNavPath);
+    }
+
+    private void applyNavPath(const(TreeNavigator!DevHomeNavNode.Segment)[] path) @trusted
+    {
+        if (_inNav || !path.length)
+            return;
+        const leaf = path[$ - 1].node;
+        final switch (leaf.kind)
+        {
+        case NavNodeKind.page:
+            settingsDocked = false;
+            if (leaf.page == Page.browse)
+                selectedRepoPath = "";
+            openPageInternal(leaf.page, false);
+            break;
+        case NavNodeKind.repo:
+            settingsDocked = false;
+            selectedRepoPath = leaf.payload;
+            foreach (r; allRepos)
+            {
+                if (r.fullPath == selectedRepoPath)
+                {
+                    selectedHost = r.host;
+                    selectedOwner = r.owner;
+                    break;
+                }
+            }
+            if (fontBrowserWin !is null)
+                fontBrowserWin.syncSelectedProject();
+            if (page == Page.browse)
+                uiRebuild();
+            else
+                openPageInternal(Page.browse, false);
+            break;
+        case NavNodeKind.settings:
+            ensureSettingsController();
+            settingsDocked = true;
+            settingsWin.isDetached = false;
+            uiRebuild();
+            break;
+        }
+    }
+
+    private void syncNavToCurrentPage() @trusted
+    {
+        const target = cast(Page) page;
+        const homeSeg = TreeNavigator!DevHomeNavNode.Segment(DevHomeNavNode(NavNodeKind.page, Page.home), "Home");
+        if (target == Page.home)
+            nav.selectBranch(homeSeg.node, homeSeg.label);
+        else if (target == Page.browse && selectedRepoPath.length)
+        {
+            const browseSeg = TreeNavigator!DevHomeNavNode.Segment(
+                DevHomeNavNode(NavNodeKind.page, Page.browse), pageLabels[Page.browse]);
+            const repoSeg = TreeNavigator!DevHomeNavNode.Segment(
+                DevHomeNavNode(NavNodeKind.repo, Page.browse, selectedRepoPath), baseName(selectedRepoPath));
+            nav.setPath([homeSeg, browseSeg, repoSeg]);
+        }
+        else
+            nav.selectBranch(DevHomeNavNode(NavNodeKind.page, target),
+                target < pageLabels.length ? pageLabels[target] : "Page");
+    }
+
+    private void navigateToRepo(string fullPath) @trusted
+    {
+        const homeSeg = TreeNavigator!DevHomeNavNode.Segment(DevHomeNavNode(NavNodeKind.page, Page.home), "Home");
+        const browseSeg = TreeNavigator!DevHomeNavNode.Segment(
+            DevHomeNavNode(NavNodeKind.page, Page.browse), pageLabels[Page.browse]);
+        const repoSeg = TreeNavigator!DevHomeNavNode.Segment(
+            DevHomeNavNode(NavNodeKind.repo, Page.browse, fullPath), baseName(fullPath));
+        const cur = nav.currentNode();
+        if (cur.kind == NavNodeKind.repo)
+            nav.replaceLeaf(repoSeg.node, repoSeg.label);
+        else if (cur.kind == NavNodeKind.page && cur.page == Page.browse)
+            nav.push(repoSeg.node, repoSeg.label);
+        else
+            nav.setPath([homeSeg, browseSeg, repoSeg]);
     }
 
     void ensureSettingsController() @trusted
@@ -792,10 +879,12 @@ class DevCenterApp
             return;
         }
         // Default: dock Settings right under DevHome's Breadcrumb!
-        if (!settingsDocked)
-            preSettingsPage = cast(Page) page;
         settingsDocked = true;
         settingsWin.isDetached = false;
+        _inNav = true;
+        scope (exit)
+            _inNav = false;
+        nav.selectBranch(DevHomeNavNode(NavNodeKind.settings, Page.home), "Settings");
         uiRebuild();
     }
 
@@ -804,6 +893,12 @@ class DevCenterApp
         ensureSettingsController();
         settingsDocked = false;
         settingsWin.isDetached = true;
+        {
+            _inNav = true;
+            scope (exit)
+                _inNav = false;
+            syncNavToCurrentPage();
+        }
         void* owner = null;
         version (Windows)
             if (host !is null)
@@ -1272,9 +1367,13 @@ class DevCenterApp
         b.getAppIconIcoPath = () @trusted => resolveAppIconIcoPath(uiSettings.appIconId.length ? uiSettings.appIconId : "current");
         b.onSelectAppIcon = (string id) @trusted { applySelectedAppIcon(id); };
         b.onDockRequested = () @trusted {
-            if (!settingsDocked)
-                preSettingsPage = cast(Page) page;
             settingsDocked = true;
+            {
+                _inNav = true;
+                scope (exit)
+                    _inNav = false;
+                nav.selectBranch(DevHomeNavNode(NavNodeKind.settings, Page.home), "Settings");
+            }
             uiRebuild();
         };
         b.onDetachRequested = () @trusted { detachSettingsToWindow(); };
@@ -1593,16 +1692,7 @@ class DevCenterApp
         openPageInternal(cast(Page) index, true);
     }
 
-    private string[] crumbsForPage(Page p)
-    {
-        if (p == Page.home)
-            return ["Home"];
-        if (p == Page.browse && selectedRepoPath.length)
-            return ["Home", pageLabels[p], baseName(selectedRepoPath)];
-        return ["Home", p < pageLabels.length ? pageLabels[p] : "Page"];
-    }
-
-    private void openPageInternal(Page target, bool recordHistory)
+    private void openPageInternal(Page target, bool updateNav)
     {
         if (_inNav)
             return;
@@ -1613,8 +1703,8 @@ class DevCenterApp
         logInfo("Switching to page " ~ (index < pageLabels.length ? pageLabels[index] : to!string(index)));
         settingsDocked = false;
         page = index;
-        if (recordHistory)
-            nav.navigate(target, crumbsForPage(target));
+        if (updateNav)
+            syncNavToCurrentPage();
         final switch (target)
         {
         case Page.home:
@@ -1875,22 +1965,7 @@ class DevCenterApp
             if (settingsDocked)
             {
                 ensureSettingsController();
-                const topicLabel = settingsTopics[cast(size_t) settingsWin.activeTopic].label;
-                Widget[] bcItems = [
-                    VectorIconButton(&iconBack, () @trusted {
-                        settingsDocked = false;
-                        showPage(cast(size_t) preSettingsPage);
-                    }, ButtonVariant.bordered, false, 26, 14).margin(0),
-                    Breadcrumb(
-                        cast(const(char)[][]) ["Home", "Settings", topicLabel],
-                        (size_t idx) @trusted {
-                            if (idx == 0)
-                            {
-                                settingsDocked = false;
-                                showPage(Page.home);
-                            }
-                        }
-                    ).flexGrow(1),
+                Widget[] trailing = [
                     IconLabelButton(uniConfigIconPtr(), "Open in UniConfig", () @trusted {
                         settingsWin.openUniConfigForApp();
                     }, ButtonVariant.bordered).margin(0),
@@ -1899,38 +1974,13 @@ class DevCenterApp
                     }).margin(0),
                     ThemeToggleButton(isDark, () @trusted { toggleTheme(); }).margin(0),
                 ];
-                main ~= hintSurface(
-                    HStack(bcItems).spacing(8).paddingXY(12, 6).width(Length.percent(100)).height(40)
-                        .alignItems(AlignItems.Center),
-                    SurfaceRole.toolbar, false);
+                main ~= BreadcrumbBar(nav, null, trailing, 40f);
                 main ~= Separator();
                 main ~= settingsWin.buildEmbeddedContent(vw - effectiveSidebarW - chromeHorizontalInsetPx);
             }
             else
             {
-                const crumbs = nav.currentCrumbs().length ? nav.currentCrumbs() : crumbsForPage(cast(Page) page);
-                Widget[] bcItems = [
-                    VectorIconButton(&iconBack, () @trusted { nav.back(); }, ButtonVariant.bordered, !nav.canBack(), 26, 14).margin(0),
-                ];
-                if (nav.canForward())
-                    bcItems ~= VectorIconButton(&iconForward, () @trusted { nav.forward(); }, ButtonVariant.plain, false, 26, 14).margin(0);
-                bcItems ~= Breadcrumb(
-                    cast(const(char)[][]) crumbs,
-                    (size_t idx) @trusted {
-                        if (idx == 0)
-                            showPage(Page.home);
-                        else if (idx == 1 && page == Page.browse && selectedRepoPath.length)
-                        {
-                            selectedRepoPath = "";
-                            nav.updateCrumbs(crumbsForPage(Page.browse));
-                            uiRebuild();
-                        }
-                    }
-                ).flexGrow(1);
-                main ~= hintSurface(
-                    HStack(bcItems).spacing(8).paddingXY(12, 6).width(Length.percent(100)).height(36)
-                        .alignItems(AlignItems.Center),
-                    SurfaceRole.toolbar, false);
+                main ~= BreadcrumbBar(nav);
                 main ~= Separator();
             }
         }
@@ -2766,7 +2816,18 @@ class DevCenterApp
 
     private ClickHandler makeOwnerRowClick(string h, string o) @trusted
     {
-        return () @trusted { selectedHost = h; selectedOwner = o; selectedRepoPath = ""; uiRebuild(); };
+        return () @trusted {
+            selectedHost = h;
+            selectedOwner = o;
+            selectedRepoPath = "";
+            {
+                _inNav = true;
+                scope (exit)
+                    _inNav = false;
+                nav.selectBranch(DevHomeNavNode(NavNodeKind.page, Page.browse), pageLabels[Page.browse]);
+            }
+            uiRebuild();
+        };
     }
 
     private ClickHandler makeRepoRowClick(RepoNode r) @trusted
@@ -2778,7 +2839,7 @@ class DevCenterApp
             repoTab = 0;
             if (fontBrowserWin !is null)
                 fontBrowserWin.syncSelectedProject();
-            nav.updateCrumbs(crumbsForPage(Page.browse));
+            navigateToRepo(r.fullPath);
             uiRebuild();
         };
     }
@@ -2992,6 +3053,7 @@ class DevCenterApp
                 && (r.fullPath == publicPath || (privatePath.length && r.fullPath == privatePath)))
             {
                 selectedRepoPath = r.fullPath;
+                navigateToRepo(r.fullPath);
                 uiRebuild();
                 return;
             }
@@ -3884,6 +3946,7 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
     // Docked Settings inside DevHome under Breadcrumb
     dc.ensureSettingsController();
     dc.settingsDocked = true;
+    dc.nav.selectBranch(DevHomeNavNode(NavNodeKind.settings, Page.home), "Settings");
     dc.settingsWin.selectTopic(SettingsTopic.appearance);
     snap("devhome_docked_settings_dark_100.png", Page.home, true, 1.0f);
     dc.settingsDocked = false;
