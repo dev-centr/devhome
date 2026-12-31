@@ -3501,7 +3501,7 @@ private int runApp(string[] args)
             else if (dc.pendingOpenPath.length)
                 launchPayload = "open:" ~ dc.pendingOpenPath;
 
-            singleGuard = acquireVibratoSingleInstance(launchPayload);
+            singleGuard = acquireDevHomeSingleInstance(launchPayload);
             if (singleGuard.alreadyRunning)
             {
                 logInfo("DevHome is already running; activated existing window.");

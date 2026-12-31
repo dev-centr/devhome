@@ -90,12 +90,16 @@ static immutable IconGlyph iconDependencies = IconGlyph("dependencies", 24f, [
     ]),
 ]);
 
-/// Legacy Vibrato mark kept strictly for referencing Vibrato itself — never used on DevHome, UniConfig, or Settings.
+/// Vibrato mark (canonical 1.25-period trough-centered symmetric sine) — strictly for referencing Vibrato itself, never DevHome/UniConfig/Settings.
 static immutable IconGlyph iconVibratoMark = IconGlyph("vibrato-mark", 24f, [
-    IconLayer(IconColorSlot.accent, false, 2.1f, true, ColorRgba.init, [
-        IconPrim.moveTo(3f, 7f),
-        IconPrim.cubicTo(6f, 7f, 8.5f, 18f, 12f, 18f),
-        IconPrim.cubicTo(15.5f, 18f, 18f, 7f, 21f, 7f),
+    IconLayer(IconColorSlot.accent, false, 2.6f, true, ColorRgba.init, [
+        IconPrim.moveTo(1.43f, 4.56f),
+        IconPrim.cubicTo(2.13f, 2.61f, 2.84f, 1.48f, 3.54f, 1.48f),
+        IconPrim.cubicTo(5.09f, 1.48f, 6.43f, 6.76f, 7.77f, 12.00f),
+        IconPrim.cubicTo(9.11f, 17.24f, 10.46f, 22.52f, 12.00f, 22.52f),
+        IconPrim.cubicTo(13.54f, 22.52f, 14.89f, 17.24f, 16.23f, 12.00f),
+        IconPrim.cubicTo(17.57f, 6.76f, 18.91f, 1.48f, 20.46f, 1.48f),
+        IconPrim.cubicTo(21.16f, 1.48f, 21.87f, 2.61f, 22.57f, 4.56f),
     ]),
 ]);
 

@@ -88,7 +88,7 @@ static immutable IconGlyph appIconProjects = IconGlyph("projects-app", 128f, [
     ]),
 ]);
 
-/// Vibrato: slate tile with crisp off-white sine wave.
+/// Vibrato: slate tile with canonical 1.25-period trough-centered symmetric sine wave.
 static immutable IconGlyph appIconVibrato = IconGlyph("vibrato-app", 128f, [
     IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x16, 0x20, 0x32, 255), [
         IconPrim.rect(0f, 0f, 128f, 128f, 28f),
@@ -96,10 +96,14 @@ static immutable IconGlyph appIconVibrato = IconGlyph("vibrato-app", 128f, [
     IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x2A, 0x39, 0x52, 255), [
         IconPrim.rect(1f, 1f, 126f, 126f, 27f),
     ]),
-    IconLayer(IconColorSlot.custom, false, 11f, true, ColorRgba(0xE8, 0xEE, 0xF7, 255), [
-        IconPrim.moveTo(20f, 40f),
-        IconPrim.cubicTo(36f, 10f, 52f, 108f, 68f, 108f),
-        IconPrim.cubicTo(84f, 108f, 96f, 36f, 108f, 46f),
+    IconLayer(IconColorSlot.custom, false, 11.96f, true, ColorRgba(0xE8, 0xEE, 0xF7, 255), [
+        IconPrim.moveTo(15.38f, 29.78f),
+        IconPrim.cubicTo(18.62f, 20.82f, 21.86f, 15.61f, 25.10f, 15.61f),
+        IconPrim.cubicTo(32.21f, 15.61f, 38.38f, 39.90f, 44.55f, 64.00f),
+        IconPrim.cubicTo(50.72f, 88.10f, 56.89f, 112.39f, 64.00f, 112.39f),
+        IconPrim.cubicTo(71.11f, 112.39f, 77.28f, 88.10f, 83.45f, 64.00f),
+        IconPrim.cubicTo(89.62f, 39.90f, 95.79f, 15.61f, 102.90f, 15.61f),
+        IconPrim.cubicTo(106.14f, 15.61f, 109.38f, 20.82f, 112.62f, 29.78f),
     ]),
 ]);
 
