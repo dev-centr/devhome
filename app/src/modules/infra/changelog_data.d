@@ -21,10 +21,10 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
-        "0.9.8",
+        "0.9.9",
         "Switched DevHome navigation and breadcrumbs to DUI's hierarchical TreeNavigator (Up/parent traversal, sidebar switches without lateral history, repo drill-down with re-descent, unified docked Settings bar), wired UpdateStatusButton/UpdateNotificationBanner with periodic 30-min checks and cascade fallback reporting, and added singleton foreground raise with pulse glow.",
         "GitHub",
-        "https://github.com/dev-centr/devhome/releases/tag/v0.9.8",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.9",
         [
             ChangelogHighlight(
                 "layers",
