@@ -12,7 +12,7 @@
     ],
     "dependencies": {
         "app-essentials": "~>0.3.1",
-        "dui": "~>0.8.11",
+        "dui": "~>0.8.15",
         "devcentr-ui": {
             "repository": "git+https://github.com/dev-centr/devcentr-ui.git",
             "version": "327f8c7fa63f9920aa9c5a0c6d10d017974ce579"
@@ -21,7 +21,7 @@
             "repository": "git+https://github.com/dlang-supplemental/pluralize.git",
             "version": "a4bddd785b729a7bafa80d3bfce67faff087fdc8"
         },
-        "dew": "~>0.1.28",
+        "dew": "~>0.1.31",
         "uniconfig-core": {
             "repository": "git+https://github.com/dev-centr/uniconfig-core.git",
             "version": "3c3641c26f08372ad6602314bf6309a79696ef55"

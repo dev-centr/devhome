@@ -1,0 +1,14 @@
+= 2026-12-31
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: maintainers
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok
+:page-last-author: name=Ryan Johnson; harness=Grok
+
+== Depend on dui 0.8.15 and dew 0.1.31
+
+DevHome now asks DUB for `dui` `~>0.8.15` and `dew` `~>0.1.31`.
+
+Those library releases add the thin window-host split and keep Linux and macOS builds compiling.
