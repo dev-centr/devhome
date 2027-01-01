@@ -1,0 +1,24 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: maintainers
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok
+:page-last-author: name=Ryan Johnson; harness=Grok
+
+== Vibrato Start Menu icon without tile
+
+=== Why
+
+Vibrato was showing three icons at once: the decided #11 RGB Prism on the DevHome grid, the same prism on the website, and an older 1.25-period white V on the installed Start Menu shortcut. The live `vibrato.ico` also still carried the slate tile. Start Menu and title-bar chrome need the same #11 prism without that tile.
+
+=== What changed
+
+* Regenerated `app/assets/icons/vibrato.ico` and `vibrato.light.ico` from the tile-less #11 glyph.
+* Kept `vibrato-mark.svg` as the tiled mark for the DevHome grid and later uses.
+
+=== Verification
+
+* ICO frames at 16, 24, 32, 48, 64, 128, and 256 px show the RGB prism on a transparent background.
+* The DevHome Home tile still uses the tiled `appIconVibrato` glyph.

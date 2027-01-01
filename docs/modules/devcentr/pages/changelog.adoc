@@ -8,6 +8,11 @@
 * The standalone Feedback title-bar button is gone. Ctrl+Shift+B still opens Feedback and captures the window.
 * Detail: xref:changelog-details/2027-01-01 - help menu holds feedback.adoc[Help menu holds Feedback].
 
+=== Vibrato Start Menu icon without tile
+
+* Copied Vibrato's backgroundless #11 RGB Prism `vibrato.ico` so Start Menu and title-bar surfaces match the decided grid mark without the slate tile.
+* Detail: xref:changelog-details/2027-01-01 - vibrato start menu icon without tile.adoc[Vibrato Start Menu icon without tile].
+
 === Restore button clicks after mouse release
 
 * Left-click and middle-click now finish on mouse-up again. DevHome 0.9.10 treated its own `ReleaseCapture` as a stolen capture, cancelled the press, and dropped the click. Sidebar rows, Home tiles, and other buttons looked dead.
