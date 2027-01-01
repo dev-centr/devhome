@@ -2,6 +2,10 @@
 
 == 2027-01-01
 
+=== DevHome 0.9.10
+
+* Released `v0.9.10` with the autoscroll and caption-responsiveness fixes, docked Settings Ctrl+F, Keyward on Home, the Vibrato icon sync, and DUI 0.8.20 untinted borders.
+
 === Depend on DUI 0.8.20
 
 * Bumped the DUI pin to `0.8.20` so app borders stay untinted by default.

@@ -21,10 +21,39 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.10",
+        "The window stays movable during middle-click autoscroll, docked Settings finds again with Ctrl+F, Keyward appears on Home, and app borders stay untinted.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.10",
+        [
+            ChangelogHighlight(
+                "layers",
+                "Window stays movable during autoscroll",
+                "Middle-click autoscroll no longer rebuilds the homepage on every frame, and caption drag and clicks keep working while the page is painting."
+            ),
+            ChangelogHighlight(
+                "settings",
+                "Ctrl+F in docked Settings",
+                "When Settings is docked in the main window, Ctrl+F and Ctrl+Shift+F focus the live search fields instead of a hidden Settings tree."
+            ),
+            ChangelogHighlight(
+                "grid",
+                "Keyward on Home",
+                "Keyward now appears in the DevCentr suite launcher on Home so you can open the SSH agent and keys app from the same tile grid as the other suite apps."
+            ),
+            ChangelogHighlight(
+                "shield",
+                "App borders stay untinted",
+                "This build uses DUI 0.8.20 so window and control borders keep their own color instead of picking up the accent tint."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.9",
         "Switched DevHome navigation and breadcrumbs to DUI's hierarchical TreeNavigator (Up/parent traversal, sidebar switches without lateral history, repo drill-down with re-descent, unified docked Settings bar), wired UpdateStatusButton/UpdateNotificationBanner with periodic 30-min checks and cascade fallback reporting, and added singleton foreground raise with pulse glow.",
         "GitHub",
         "https://github.com/dev-centr/devhome/releases/tag/v0.9.9",
+
         [
             ChangelogHighlight(
                 "layers",
