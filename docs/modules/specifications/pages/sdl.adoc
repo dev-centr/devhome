@@ -3,41 +3,17 @@
 
 This is a Dev-Centr house default, adopted by this org's agent rules. It is not a rule for someone who uses the agent-rules repository as their own template.
 
-Author node documents in **KDL** when that default applies. Use **SDLang** (`.sdl`) when the reader cannot accept KDL. A date, a duration, or a binary value is a string; a type annotation such as `(date)` or `(base64)` can mark it. Use **JSON5** when the consumer is in the JSON family. This page is the SDLang reference for the reader fallback, and the decision against Extended SDL.
+Author node documents in **KDL** when that default applies. Use **SDLang** (`.sdl`) when the reader cannot accept KDL. A date, a duration, or a binary value is a string; a type annotation such as `(date)` or `(base64)` can mark it. Use **JSON5** when the consumer is in the JSON family. This page keeps the house decision against Extended SDL. The SDLang language reference lives on wiki:Reference:SDLang[SDLang]. KDL and CentrMark each have their own page: wiki:Reference:KDL[KDL], wiki:Reference:CentrMark[CentrMark].
 
 == What is SDL? (Disambiguation)
 
-**SDL** in this context means **SDLang** (Simple Declarative Language): a compact, human-readable data format for config files, property files, and serialization. It is **not** any of the following:
+**SDL** in this context means **SDLang** (Simple Declarative Language): a compact, human-readable data format for config files, property files, and serialization. It is **not** the SDL graphics library, SDL_Config, or GraphQL SDL.
 
-* **libSDL / SDL2 / SDL3** — Simple Directmedia Layer (graphics/gaming library from https://libsdl.org[libsdl.org]). Web search for "SDL" often returns these first.
-* **SDL_Config** (C++ .ini/.cfg libraries) — Different purpose; not the SDLang language.
-* **GraphQL SDL** — Schema Definition Language for GraphQL; not a general config format.
-
-When searching for the *config format*, use **"SDLang"** or **"SDLang config"** or **"sdlang.org"** to avoid the gaming/library results.
+When searching for the *config format*, use **"SDLang"** or **"SDLang config"** or **"sdlang.org"** to avoid the gaming/library results. The longer disambiguation and language notes live on wiki:Reference:SDLang[SDLang].
 
 == What SDLang still offers
 
-SDL was designed as a human-friendly alternative to XML and property files. Those traits are why it remains the fallback for readers that already speak it.
-
-* **Comments out of the box** — Line comments (`//`, `#`, `--`) and block comments (`/* */`) with no need for a separate "JSON with comments" dialect.
-* **Less syntactic noise** — No required commas between elements; no mandatory quotes for keys; structure is clear without repeating tag names.
-* **Native types** — Booleans (`true`/`false`, `on`/`off`), numbers (integer, float, decimal), dates/times, durations, and binary (base64) without encoding them as strings.
-* **Readable nesting** — Tags and braces read like a lightweight document; easier to scan than dense JSON.
-* **Trailing structure** — Optional semicolons; newline or `}` ends a tag, so fewer easy-to-miss punctuation errors.
-
-JSON5 improves on JSON (comments, trailing commas, unquoted keys) but still carries JSON’s brace-and-comma style. SDL avoids that style entirely and stays concise and type-aware.
-
-== Comparison
-
-| Feature | JSON | JSON5 | SDL (SDLang)
-| Comments | No | Yes (`//`, `/* */`) | Yes (`//`, `#`, `--`, `/* */`)
-| Trailing commas | No | Yes | N/A (not used)
-| Unquoted keys | No | Yes | Yes (tag names)
-| Native date/time | No | No | Yes
-| Native booleans | No (literals) | Same | Yes (`on`/`off` etc.)
-| Verbosity | High | Medium | Low
-| Learning curve | Low | Low | Low
-| Ecosystem/tooling | Very large | Moderate | Smaller (but solid for D, Java, .NET, Ruby, C, etc.)
+SDL was designed as a human-friendly alternative to XML and property files. Those traits are why it remains the fallback for readers that already speak it. Comments, native dates and binary values, and the JSON / JSON5 comparison are on the wiki page.
 
 *Recommendation:* Where this house default applies, prefer **`.kdl`** for a new node document whose reader accepts KDL. Keep **`.sdl`** for a reader that accepts only SDLang, including `dub.sdl`. Store a date, duration, or binary value as a string. Use **JSON5** when a tool or API requires the JSON family (`package.json`, VS Code `settings.json`, dprint/biome config).
 
@@ -45,7 +21,7 @@ Per-repository Devcentr settings live in **`.devcentr.sdl`** at the root of each
 
 == File Extensions and Conventions
 
-* Use **`.sdl`** for SDLang configuration and settings files.
+* Use **`.sdl`** for SDLang configuration and settings files. `.sdlang` also appears.
 * Files must be UTF-8. No `\uXXXX` escapes; use UTF-8 directly.
 * Indentation is by convention; the language does not require specific spaces/tabs.
 
@@ -58,13 +34,7 @@ The Dev Center app uses the **sdlang-d** library (SDLang-D) for parsing `.sdl` c
 
 == Official References and Specs
 
-Use these to learn the language and to avoid confusion with libSDL/gaming hits:
-
-* **Official site:** https://sdlang.org/[SDLang — Simple Declarative Language] — syntax overview, data types, comment styles, implementations list.
-* **Language guide (spec-style):** https://github.com/dlang-community/SDLang-D/wiki/Language-Guide[SDLang-D Wiki — Language Guide] — tags, literals, strings, comments, file encoding; the authoritative language description.
-* **Original reference (mirror):** http://semitwist.com/sdl-mirror/Language+Guide.html[SDL Language Guide mirror] — original SDL documentation.
-* **D implementation (used in Dev Center):** https://code.dlang.org/packages/sdlang-d[sdlang-d on DUB] — D library; HOWTO and API links in the package description.
-* **Source repos:** https://github.com/dlang-community/SDLang-D[SDLang-D (D)], https://github.com/ikayzo/SDL[SDL (Java)], https://github.com/ikayzo/SDL.rb[SDL.rb (Ruby)], https://github.com/ellipticbit/SDLangNET[SDLangNET (.NET)].
+Language reference: wiki:Reference:SDLang[SDLang]. Official home: https://sdlang.org/[sdlang.org]. Language guide: https://github.com/dlang-community/SDLang-D/wiki/Language-Guide[SDLang-D Wiki — Language Guide]. The wiki page lists the other implementations.
 
 [#decision-sdlang-vs-kdl-vs-extended-sdl]
 == Decision: SDLang vs KDL vs Extended SDL

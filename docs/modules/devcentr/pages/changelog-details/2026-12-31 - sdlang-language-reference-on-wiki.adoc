@@ -1,0 +1,19 @@
+= 2026-12-31
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: maintainers
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok Build; model=unknown
+:page-last-author: name=Ryan Johnson; harness=Grok Build; model=unknown
+
+== SDLang language reference lives on the wiki
+
+=== Why
+
+The SDLang page mixed a language tutorial with the house decision. Readers who needed the language had to hunt through the policy page. The language reference now lives on wiki:Reference:SDLang[SDLang].
+
+=== What changed
+
+* xref:specifications:sdl.adoc[SDLang when KDL cannot carry the document] keeps the house default and the decision table at `#decision-sdlang-vs-kdl-vs-extended-sdl`.
+* Language traits, disambiguation from the SDL graphics library, and official links now point at the wiki page.

@@ -2,6 +2,12 @@
 
 == 2026-12-31
 
+=== SDLang language reference lives on the wiki
+
+* The SDLang language page now lives on wiki:Reference:SDLang[SDLang].
+* xref:specifications:sdl.adoc[SDLang when KDL cannot carry the document] keeps the house default and the decision table.
+* Detail: xref:changelog-details/2026-12-31 - sdlang-language-reference-on-wiki.adoc[SDLang language reference lives on the wiki].
+
 === Keep the Win32 UI thread responsive during autoscroll
 
 * Stopped idle `onAnimTick` from calling `requestRebuild()` on every frame, which cancelled smooth scrolling and rebuilt the homepage tree while middle-click autoscroll was active.
