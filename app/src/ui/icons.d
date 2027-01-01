@@ -17,6 +17,7 @@ enum ChromeIcon
     moon,
     settings,
     feedback,
+    help,
     home,
     refresh,
     inspect,
@@ -115,6 +116,21 @@ static immutable IconGlyph iconVibratoMark = IconGlyph("vibrato-mark", 24f, [
     ]),
 ]);
 
+/// Circled question mark for the Help dropdown.
+static immutable IconGlyph iconHelp = IconGlyph("help", 24f, [
+    IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
+        IconPrim.circle(12f, 12f, 9f),
+        IconPrim.moveTo(9.15f, 9.35f),
+        IconPrim.cubicTo(9.15f, 7.35f, 10.55f, 6.25f, 12.05f, 6.25f),
+        IconPrim.cubicTo(13.75f, 6.25f, 15.15f, 7.45f, 15.15f, 9.25f),
+        IconPrim.cubicTo(15.15f, 11.05f, 12.35f, 11.45f, 12.15f, 13.55f),
+        IconPrim.line(12.15f, 13.55f, 12.15f, 14.55f),
+    ]),
+    IconLayer(IconColorSlot.fg, true, 0f, true, ColorRgba.init, [
+        IconPrim.circle(12.15f, 17.15f, 0.85f),
+    ]),
+]);
+
 /// Sidebar toggle glyph (simple panel rail icon).
 static immutable IconGlyph iconSidebarToggle = IconGlyph("sidebar-toggle", 24f, [
     IconLayer(IconColorSlot.fg, false, 1.75f, true, ColorRgba.init, [
@@ -135,6 +151,8 @@ const(IconGlyph)* chromeGlyphPtr(ChromeIcon icon) @trusted
         return lucideSettings();
     case ChromeIcon.feedback:
         return &iconFeedback;
+    case ChromeIcon.help:
+        return &iconHelp;
     case ChromeIcon.home:
         return &iconHome;
     case ChromeIcon.refresh:
@@ -261,6 +279,8 @@ unittest
     assert(uniConfigIconPtr() !is &iconVibratoMark);
     assert(settingsIconPtr() !is &iconVibratoMark);
     assert(devHomeBrandIconPtr() !is &iconVibratoMark);
+    assert(chromeGlyphPtr(ChromeIcon.help) is &iconHelp);
+    assert(iconHelp.layers.length >= 2);
     assert(devHomeBrandIconFor("current") is &appIconDevHome);
     assert(devHomeBrandIconFor("legacy") is &appIconDevHomeLegacy);
     assert(devHomeBrandIconFor("unknown") is &appIconDevHome);

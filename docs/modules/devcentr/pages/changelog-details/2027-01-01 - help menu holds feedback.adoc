@@ -1,0 +1,27 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: users
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok
+:page-last-author: name=Ryan Johnson; harness=Grok
+
+== Help menu holds Feedback
+
+=== Why
+
+Help used to be a plain button that opened the docs. Feedback sat beside it as a second title-bar button. Help is now a menu, and Feedback lives inside that menu.
+
+=== What changed
+
+* The title-bar Help control is a dropdown with a question-mark icon and a chevron.
+* The menu lists Documentation, What's new, About DevHome, and Feedback.
+* Feedback is no longer a separate title-bar button.
+* Ctrl+Shift+B opens Feedback and captures the current window, even when the menu is hard to click.
+
+=== Verification
+
+* Local debug build: Help opened the dropdown with those four actions.
+* Choosing Feedback opened Send Feedback and saved a window screenshot.
+* After closing that dialog, Ctrl+Shift+B opened Send Feedback again and saved a new screenshot.

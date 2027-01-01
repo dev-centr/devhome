@@ -2,6 +2,12 @@
 
 == 2027-01-01
 
+=== Help menu holds Feedback
+
+* Help is now a dropdown. It has a leading question-mark icon, Documentation, What's new, About DevHome, and Feedback.
+* The standalone Feedback title-bar button is gone. Ctrl+Shift+B still opens Feedback and captures the window.
+* Detail: xref:changelog-details/2027-01-01 - help menu holds feedback.adoc[Help menu holds Feedback].
+
 === Restore button clicks after mouse release
 
 * Left-click and middle-click now finish on mouse-up again. DevHome 0.9.10 treated its own `ReleaseCapture` as a stolen capture, cancelled the press, and dropped the click. Sidebar rows, Home tiles, and other buttons looked dead.

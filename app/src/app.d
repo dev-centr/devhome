@@ -217,6 +217,8 @@ class DevCenterApp
     bool installed;
     AppEssentials essentials;
     bool updateBannerDismissed;
+    float helpBtnX, helpBtnY, helpBtnW = 72f, helpBtnH = 28f;
+    ContextMenuItem[] helpMenuCache;
 
     // Browse projects
     RepoNode[] allRepos;
@@ -756,6 +758,54 @@ class DevCenterApp
     void openHelp()
     {
         openUrlInBrowser("https://docs.devcentr.org");
+    }
+
+    ContextMenuItem[] helpMenuItems() @trusted
+    {
+        return [
+            ContextMenuItem("Documentation", lucideBookOpen(), "", () @trusted { openHelp(); }),
+            ContextMenuItem("What's new", lucideSparkles(), "", () @trusted { presentWhatsNewWindow(); }),
+            ContextMenuItem("About DevHome", lucideInfo(), "", () @trusted { showAboutDialog(); }),
+            ContextMenuItem.divider(),
+            ContextMenuItem("Feedback", &iconFeedback, "Ctrl+Shift+B", () @trusted { reportIssue(); }),
+        ];
+    }
+
+    void wireHelpOverlay() @trusted
+    {
+        app.buildOverlay = (ref UiBuilder ui, float w, float h) @trusted {
+            if (app.overlays.activeId == "help-menu")
+            {
+                return buildContextMenu(helpMenuCache, () @trusted {
+                    app.overlays.close();
+                    uiRebuild();
+                });
+            }
+            return Container().width(0).height(0);
+        };
+    }
+
+    void openHelpMenu() @trusted
+    {
+        if (app.overlays.isOpen() && app.overlays.activeId == "help-menu")
+        {
+            app.overlays.close();
+            uiRebuild();
+            return;
+        }
+        helpMenuCache = helpMenuItems();
+        float menuW, menuH;
+        measureContextMenuSize(helpMenuCache, menuW, menuH);
+        float ax = helpBtnX, ay = helpBtnY, aw = helpBtnW, ah = helpBtnH;
+        if (aw < 8f || ah < 8f)
+        {
+            ax = uiViewportWidth() - 96f;
+            ay = 8f;
+            aw = 80f;
+            ah = 28f;
+        }
+        app.overlays.openMenuBelowAnchor("help-menu", ax, ay, aw, ah, menuW, menuH);
+        uiRebuild();
     }
 
     void openLogFolder()
@@ -2210,12 +2260,30 @@ class DevCenterApp
             if (!installed)
                 rightKids ~= StyledButton(vw < 820f ? "Install" : "Install DevHome", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
         }
-        if (vw >= 980f)
-            rightKids ~= Btn("Help", () @trusted { openHelp(); }, ButtonVariant.plain);
         if (vw >= 820f)
-            rightKids ~= IconLabelButton(&iconFeedback, "Feedback", () @trusted { reportIssue(); }, ButtonVariant.plain);
+        {
+            rightKids ~= DropdownButton(&iconHelp, "Help", () @trusted { openHelpMenu(); },
+                ButtonVariant.secondary,
+                (float x, float y, float w, float h) @safe {
+                    helpBtnX = x;
+                    helpBtnY = y;
+                    helpBtnW = w;
+                    helpBtnH = h;
+                })
+                .focusKey("top:help-menu");
+        }
         else
-            rightKids ~= themedIconButton(ChromeIcon.feedback, () @trusted { reportIssue(); });
+        {
+            rightKids ~= hintPostPaint(
+                themedIconButton(ChromeIcon.help, () @trusted { openHelpMenu(); }, ButtonVariant.secondary)
+                    .focusKey("top:help-menu"),
+                (ref DisplayList, const ref ThemeTokens, float x, float y, float w, float h) @safe {
+                    helpBtnX = x;
+                    helpBtnY = y;
+                    helpBtnW = w;
+                    helpBtnH = h;
+                });
+        }
 
         WindowChromeMode mode;
         WindowControlActions winActs;
@@ -3667,6 +3735,7 @@ private int runApp(string[] args)
         setGdiFontSmoothing(dc.app.dew.renderPolicy.fontSmoothing);
         dc.applyScrollbarStyle();
         dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+        dc.wireHelpOverlay();
         dc.initNavigation();
         dc.initThemeSync();
         auto initToks = dc.themeSync.resolveCurrentTokens(dc.isDark);
@@ -3729,6 +3798,12 @@ private int runApp(string[] args)
             if (ev.ctrl && ev.key == ",")
             {
                 dc.openSettingsWindow();
+                return true;
+            }
+            if (ev.phase == KeyPhase.Down && ev.ctrl && ev.shift
+                && (ev.key == "B" || ev.key == "b"))
+            {
+                dc.reportIssue();
                 return true;
             }
             return false;
@@ -3835,6 +3910,7 @@ private int dumpTreeCli(DevCenterApp dc)
     setUiHost(host);
     setTextMeasure(&defaultTextMeasure);
     dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.wireHelpOverlay();
     dc.initNavigation();
     dc.app.dew.resize(1280, 820);
     dc.app.rebuild();
@@ -3881,6 +3957,7 @@ private int dumpVisualShotsCli(DevCenterApp dc, string outDir) @trusted
 
     dc.app.dew.setUserZoom(1.0f);
     dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.wireHelpOverlay();
     dc.initNavigation();
 
     void snap(string name, size_t targetPage, bool dark, float scale, float logW = 1280f, float logH = 820f)
@@ -4037,6 +4114,7 @@ private int benchmarkCli(DevCenterApp dc) @trusted
     }
 
     dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.wireHelpOverlay();
     dc.initNavigation();
     dc.page = Page.home;
     dc.isDark = true;
@@ -4180,6 +4258,7 @@ private int selfTest(DevCenterApp dc)
     setUiHost(host);
     setTextMeasure(&defaultTextMeasure);
     dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.wireHelpOverlay();
     dc.initNavigation();
     dc.app.dew.resize(1280, 820);
 
@@ -4443,6 +4522,7 @@ private void runInteractionRegressionChecks() @trusted
     dc.app.dew.setUserZoom(1.0f);
     dc.testForceRimlessChrome = true;
     dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.wireHelpOverlay();
     dc.initNavigation();
     dc.app.dew.resize(1280, 620);
     dc.app.rebuild();
@@ -5036,6 +5116,7 @@ private void runProbeRegressionChecks() @trusted
     auto dc = new DevCenterApp();
     dc.testForceRimlessChrome = true;
     dc.app.init((ref UiBuilder ui) @trusted => dc.buildRoot(ui));
+    dc.wireHelpOverlay();
     dc.initNavigation();
     dc.app.dew.resize(1280, 720);
     dc.app.rebuild();
