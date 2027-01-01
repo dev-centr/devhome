@@ -5,6 +5,7 @@
 === Depend on dui 0.8.15 and dew 0.1.31
 
 * Bumped the DUB pins to `dui` `~>0.8.15` and `dew` `~>0.1.31`.
+* Pinned `devcentr-ui` to `0.4.3` and `configui-dui` to `0.5.1`.
 * Detail: xref:changelog-details/2026-12-31 - dui-dew-pin-bump.adoc[Depend on dui 0.8.15 and dew 0.1.31].
 
 === SDLang language reference lives on the wiki

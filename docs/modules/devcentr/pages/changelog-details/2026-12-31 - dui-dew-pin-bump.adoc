@@ -12,3 +12,5 @@
 DevHome now asks DUB for `dui` `~>0.8.15` and `dew` `~>0.1.31`.
 
 Those library releases add the thin window-host split and keep Linux and macOS builds compiling.
+
+DevHome also pins `devcentr-ui` `0.4.3` (`f3fb8027e1c88b4d8c3adb79d4633718be4478fa`) and `configui-dui` `0.5.1` (`bb71d1a85399c28e24a350b9b0e83e1b2e96b366`), the packages that now require those library versions.

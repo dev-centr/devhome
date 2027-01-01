@@ -15,7 +15,7 @@
         "dui": "~>0.8.15",
         "devcentr-ui": {
             "repository": "git+https://github.com/dev-centr/devcentr-ui.git",
-            "version": "327f8c7fa63f9920aa9c5a0c6d10d017974ce579"
+            "version": "f3fb8027e1c88b4d8c3adb79d4633718be4478fa"
         },
         "pluralize": {
             "repository": "git+https://github.com/dlang-supplemental/pluralize.git",
@@ -28,7 +28,7 @@
         },
         "configui-binders:configui-dui": {
             "repository": "git+https://github.com/dev-centr/configui-binders.git",
-            "version": "146fa52dc6383c4a50391e687c301088663e0091"
+            "version": "bb71d1a85399c28e24a350b9b0e83e1b2e96b366"
         },
         "script-runtime-d": {
             "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",
