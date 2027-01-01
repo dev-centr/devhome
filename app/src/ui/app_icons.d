@@ -531,25 +531,35 @@ static immutable IconGlyph appIconPlush = IconGlyph("plush-app", 128f, [
     ]),
 ]);
 
-/// DevCentr PkgPublish: slate/teal shipping parcel with upward publish arrow.
+/// DevCentr PkgPublish: teal isometric cube with a rising publish arrow, no tile.
 static immutable IconGlyph appIconPkgPublish = IconGlyph("pkgpublish-app", 128f, [
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0F, 0x17, 0x2A, 255), [
-        IconPrim.rect(0f, 0f, 128f, 128f, 28f),
-    ]),
-    IconLayer(IconColorSlot.custom, false, 2f, true, ColorRgba(0x1E, 0x29, 0x3B, 255), [
-        IconPrim.rect(1f, 1f, 126f, 126f, 27f),
-    ]),
-    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0D, 0x94, 0x88, 255), [
-        IconPrim.rect(26f, 52f, 76f, 50f, 10f),
-    ]),
     IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x2D, 0xD4, 0xBF, 255), [
-        IconPrim.rect(26f, 48f, 76f, 14f, 6f),
+        IconPrim.moveTo(64f, 34f),
+        IconPrim.lineTo(108f, 57f),
+        IconPrim.lineTo(64f, 80f),
+        IconPrim.lineTo(20f, 57f),
+        IconPrim.close(),
     ]),
-    IconLayer(IconColorSlot.custom, false, 9f, true, ColorRgba(0xF8, 0xFA, 0xFC, 255), [
-        IconPrim.line(64f, 86f, 64f, 26f),
-        IconPrim.moveTo(46f, 42f),
-        IconPrim.lineTo(64f, 24f),
-        IconPrim.lineTo(82f, 42f),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x0F, 0x76, 0x6E, 255), [
+        IconPrim.moveTo(20f, 57f),
+        IconPrim.lineTo(64f, 80f),
+        IconPrim.lineTo(64f, 118f),
+        IconPrim.lineTo(20f, 95f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, true, 0f, true, ColorRgba(0x14, 0xB8, 0xA6, 255), [
+        IconPrim.moveTo(108f, 57f),
+        IconPrim.lineTo(64f, 80f),
+        IconPrim.lineTo(64f, 118f),
+        IconPrim.lineTo(108f, 95f),
+        IconPrim.close(),
+    ]),
+    IconLayer(IconColorSlot.custom, false, 10f, true, ColorRgba(0xF0, 0xFD, 0xFB, 255), [
+        IconPrim.moveTo(44f, 32f),
+        IconPrim.lineTo(64f, 13f),
+        IconPrim.lineTo(84f, 32f),
+        IconPrim.moveTo(64f, 13f),
+        IconPrim.lineTo(64f, 60f),
     ]),
 ]);
 

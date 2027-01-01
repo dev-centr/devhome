@@ -2,6 +2,11 @@
 
 == 2027-01-01
 
+=== PkgPublish grid icon without tile
+
+* The Home grid PkgPublish tile now shows the teal isometric cube with a rising publish arrow and no dark background, matching the app icon.
+* Detail: xref:changelog-details/2027-01-01 - pkgpublish grid icon without tile.adoc[PkgPublish grid icon without tile].
+
 === Home cards keep untinted text
 
 * Home grid card titles and subtitles now use the regular label colors. They no longer pick up the teal accent tint.

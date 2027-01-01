@@ -1,0 +1,22 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: maintainers
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok
+:page-last-author: name=Ryan Johnson; harness=Grok
+
+== PkgPublish grid icon without tile
+
+=== Why
+
+The PkgPublish app used a tiled cube with a small lid arrow. DevHome used a flat parcel with a larger up arrow on a slate tile. Those two marks needed to become one cube-and-arrow icon. Start Menu, the DevHome grid, and the app icon itself should show that mark without the tile. The tiled mark stays available for later uses.
+
+=== What changed
+
+* `appIconPkgPublish` now draws the three-face teal cube and the rising arrow with no rounded tile.
+
+=== Verification
+
+* The Home grid PkgPublish tile shows the cube and rising arrow on the card background.
