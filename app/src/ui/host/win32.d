@@ -1868,6 +1868,15 @@ final class Win32Host : UiHost
         MSG msg;
         while (GetMessageW(&msg, null, 0, 0) > 0)
         {
+            // Collapse a burst of WM_MOUSEMOVE so middle-click autoscroll and
+            // hover never queue hundreds of layouts ahead of hit-testing,
+            // caption drag, or WM_PAINT.
+            if (msg.message == WM_MOUSEMOVE)
+            {
+                MSG next;
+                while (PeekMessageW(&next, msg.hwnd, WM_MOUSEMOVE, WM_MOUSEMOVE, PM_REMOVE))
+                    msg = next;
+            }
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -2974,7 +2983,11 @@ final class Win32Host : UiHost
                     }
                     if (moreApp || moreExtra || app.needsRebuild)
                     {
-                        RedrawWindow(hwnd, null, null, RDW_INVALIDATE_ | RDW_UPDATENOW_ | RDW_NOERASE_);
+                        // Queue WM_PAINT instead of painting inside the tick.
+                        // RDW_UPDATENOW kept the UI thread in layout/Vello while
+                        // caption hit-testing and queued clicks waited, which
+                        // made a rimless window feel immovable during autoscroll.
+                        invalidate();
                     }
                     else
                     {

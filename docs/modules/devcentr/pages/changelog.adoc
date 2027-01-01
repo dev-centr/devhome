@@ -1,5 +1,14 @@
 = Changelog
 
+== 2026-12-31
+
+=== Keep the Win32 UI thread responsive during autoscroll
+
+* Stopped idle `onAnimTick` from calling `requestRebuild()` on every frame, which cancelled smooth scrolling and rebuilt the homepage tree while middle-click autoscroll was active.
+* Acknowledge VBlank frame-pacer ticks on `scope(exit)`, pause the pacer during window move/resize, and keep blink-only carets off the 60 Hz pacer.
+* Coalesce queued `WM_MOUSEMOVE` events and queue `WM_PAINT` from frame ticks instead of painting synchronously with `RedrawWindow(RDW_UPDATENOW)`, so caption hit-testing and clicks can run while autoscroll is painting.
+* Detail: xref:changelog-details/2026-12-31 - autoscroll-ui-thread.adoc[Keep the Win32 UI thread responsive during autoscroll].
+
 == 2026-12-26
 
 === Launch What's new in its own window

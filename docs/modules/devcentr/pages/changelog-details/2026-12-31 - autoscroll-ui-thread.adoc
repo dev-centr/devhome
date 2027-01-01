@@ -1,0 +1,27 @@
+= 2026-12-31
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: maintainers
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Cursor
+:page-last-author: name=Ryan Johnson; harness=Cursor
+
+== Keep the Win32 UI thread responsive during autoscroll
+
+=== Why
+
+DevHome 0.9.9 could peg the UI thread after a middle-click on the homepage. The installed build called `requestRebuild()` from idle `onAnimTick` whenever the deep-link or launch overlay was inactive, so every autoscroll frame rebuilt the widget tree. Frame ticks also painted with `RedrawWindow(RDW_UPDATENOW)`, which kept the same thread inside layout and Vello while caption hit-testing waited. Because the window is rimless, move and close both depend on that thread, so the window felt frozen.
+
+=== What changed
+
+* `tickExtraAnimations()` rebuilds only when a deep-link pulse or launch overlay actually ends.
+* Frame-pacer ticks are acknowledged even if painting throws, the pacer pauses during `WM_ENTERSIZEMOVE`, and blink-only carets use a low-frequency timer.
+* The message loop keeps only the latest queued `WM_MOUSEMOVE`.
+* Animation ticks call `InvalidateRect` and let `WM_PAINT` run after pending input, instead of painting immediately inside the tick.
+
+=== Verification
+
+* Live 0.9.9 process: middle-click autoscroll drove the UI thread at about one full core; a stack sample landed in `RedrawWindow` while the frame-pacer thread waited in `DwmFlush`.
+* Local `--test-interactions` covers homepage middle-click autoscroll and idle `tickExtraAnimations`.
+* Local `--bench` GPU scroll frames stay around 2 ms when the tree is not rebuilt every tick.
