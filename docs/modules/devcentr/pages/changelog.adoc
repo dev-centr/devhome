@@ -2,6 +2,11 @@
 
 == 2027-01-01
 
+=== Install in the sidebar chin and themed dialogs
+
+* When DevHome is not installed, Install DevHome sits above Settings in the left-panel chin, with a download icon. If the bundled installer will launch, the row also shows an external-process mark. Confirmation and message prompts now use themed DUI windows.
+* Detail: xref:changelog-details/2027-01-01 - install in the sidebar chin and themed dialogs.adoc[Install in the sidebar chin and themed dialogs].
+
 === Native window caption
 
 * DevHome uses the native Windows caption again. Minimize, maximize, and close are the system buttons, so hovering maximize can open Snap Layouts. The caption and border follow the app theme. The in-app header still holds Install and Help.

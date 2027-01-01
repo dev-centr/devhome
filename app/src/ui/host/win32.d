@@ -1598,9 +1598,11 @@ final class Win32Host : UiHost
     /// Called after this window has been destroyed.
     void delegate() @trusted onClosed;
 
-    /// >0 while a click/key handler runs (it may open a nested MessageBox loop);
+    /// >0 while a click/key handler runs (it may open a nested dialog loop);
     /// paints then reuse the last frame instead of rebuilding the tree under it.
     private int dispatchDepth;
+    /// True while a blocking DUI confirm/message window is open so the parent can paint the dim overlay.
+    private bool nestedDuiDialog;
     private Mutex qLock;
     private void delegate()[] queue;
     private ulong lastFrameTick;
@@ -1885,13 +1887,53 @@ final class Win32Host : UiHost
 
     void message(string title, string body) @trusted
     {
-        MessageBoxW(hwnd, body.toUTF16z, title.toUTF16z, MB_OK | MB_ICONINFORMATION);
+        import dui.window.confirm_window : confirmDialogWasShown, showMessageWindow;
+
+        HWND parent = GetActiveWindow();
+        if (parent is null)
+            parent = hwnd;
+        nestedDuiDialog = true;
+        scope (exit)
+            nestedDuiDialog = false;
+        try
+        {
+            showMessageWindow(cast(void*) parent, title, body);
+            if (confirmDialogWasShown())
+            {
+                invalidate();
+                return;
+            }
+        }
+        catch (Exception)
+        {
+        }
+        MessageBoxW(parent, body.toUTF16z, title.toUTF16z, MB_OK | MB_ICONINFORMATION);
         invalidate();
     }
 
     bool confirm(string title, string body) @trusted
     {
-        const r = MessageBoxW(hwnd, body.toUTF16z, title.toUTF16z, MB_YESNO | MB_ICONQUESTION);
+        import dui.window.confirm_window : confirmDialogWasShown, showConfirmWindow;
+
+        HWND parent = GetActiveWindow();
+        if (parent is null)
+            parent = hwnd;
+        nestedDuiDialog = true;
+        scope (exit)
+            nestedDuiDialog = false;
+        try
+        {
+            const accepted = showConfirmWindow(cast(void*) parent, title, body);
+            if (confirmDialogWasShown())
+            {
+                invalidate();
+                return accepted;
+            }
+        }
+        catch (Exception)
+        {
+        }
+        const r = MessageBoxW(parent, body.toUTF16z, title.toUTF16z, MB_YESNO | MB_ICONQUESTION);
         invalidate();
         return r == IDYES;
     }
@@ -2307,7 +2349,7 @@ final class Win32Host : UiHost
         auto dc = BeginPaint(hwnd, &ps);
         scope (exit)
             EndPaint(hwnd, &ps);
-        if (dispatchDepth > 0)
+        if (dispatchDepth > 0 && !nestedDuiDialog)
         {
             if (!usingGpuBackend && backend !is null && backend.bits !is null)
                 BitBlt(dc, 0, 0, cast(int) backend.width, cast(int) backend.height, backend.memDc, 0, 0, SRCCOPY);

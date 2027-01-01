@@ -53,7 +53,7 @@ import modules.infra.self_update;
 import modules.infra.os_open : launchDetached;
 import modules.infra.projects_launch : launchProjectsApp;
 import modules.infra.suite_launch;
-import dui.icons_lucide : lucideSettings;
+import dui.icons_lucide : lucideDownload, lucideSettings;
 import modules.infra.console_attach : attachParentConsoleIfAny;
 import modules.infra.ui_probe : VibratoProbeBridge, VibratoProbeHost, uiRemoteControlEnabled, uiTestProbeEnabled;
 import modules.toolchain_advisor.ui : ToolchainAdvisorPanel;
@@ -2238,11 +2238,6 @@ class DevCenterApp
         );
         if (updBtn.id.valid)
             rightKids ~= updBtn;
-        version (Windows)
-        {
-            if (!installed)
-                rightKids ~= StyledButton(vw < 820f ? "Install" : "Install DevHome", ButtonVariant.accent, () @trusted { installSelfInteractive(); });
-        }
         if (vw >= 820f)
         {
             rightKids ~= DropdownButton(&iconHelp, "Help", () @trusted { openHelpMenu(); },
@@ -2327,14 +2322,27 @@ class DevCenterApp
 
     private Widget buildSidebarRail() @trusted
     {
+        Widget[] railKids = [
+            HStack(sidebarToggleButton())
+                .width(Length.percent(100))
+                .justifyContent(JustifyContent.Center)
+                .alignItems(AlignItems.Center),
+            Spacer()
+        ];
+        version (Windows)
+        {
+            if (!installed)
+            {
+                railKids ~= HStack(
+                    VectorIconButton(lucideDownload(), () @trusted { installSelfInteractive(); },
+                        ButtonVariant.plain, false, 28, 16, SurfaceRole.listRow, "Install DevHome")
+                        .focusKey("nav:install")
+                        .anchorId("nav:install")
+                ).width(Length.percent(100)).justifyContent(JustifyContent.Center).alignItems(AlignItems.Center);
+            }
+        }
         return hintSurface(
-            VStack(
-                HStack(sidebarToggleButton())
-                    .width(Length.percent(100))
-                    .justifyContent(JustifyContent.Center)
-                    .alignItems(AlignItems.Center),
-                Spacer()
-            ).spacing(4)
+            VStack(railKids).spacing(4)
                 .paddingXY(0, 8)
                 .width(sidebarRailWidthPx)
                 .height(Length.percent(100))
@@ -2369,11 +2377,21 @@ class DevCenterApp
             .width(Length.percent(100))
             .alignItems(AlignItems.Stretch);
         auto navScroll = ScrollArea_("sidebar", navList, false).anchorId("sidebar:scroll");
-        auto pinnedFooter = VStack(
-            Separator(),
-            sidebarNavRowWithIcon(settingsIconPtr(), "Settings", settingsDocked,
-                () @trusted { openSettingsWindow(); }, "nav:settings", false)
-        ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
+        Widget[] footerKids;
+        footerKids ~= Separator();
+        version (Windows)
+        {
+            if (!installed)
+            {
+                footerKids ~= sidebarNavRowWithIcon(lucideDownload(), "Install DevHome", false,
+                    () @trusted { installSelfInteractive(); }, "nav:install",
+                    findBundledInstaller().length > 0);
+            }
+        }
+        footerKids ~= sidebarNavRowWithIcon(settingsIconPtr(), "Settings", settingsDocked,
+            () @trusted { openSettingsWindow(); }, "nav:settings", false);
+        auto pinnedFooter = VStack(footerKids)
+            .spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
 
         auto hideRow = HStack(Spacer(), sidebarToggleButton())
             .paddingXY(10, 0)
@@ -4845,6 +4863,21 @@ private void runInteractionRegressionChecks() @trusted
         assert(brandId.valid, "Missing title:brand");
         assert(!findNodeByKeyOrAnchor("top:sidebar-toggle").valid,
             "Left-panel hider must not live in the title bar");
+        version (Windows)
+        {
+            const installId = findNodeByKeyOrAnchor("nav:install");
+            if (!dc.installed)
+            {
+                assert(installId.valid, "Missing nav:install when DevHome is not installed");
+                const installNode = dc.app.dew.ui.store[installId];
+                const settingsAfter = dc.app.dew.ui.store[settingsId];
+                assert(installNode.y + installNode.h <= settingsAfter.y + 0.5f,
+                    format("Install must sit above Settings in the chin (install y=%.1f settings y=%.1f)",
+                        installNode.y, settingsAfter.y));
+            }
+            else
+                assert(!installId.valid, "Installed DevHome must hide nav:install");
+        }
 
         const footer = dc.app.dew.ui.store[footerId];
         const codeRootNode = dc.app.dew.ui.store[codeRootId];
@@ -4889,6 +4922,12 @@ private void runInteractionRegressionChecks() @trusted
         const collapsedToggle = dc.app.dew.ui.store[collapsedToggleId];
         assert(collapsedToggle.y >= topBarHeightPx,
             format("Collapsed hider must stay out of the title bar (y=%.1f)", collapsedToggle.y));
+        version (Windows)
+        {
+            if (!dc.installed)
+                assert(findNodeByKeyOrAnchor("nav:install").valid,
+                    "Collapsed rail must keep Install reachable");
+        }
         dc.sidebarCollapsed = false;
         layoutAt(w, h);
     }

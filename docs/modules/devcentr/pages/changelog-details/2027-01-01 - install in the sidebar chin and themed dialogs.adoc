@@ -1,0 +1,23 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: users
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok
+:page-last-author: name=Ryan Johnson; harness=Grok
+
+== Install in the sidebar chin and themed dialogs
+
+=== Why
+
+Install DevHome lived in the header as a text-only accent button. The left-panel chin already holds Settings, so install belongs with that persistent footer. The confirmation that follows used the native Windows message box, which does not follow the app theme or DUI button chrome.
+
+=== What changed
+
+* Install DevHome moved from the in-app header to the left-panel chin, above Settings.
+* The row shows a download icon in front of the label.
+* When a bundled installer is present, the row also shows an external-process mark, because the click launches that installer.
+* A collapsed sidebar keeps a download icon at the bottom of the rail so Install stays reachable.
+* Yes/No and OK prompts, including the Install DevHome confirmation, open as themed DUI windows. File and folder pickers stay on the OS dialog.
+* DevHome 0.9.11 pins DUI 0.8.35 and dew 0.1.34 for the confirmation window and the download glyph.

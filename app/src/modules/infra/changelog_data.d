@@ -21,6 +21,24 @@ struct ChangelogRelease
 
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
+        "0.9.11",
+        "Install DevHome now lives in the left-panel chin, and confirmation dialogs follow the app theme.",
+        "GitHub",
+        "https://github.com/dev-centr/devhome/releases/tag/v0.9.11",
+        [
+            ChangelogHighlight(
+                "download",
+                "Install sits above Settings",
+                "When DevHome is not installed, Install DevHome appears above Settings in the left panel. The row shows a download icon, and an external-process mark when it will launch the bundled installer."
+            ),
+            ChangelogHighlight(
+                "layers",
+                "Themed confirmation dialogs",
+                "Yes/No and OK prompts now open as DUI windows that follow the app theme, instead of the native Windows message box."
+            ),
+        ]
+    ),
+    ChangelogRelease(
         "0.9.10",
         "DevHome uses the native Windows caption again. Hovering maximize can open Snap Layouts, and the caption follows the app theme.",
         "GitHub",

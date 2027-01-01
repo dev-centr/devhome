@@ -6,9 +6,9 @@ import dui;
 /// Host-provided services. The Win32 host and the headless test host implement this.
 interface UiHost
 {
-    /// Blocking native message box (owner = main window).
+    /// Blocking themed message window (owner = main window).
     void message(string title, string body) @trusted;
-    /// Blocking yes/no question.
+    /// Blocking yes/no confirmation window.
     bool confirm(string title, string body) @trusted;
     /// Mark the root dirty and repaint on the next frame.
     void requestRebuild() @trusted nothrow;
