@@ -48,6 +48,7 @@ KitState* setActiveKitState(KitState* ks) @trusted nothrow
 /// Shared layout metrics (logical px). Keep chrome and wrap math in one place.
 enum float pagePaddingPx = 24f;
 enum float sidebarWidthPx = 228f;
+enum float sidebarRailWidthPx = 48f;
 enum float chromeHorizontalInsetPx = 56f;
 enum float modalHorizontalInsetPx = 48f;
 enum float masterDetailBreakpointPx = 900f;

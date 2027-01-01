@@ -2,6 +2,11 @@
 
 == 2027-01-01
 
+=== Sidebar hider leaves the title bar
+
+* The left-panel hide and show control now lives in the sidebar. The title bar starts with the app icon. A collapsed sidebar keeps a narrow rail so the panel can be shown again.
+* Detail: xref:changelog-details/2027-01-01 - sidebar hider leaves the title bar.adoc[Sidebar hider leaves the title bar].
+
 === PkgPublish grid icon without tile
 
 * The Home grid PkgPublish tile now shows the teal isometric cube with a rising publish arrow and no dark background, matching the app icon.

@@ -2017,7 +2017,7 @@ class DevCenterApp
             beginKitBuild(app.theme.current, vw - modalHorizontalInsetPx);
             return VStack(Label("Closing…")).padding(pagePaddingPx).width(Length.percent(100)).height(Length.percent(100));
         }
-        const effectiveSidebarW = sidebarCollapsed ? 0f : sidebarWidthPx;
+        const effectiveSidebarW = currentSidebarWidth();
         // gContentWidth is the inner scroll column after chrome, sidebar, and page padding.
         beginKitBuild(app.theme.current, vw - effectiveSidebarW - chromeHorizontalInsetPx - 2f * pagePaddingPx);
 
@@ -2047,7 +2047,7 @@ class DevCenterApp
         }
         import std.algorithm : max;
         Widget[] topBanners;
-        const float contentPaneW = vw - (sidebarCollapsed ? 0f : effectiveSidebarW) - (sidebarCollapsed ? 0f : 1f);
+        const float contentPaneW = vw - effectiveSidebarW - 1f;
         const float bannerCardW = max(160f, contentPaneW - 2f * pagePaddingPx);
         const float bannerInnerW = max(120f, bannerCardW - 28f); // 14px left + 14px right
         float calcBannerActsW(const(char)[][] labels) @trusted
@@ -2190,24 +2190,12 @@ class DevCenterApp
             .height(Length.percent(100))
             .clipContent(true)
             .alignItems(AlignItems.Stretch);
-        Widget body;
-        if (sidebarCollapsed)
-        {
-            body = HStack(content)
-                .flexGrow(1)
-                .clipContent(true)
-                .alignItems(AlignItems.Stretch)
-                .width(Length.percent(100));
-        }
-        else
-        {
-            auto sidebar = buildSidebar(effectiveSidebarW);
-            body = HStack(sidebar, Separator(true), content)
-                .flexGrow(1)
-                .clipContent(true)
-                .alignItems(AlignItems.Stretch)
-                .width(Length.percent(100));
-        }
+        auto sidebar = sidebarCollapsed ? buildSidebarRail() : buildSidebar(effectiveSidebarW);
+        auto body = HStack(sidebar, Separator(true), content)
+            .flexGrow(1)
+            .clipContent(true)
+            .alignItems(AlignItems.Stretch)
+            .width(Length.percent(100));
 
         return VStack(buildTopBar(), Separator(), body, Separator(), buildStatusBar())
             .width(Length.percent(100)).height(Length.percent(100)).alignItems(AlignItems.Stretch);
@@ -2233,12 +2221,7 @@ class DevCenterApp
     {
         const vw = uiViewportWidth();
         Widget[] leftKids = [
-            VectorIconButton(&iconSidebarToggle, () @trusted {
-                sidebarCollapsed = !sidebarCollapsed;
-                uiRebuild();
-            }, sidebarCollapsed ? ButtonVariant.bordered : ButtonVariant.plain, false, 28, 16)
-                .focusKey("top:sidebar-toggle"),
-            VectorIcon(devHomeBrandIconFor(uiSettings.appIconId), 20),
+            VectorIcon(devHomeBrandIconFor(uiSettings.appIconId), 20).anchorId("title:brand"),
             Label("DevHome", LabelStyle.title3),
         ];
         Widget[] rightKids;
@@ -2327,6 +2310,40 @@ class DevCenterApp
         return () @trusted { showPage(idx); };
     }
 
+    private float currentSidebarWidth() const @safe @nogc nothrow
+    {
+        return sidebarCollapsed ? sidebarRailWidthPx : sidebarWidthPx;
+    }
+
+    private Widget sidebarToggleButton() @trusted
+    {
+        return VectorIconButton(&iconSidebarToggle, () @trusted {
+            sidebarCollapsed = !sidebarCollapsed;
+            uiRebuild();
+        }, ButtonVariant.plain, false, 28, 16)
+            .focusKey("sidebar:toggle")
+            .anchorId("sidebar:toggle");
+    }
+
+    private Widget buildSidebarRail() @trusted
+    {
+        return hintSurface(
+            VStack(
+                HStack(sidebarToggleButton())
+                    .width(Length.percent(100))
+                    .justifyContent(JustifyContent.Center)
+                    .alignItems(AlignItems.Center),
+                Spacer()
+            ).spacing(4)
+                .paddingXY(0, 8)
+                .width(sidebarRailWidthPx)
+                .height(Length.percent(100))
+                .clipContent(true)
+                .alignItems(AlignItems.Stretch),
+            SurfaceRole.sidebar
+        );
+    }
+
     private Widget buildSidebar(float w)
     {
         Widget[] navItems;
@@ -2358,8 +2375,13 @@ class DevCenterApp
                 () @trusted { openSettingsWindow(); }, "nav:settings", false)
         ).spacing(4).paddingXY(10, 0).width(Length.percent(100)).alignItems(AlignItems.Stretch);
 
+        auto hideRow = HStack(Spacer(), sidebarToggleButton())
+            .paddingXY(10, 0)
+            .width(Length.percent(100))
+            .alignItems(AlignItems.Center);
+
         return hintSurface(
-            VStack(navScroll, pinnedFooter)
+            VStack(hideRow, navScroll, pinnedFooter)
                 .spacing(4)
                 .paddingXY(0, 8)
                 .width(w)
@@ -2763,7 +2785,7 @@ class DevCenterApp
         {
             return (a >= bp) != (b >= bp);
         }
-        const float sbW = sidebarCollapsed ? 0f : sidebarWidthPx;
+        const float sbW = currentSidebarWidth();
         const float prevContent = prevW - sbW - chromeHorizontalInsetPx - 2f * pagePaddingPx;
         const float newContent = newW - sbW - chromeHorizontalInsetPx - 2f * pagePaddingPx;
         foreach (bp; [580f, 820f, 1040f])
@@ -4811,14 +4833,18 @@ private void runInteractionRegressionChecks() @trusted
         const sbId = findNodeByKeyOrAnchor("sidebar:scroll");
         const uniConfigId = findNodeByKeyOrAnchor("nav:uniconfig");
         const settingsId = findNodeByKeyOrAnchor("nav:settings");
-        const toggleId = findNodeByKeyOrAnchor("top:sidebar-toggle");
+        const toggleId = findNodeByKeyOrAnchor("sidebar:toggle");
+        const brandId = findNodeByKeyOrAnchor("title:brand");
         assert(footerId.valid, "Missing status:footer");
         assert(codeRootId.valid, "Missing status:code_root");
         assert(updId.valid, "Missing status:updates");
         assert(sbId.valid, "Missing sidebar:scroll");
         assert(!uniConfigId.valid, "UniConfig must NOT appear in main sidebar (belongs inside Settings)");
         assert(settingsId.valid, "Missing nav:settings");
-        assert(toggleId.valid, "Missing top:sidebar-toggle");
+        assert(toggleId.valid, "Missing sidebar:toggle");
+        assert(brandId.valid, "Missing title:brand");
+        assert(!findNodeByKeyOrAnchor("top:sidebar-toggle").valid,
+            "Left-panel hider must not live in the title bar");
 
         const footer = dc.app.dew.ui.store[footerId];
         const codeRootNode = dc.app.dew.ui.store[codeRootId];
@@ -4831,6 +4857,14 @@ private void runInteractionRegressionChecks() @trusted
             format("status:updates overflows footer at %.0fx%.0f: %.1f > %.1f", w, h, upd.x + upd.w, footer.x + footer.w));
         assert(settingsNode.y >= topBarHeightPx && settingsNode.y + settingsNode.h <= footer.y + 0.5f,
             format("nav:settings off screen at %.0fx%.0f: y=%.1f..%.1f footer.y=%.1f", w, h, settingsNode.y, settingsNode.y + settingsNode.h, footer.y));
+        const toggleNode = dc.app.dew.ui.store[toggleId];
+        const brandNode = dc.app.dew.ui.store[brandId];
+        assert(toggleNode.y >= topBarHeightPx,
+            format("sidebar:toggle must sit in the left panel, not the title bar (y=%.1f)", toggleNode.y));
+        assert(brandNode.x <= toggleNode.x + 0.5f || brandNode.y + 0.5f < toggleNode.y,
+            "Title-bar brand icon must lead the title bar; the hider stays in the left panel");
+        assert(brandNode.y + brandNode.h <= topBarHeightPx + 0.5f,
+            format("title:brand left the title bar at %.0fx%.0f: y=%.1f h=%.1f", w, h, brandNode.y, brandNode.h));
 
         // Clipped hit-testing: Settings and Code root are clickable.
         const sx = settingsNode.x + settingsNode.w * 0.5f;
@@ -4850,6 +4884,11 @@ private void runInteractionRegressionChecks() @trusted
         layoutAt(w, h);
         auto collapsedIss = auditLayout(dc.app.dew.ui.store, dc.app.dew.root, dc.app.dew.list);
         assert(collapsedIss.length == 0, format("Collapsed sidebar produced %s layout issue(s) at %.0fx%.0f", collapsedIss.length, w, h));
+        const collapsedToggleId = findNodeByKeyOrAnchor("sidebar:toggle");
+        assert(collapsedToggleId.valid, "Collapsed rail must keep the left-panel hider");
+        const collapsedToggle = dc.app.dew.ui.store[collapsedToggleId];
+        assert(collapsedToggle.y >= topBarHeightPx,
+            format("Collapsed hider must stay out of the title bar (y=%.1f)", collapsedToggle.y));
         dc.sidebarCollapsed = false;
         layoutAt(w, h);
     }

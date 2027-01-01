@@ -1,0 +1,20 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: users
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok
+:page-last-author: name=Ryan Johnson; harness=Grok
+
+== Sidebar hider leaves the title bar
+
+=== Why
+
+The control that hides the left panel sat in the title bar, to the left of the DevHome icon. That slot is for the app identity. The hider belongs with the panel it controls.
+
+=== What changed
+
+* The title bar starts with the DevHome icon and name.
+* The hide control sits at the top of the left panel.
+* Hiding the panel leaves a narrow rail with the show control, so the panel can be restored without putting that button back in the title bar.
