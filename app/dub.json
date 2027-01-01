@@ -12,7 +12,7 @@
     ],
     "dependencies": {
         "app-essentials": "~>0.3.1",
-        "dui": "~>0.8.15",
+        "dui": "~>0.8.20",
         "devcentr-ui": {
             "repository": "git+https://github.com/dev-centr/devcentr-ui.git",
             "version": "f3fb8027e1c88b4d8c3adb79d4633718be4478fa"
