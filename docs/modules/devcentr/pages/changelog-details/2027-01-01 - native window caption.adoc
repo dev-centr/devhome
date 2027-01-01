@@ -1,0 +1,21 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: users
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok
+:page-last-author: name=Ryan Johnson; harness=Grok
+
+== Native window caption
+
+=== Why
+
+The custom caption buttons looked like window controls, but hovering maximize did not open the Windows Snap Layouts flyout. The native caption owns that hover. Keeping the native frame and coloring it to match the app theme preserves Snap Layouts without a second set of caption buttons.
+
+=== What changed
+
+* DevHome, Settings, and Font Browser open with the native Windows caption.
+* The caption, border, and title text follow the active light or dark theme.
+* Install and Help stay in the in-app header under the caption.
+* Hovering maximize can show the Windows Snap Layouts flyout.

@@ -664,10 +664,10 @@ Widget Actions(Act[] acts...) @trusted
     return ButtonWrap(bs, ls, 0f);
 }
 
-/// DevHome top title bar retaining the existing look while aligning native-metric
-/// `WindowCaptionButtons` (`46 x barHeight`) flush to the right edge for seamless
-/// extended native Windows title bars (Win11 Snap Layouts, native drag/resize,
-/// and default arrow hover cursor).
+/// DevHome in-app header. Native chrome leaves minimize, maximize, and close to
+/// the Windows caption so the maximize button can open Snap Layouts. Rimless
+/// chrome still draws `WindowCaptionButtons` for hosts that extend the client
+/// into the caption.
 Widget buildDevHomeTitleBar(WindowChromeMode chromeMode, Widget[] leftKids, Widget[] rightKids,
     WindowControlActions winActs = WindowControlActions.init,
     float barHeight = topBarHeightPx) @trusted
@@ -804,6 +804,42 @@ unittest
                 checked++;
             }
             assert(checked == 2);
+        }
+    }
+}
+
+unittest
+{
+    DuiApp app;
+    app.init((ref UiBuilder ui) @trusted {
+        WindowControlActions wa;
+        wa.onMinimize = () @safe {};
+        wa.onMaximizeRestore = () @safe {};
+        wa.onClose = () @safe {};
+        return buildDevHomeTitleBar(
+            WindowChromeMode.native_,
+            [Label("DevHome", LabelStyle.title3)],
+            [StyledButton("Help", ButtonVariant.plain, () @safe {})],
+            wa,
+            topBarHeightPx
+        );
+    }, new SoftwareBackend(900, 80));
+    app.dew.resize(900, 80);
+    app.frame();
+
+    const bar = app.dew.ui.store[app.dew.root];
+    for (NodeId c = bar.firstChild; c.valid; c = app.dew.ui.store[c].nextSibling)
+    {
+        const role = app.dew.ui.store[c].hitRole;
+        assert(role != HitTestRole.minimizeButton);
+        assert(role != HitTestRole.maximizeButton);
+        assert(role != HitTestRole.closeButton);
+        for (NodeId b = app.dew.ui.store[c].firstChild; b.valid; b = app.dew.ui.store[b].nextSibling)
+        {
+            const childRole = app.dew.ui.store[b].hitRole;
+            assert(childRole != HitTestRole.minimizeButton);
+            assert(childRole != HitTestRole.maximizeButton);
+            assert(childRole != HitTestRole.closeButton);
         }
     }
 }

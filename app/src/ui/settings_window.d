@@ -655,7 +655,7 @@ final class SettingsWindowController
         };
         // Fast GDI backend (allowGpu = false) avoids cold Vello/wgpu spin-up so Settings opens in <10ms.
         _cachedOwnerHwnd = ownerHwnd;
-        if (host.create("DevHome — Settings", 1040, 720, WindowChromeMode.rimless,
+        if (host.create("DevHome — Settings", 1040, 720, WindowChromeMode.native_,
                 "DevCentrVibratoSettingsWindow", cast(HWND) ownerHwnd, false))
         {
             if (bindings.getAppIconIcoPath !is null)

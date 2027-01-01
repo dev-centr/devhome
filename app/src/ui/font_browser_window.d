@@ -162,7 +162,7 @@ class FontBrowserWindowController
                 }
                 return false;
             };
-            if (host.create("DevHome — Font Browser", 1040, 760, WindowChromeMode.rimless,
+            if (host.create("DevHome — Font Browser", 1040, 760, WindowChromeMode.native_,
                     "DevCentrVibratoFontBrowserWindow", cast(HWND) ownerHwnd, true))
             {
                 if (bindings.getIsDark !is null)

@@ -3843,7 +3843,7 @@ private int runApp(string[] args)
                 dc.fontBrowserWin.close();
         };
         const title = specialized ? specializedModeTitle(la) : "DevHome";
-        if (!dc.host.create(title, specialized ? 760 : 1280, specialized ? 620 : 820, WindowChromeMode.rimless))
+        if (!dc.host.create(title, specialized ? 760 : 1280, specialized ? 620 : 820, WindowChromeMode.native_))
         {
             reportFatal("DevHome could not create its window", "See the log for the Win32 error.");
             return 1;
@@ -4204,7 +4204,7 @@ private int benchmarkCli(DevCenterApp dc) @trusted
     {
         auto winHost = new Win32Host(&dc.app);
         setUiHost(winHost);
-        if (winHost.create("DevHome Bench", 1280, 820, WindowChromeMode.rimless))
+        if (winHost.create("DevHome Bench", 1280, 820, WindowChromeMode.native_))
         {
             dc.app.scrollbars.smoothWheelEnabled = false;
             dc.app.dew.resize(1280, 820);

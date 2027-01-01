@@ -1558,7 +1558,7 @@ final class Win32Host : UiHost
     VelloRenderBackend velloBackend;
     RenderBackend activeBackend;
     bool usingGpuBackend;
-    WindowChromeMode chromeMode = WindowChromeMode.rimless;
+    WindowChromeMode chromeMode = WindowChromeMode.native_;
     float titleBarHeightPx = topBarHeightPx;
     KitState kitState;
 
@@ -1627,7 +1627,7 @@ final class Win32Host : UiHost
 
     /// Create a native window. Returns false on failure (logged).
     bool create(string title, int logicalW, int logicalH,
-        WindowChromeMode mode = WindowChromeMode.rimless,
+        WindowChromeMode mode = WindowChromeMode.native_,
         string className = "DevCentrDevHomeMainWindow",
         HWND ownerHwnd = null,
         bool allowGpu = true) @trusted
@@ -1708,11 +1708,9 @@ final class Win32Host : UiHost
             SendMessageW(hwnd, WM_SETICON_, ICON_SMALL_, cast(LPARAM) appIcon);
         }
         if (useSeamlessTitleBar())
-        {
             applyExtendedTitleBarFrame(cast(void*) hwnd);
-            if (app !is null)
-                syncNativeWindowFrame(cast(void*) hwnd, app.theme);
-        }
+        if (app !is null)
+            syncNativeWindowFrame(cast(void*) hwnd, app.theme);
         scale = dpiScaleFor(hwnd);
         syncMonitorResolution();
         gMeasureScale = effectiveScale();

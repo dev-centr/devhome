@@ -22,10 +22,17 @@ struct ChangelogRelease
 static immutable ChangelogRelease[] devHomeChangelogReleases = [
     ChangelogRelease(
         "0.9.10",
-        "The window stays movable during middle-click autoscroll, docked Settings finds again with Ctrl+F, Keyward appears on Home, and app borders stay untinted.",
+        "DevHome uses the native Windows caption again. Hovering maximize can open Snap Layouts, and the caption follows the app theme.",
         "GitHub",
         "https://github.com/dev-centr/devhome/releases/tag/v0.9.10",
         [
+            ChangelogHighlight(
+                "layers",
+                "Native caption and Snap Layouts",
+                "Minimize, maximize, and close are the Windows caption buttons. Hovering maximize can open Snap Layouts.",
+                "",
+                ""
+            ),
             ChangelogHighlight(
                 "layers",
                 "Window stays movable during autoscroll",

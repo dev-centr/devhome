@@ -2,6 +2,11 @@
 
 == 2027-01-01
 
+=== Native window caption
+
+* DevHome uses the native Windows caption again. Minimize, maximize, and close are the system buttons, so hovering maximize can open Snap Layouts. The caption and border follow the app theme. The in-app header still holds Install and Help.
+* Detail: xref:changelog-details/2027-01-01 - native window caption.adoc[Native window caption].
+
 === Sidebar hider leaves the title bar
 
 * The left-panel hide and show control now lives in the sidebar. The title bar starts with the app icon. A collapsed sidebar keeps a narrow rail so the panel can be shown again.
