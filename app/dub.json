@@ -24,11 +24,11 @@
         "dew": "~>0.1.31",
         "uniconfig-core": {
             "repository": "git+https://github.com/dev-centr/uniconfig-core.git",
-            "version": "3c3641c26f08372ad6602314bf6309a79696ef55"
+            "version": "78d1b3dec6e89e351681ef8b46e4cdd900f2965f"
         },
         "configui-binders:configui-dui": {
             "repository": "git+https://github.com/dev-centr/configui-binders.git",
-            "version": "bb71d1a85399c28e24a350b9b0e83e1b2e96b366"
+            "version": "eb4d57189b748e8300d5b1d6196118043346cd2c"
         },
         "script-runtime-d": {
             "repository": "git+https://github.com/dlang-supplemental/script-runtime-d.git",

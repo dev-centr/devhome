@@ -6,6 +6,9 @@
 
 * Bumped the DUI pin to `0.8.20` so app borders stay untinted by default.
 
+=== Depend on uniconfig-core 0.3.0
+
+* Pinned `uniconfig-core` to `78d1b3d` (`0.3.0`) and `configui-dui` to `eb4d571` (`0.5.2`).
 
 == 2026-12-31
 
