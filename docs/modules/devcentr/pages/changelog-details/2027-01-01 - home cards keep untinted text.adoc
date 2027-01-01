@@ -1,0 +1,26 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: users
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok
+:page-last-author: name=Ryan Johnson; harness=Grok
+
+== Home cards keep untinted text
+
+=== Why
+
+The Home launcher paints each app as a square card. The title and subtitle on those cards were picking up the teal accent tint. The default look should keep the card and its text in the regular neutral colors.
+
+=== What changed
+
+* Home card titles use the normal label color.
+* Home card subtitles use the normal muted caption color.
+* Accent tint can still color other chrome, such as the selected sidebar row.
+
+=== Verification
+
+* Dark Home grid: tile titles measured near neutral gray-white instead of teal.
+* Tile subtitles measured muted gray instead of teal-gray.
+* Card fills and borders stayed the regular dark card colors.

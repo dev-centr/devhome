@@ -2,6 +2,11 @@
 
 == 2027-01-01
 
+=== Home cards keep untinted text
+
+* Home grid card titles and subtitles now use the regular label colors. They no longer pick up the teal accent tint.
+* Detail: xref:changelog-details/2027-01-01 - home cards keep untinted text.adoc[Home cards keep untinted text].
+
 === Help menu holds Feedback
 
 * Help is now a dropdown. It has a leading question-mark icon, Documentation, What's new, About DevHome, and Feedback.

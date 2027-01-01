@@ -2714,10 +2714,11 @@ class DevCenterApp
     private Widget homeSquareTile(const(IconGlyph)* icon, string title, string subtitle,
         string badgeText, string focusKeyStr, ClickHandler onClick, float tileH, bool mutedStyle = false)
     {
+        const cols = app.theme.current.colors;
         Widget[] kids = [
             VectorIcon(icon, 52),
-            Label(title, LabelStyle.headline),
-            Label(subtitle, LabelStyle.caption),
+            Label(title, LabelStyle.headline).color(cols.label),
+            Label(subtitle, LabelStyle.caption).color(cols.tertiaryLabel),
         ];
         if (badgeText.length)
             kids ~= Badge(badgeText, mutedStyle ? BadgeVariant.outline : BadgeVariant.secondary);
