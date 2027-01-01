@@ -2,6 +2,11 @@
 
 == 2027-01-01
 
+=== Restore button clicks after mouse release
+
+* Left-click and middle-click now finish on mouse-up again. DevHome 0.9.10 treated its own `ReleaseCapture` as a stolen capture, cancelled the press, and dropped the click. Sidebar rows, Home tiles, and other buttons looked dead.
+* Detail: xref:changelog-details/2027-01-01 - restore button clicks after mouse release.adoc[Restore button clicks after mouse release].
+
 === DevHome 0.9.10
 
 * Released `v0.9.10` with the autoscroll and caption-responsiveness fixes, docked Settings Ctrl+F, Keyward on Home, the Vibrato icon sync, and DUI 0.8.20 untinted borders.

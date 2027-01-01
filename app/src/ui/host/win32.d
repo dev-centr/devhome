@@ -2755,9 +2755,13 @@ final class Win32Host : UiHost
             }
             return 0;
         case WM_LBUTTONUP:
+            // Clear the held flag before ReleaseCapture. Windows sends
+            // WM_CAPTURECHANGED synchronously from ReleaseCapture; if the
+            // flag is still set, that handler cancels the press and Dew
+            // never sees the Up that fires the click.
+            buttonHeld = false;
             if (!middleHeld)
                 ReleaseCapture();
-            buttonHeld = false;
             {
                 const eff = effectiveScale();
                 onPointer(mouseUp(cast(short) LOWORD(lp) / eff, cast(short) HIWORD(lp) / eff));
@@ -2772,9 +2776,11 @@ final class Win32Host : UiHost
             }
             return 0;
         case WM_MBUTTONUP_:
+            // Same capture-release order as left-button up: cancelPointerCapture
+            // must not run between ReleaseCapture and the matching mouse Up.
+            middleHeld = false;
             if (!buttonHeld)
                 ReleaseCapture();
-            middleHeld = false;
             {
                 const eff = effectiveScale();
                 onPointer(mouseUp(cast(short) LOWORD(lp) / eff, cast(short) HIWORD(lp) / eff, PointerButton.Middle));

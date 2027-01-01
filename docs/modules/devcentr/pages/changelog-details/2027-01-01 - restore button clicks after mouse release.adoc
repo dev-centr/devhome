@@ -1,0 +1,24 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: maintainers
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Cursor
+:page-last-author: name=Ryan Johnson; harness=Cursor
+
+== Restore button clicks after mouse release
+
+=== Why
+
+DevHome 0.9.10 added `WM_CAPTURECHANGED` handling so a stolen mouse capture would cancel an in-progress press. A normal click also releases capture on mouse-up. Windows sends `WM_CAPTURECHANGED` from that `ReleaseCapture` call while the host still marked the button as held. The cancel ran first, Dew dropped the press, and the following mouse-up never fired `onClick`. Sidebar navigation, Home tiles, and other buttons stopped responding.
+
+=== What changed
+
+* Left-button and middle-button up now clear the held flag *before* `ReleaseCapture`.
+* The capture-changed cancel still runs when another window takes capture, or when focus is lost during a press.
+
+=== Verification
+
+* Installed 0.9.10: a click on the Home Tools tile focused the tile and did not switch pages; `~/.dev-center/logs/dev-center.log` recorded no `Switching to page` line.
+* After the host change, a sidebar click logged `Switching to page Tools` and the Tools page appeared. A later Home tile click opened the PkgPublish launch overlay.
