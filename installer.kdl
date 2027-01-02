@@ -36,6 +36,8 @@ installer {
         file "dist/payload/devhome-legacy.ico"
         file "dist/payload/update-config.kdl"
         file "dist/payload/LICENSE"
+        file "dist/payload/app-updater.exe"
+        file "dist/payload/feed-keys.kdl"
         file "dist/payload/fallback-tools.json"
         file "dist/payload/fallback-advisor.kdl"
         file "dist/payload/fallback-advisor.json"

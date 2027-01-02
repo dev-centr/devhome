@@ -1,0 +1,20 @@
+= 2027-01-01
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: users
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Grok Build
+:page-last-author: name=Ryan Johnson; harness=Grok Build
+
+== Suite App Updater launch gate
+
+=== Why
+
+DevHome used to fetch its own release feed on a timer. A shared App Updater now owns those checks. DevHome still has Check for updates and Install in Settings; those buttons ask the service. If a verified update is already staged, the next launch shows the App Updater prompt with the app icon, versions, and notes before the DevHome window appears.
+
+=== What changed
+
+* `app-essentials` `0.3.2` runs the launch gate and stops sending a feed URL.
+* The 30-minute `tick()` feed poll is gone. The daemon schedules checks.
+* First run copies a bundled `app-updater.exe` into `%LOCALAPPDATA%\Programs\DevCentr App Updater` when the service is not installed. Rundock and CI skip that install.

@@ -195,6 +195,23 @@ if ($ReloadPath -and (Test-Path -LiteralPath $ReloadPath -PathType Leaf)) {
 }
 Copy-Item -LiteralPath $LicensePath -Destination (Join-Path $payload "LICENSE")
 
+$updaterRoot = Join-Path (Split-Path -Parent $root) "app-updater"
+$updaterExe = Join-Path $updaterRoot "bin\app-updater.exe"
+$updaterKeys = Join-Path $updaterRoot "feed-keys.kdl"
+$installedUpdater = Join-Path $env:LOCALAPPDATA "Programs\DevCentr App Updater"
+if (-not (Test-Path -LiteralPath $updaterExe -PathType Leaf)) {
+    $updaterExe = Join-Path $installedUpdater "app-updater.exe"
+    $updaterKeys = Join-Path $installedUpdater "feed-keys.kdl"
+}
+if (Test-Path -LiteralPath $updaterExe -PathType Leaf) {
+    Copy-Item -LiteralPath $updaterExe -Destination (Join-Path $payload "app-updater.exe")
+    if (Test-Path -LiteralPath $updaterKeys -PathType Leaf) {
+        Copy-Item -LiteralPath $updaterKeys -Destination (Join-Path $payload "feed-keys.kdl")
+    }
+} else {
+    Write-Warning "app-updater.exe not found; DevHome first-run will not bundle the suite updater"
+}
+
 # Emit declarative runtime update-config.kdl from installer.kdl (loaded by AppEssentials at runtime).
 $updateConfigOut = Join-Path $payload "update-config.kdl"
 Emit-UpdateConfigFromInstallerKdl -repoRoot $root -outPath $updateConfigOut -ver $Version

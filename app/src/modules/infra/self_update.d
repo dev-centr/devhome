@@ -7,10 +7,11 @@
  */
 module modules.infra.self_update;
 
-import app_essentials : applyDeclarativeUpdateConfig, BuildInfo, loadBundledUpdateConfig;
+import app_essentials : applyDeclarativeUpdateConfig, BuildInfo, ensureUpdaterRunning,
+    loadBundledUpdateConfig, updaterExePath, updaterReachable;
 import std.file : copy, dirEntries, exists, isFile, mkdirRecurse, SpanMode, thisExePath;
 import std.path : baseName, buildNormalizedPath, buildPath, dirName;
-import std.process : Config, environment, execute;
+import std.process : Config, environment, execute, spawnProcess;
 import std.string : strip, toLower;
 
 import modules.infra.logging : logInfo, logWarning;
@@ -302,6 +303,53 @@ private string psQuote(string s) @safe pure
             o ~= ch;
     }
     return o;
+}
+
+/// Start the installed App Updater, or install a copy bundled beside DevHome.
+void ensureSuiteUpdater() @trusted
+{
+    version (Windows)
+    {
+        if (environment.get("CI", "").length || environment.get("RUNDOCK", "").length
+            || environment.get("APP_ESSENTIALS_SKIP_UPDATER", "").length)
+            return;
+        if (updaterReachable())
+            return;
+        if (updaterExePath().length)
+        {
+            ensureUpdaterRunning();
+            return;
+        }
+        string bundled;
+        try
+        {
+            auto beside = buildPath(dirName(thisExePath()), "app-updater.exe");
+            if (exists(beside))
+                bundled = beside;
+        }
+        catch (Exception)
+        {
+        }
+        if (!bundled.length)
+            return;
+        auto destDir = buildPath(environment.get("LOCALAPPDATA", ""), "Programs", "DevCentr App Updater");
+        auto dest = buildPath(destDir, "app-updater.exe");
+        auto keysSrc = buildPath(dirName(bundled), "feed-keys.kdl");
+        try
+        {
+            mkdirRecurse(destDir);
+            copy(bundled, dest);
+            if (exists(keysSrc))
+                copy(keysSrc, buildPath(destDir, "feed-keys.kdl"));
+            execute([dest, "install-startup"], null, Config.suppressConsole);
+            spawnProcess([dest, "daemon"], null, Config.suppressConsole | Config.detached);
+            logInfo("Installed and started App Updater from the DevHome payload.");
+        }
+        catch (Exception e)
+        {
+            logWarning("Could not install App Updater: " ~ e.msg);
+        }
+    }
 }
 
 unittest

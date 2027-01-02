@@ -391,7 +391,9 @@ class DevCenterApp
         essentials = new AppEssentials(binfo, false);
         essentials.setAutoCheck(uiSettings.autoCheckUpdates);
         essentials.daemonStatusProvider = () @trusted {
-            return installed ? "installed / helpersd-ready" : "portable / standalone";
+            auto suite = updaterDaemonStatusText();
+            auto local = installed ? "installed / helpersd-ready" : "portable / standalone";
+            return suite ~ " · " ~ local;
         };
         essentials.onStateChanged = () @trusted {
             version (Windows)
@@ -428,6 +430,7 @@ class DevCenterApp
         probeSuiteAppsAsync();
         reloadCliToolsCatalogAsync(false);
         syncAdvisorAsync(false, false);
+        ensureSuiteUpdater();
         if (uiSettings.autoCheckUpdates)
             checkForUpdatesAsync(false);
         helpersPanel = new HelpersStatusPanel((size_t n) { helpersAttention = n; uiRebuild(); });
@@ -1877,8 +1880,6 @@ class DevCenterApp
     {
         if (terminal !is null && page == Page.browse)
             terminal.tick();
-        if (uiSettings.autoCheckUpdates && essentials !is null && essentials.isCheckDue(30))
-            checkForUpdatesAsync(false);
         if (auto m = topModal())
             if (m.tick())
                 uiRebuild();
@@ -3614,6 +3615,8 @@ int main(string[] args)
                     return true;
             return false;
         }();
+    if (headlessCli)
+        environment["APP_ESSENTIALS_SKIP_UPDATER"] = "1";
     try
         return runApp(args);
     catch (Throwable t)
@@ -3642,7 +3645,10 @@ int main(string[] args)
 private int runApp(string[] args)
 {
     if (args.length >= 2 && isVibratoCliCommand(args[1]))
+    {
+        environment["APP_ESSENTIALS_SKIP_UPDATER"] = "1";
         return runVibratoCli(args);
+    }
 
     auto la = parseLaunchArgs(args);
     if (args.length >= 2 && args[1] == "open")

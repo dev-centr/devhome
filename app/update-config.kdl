@@ -1,0 +1,7 @@
+updates {
+    channel "stable"
+    repo "dev-centr/devhome"
+    feed "https://github.com/dev-centr/devhome/releases/latest/download/latest.json"
+    mirror "https://devcentr.org/updates/devhome/latest.json"
+    winget-id "DevCentr.DevHome"
+}

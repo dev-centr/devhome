@@ -2,6 +2,11 @@
 
 == 2027-01-01
 
+=== Suite App Updater launch gate
+
+* DevHome asks the user-session App Updater before the window opens, drops the in-process 30-minute feed poll, and installs the updater from the payload on first run when the service is missing.
+* Detail: xref:changelog-details/2027-01-01 - suite app updater launch gate.adoc[Suite App Updater launch gate].
+
 === Install in the sidebar chin and themed dialogs
 
 * When DevHome is not installed, Install DevHome sits above Settings in the left-panel chin, with a download icon. If the bundled installer will launch, the row also shows an external-process mark. Confirmation and message prompts now use themed DUI windows.
